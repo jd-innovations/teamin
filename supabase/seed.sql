@@ -45,23 +45,23 @@ insert into public.group_members (group_id, user_id, role, joined_at) values
 on conflict (group_id, user_id) do nothing;
 
 -- Phase 3: events relative to the day the seed runs, so they stay upcoming.
-insert into public.events (id, group_id, title, starts_at, ends_at, location_name, address, latitude, longitude, capacity, notes, created_by) values
+insert into public.events (id, group_id, title, starts_at, ends_at, location_name, address, latitude, longitude, capacity, notes, created_by, kind) values
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'Practice',
    ((current_date + 1) + time '17:30') at time zone 'America/Chicago', ((current_date + 1) + time '19:00') at time zone 'America/Chicago',
    'Riverside Park, Field 3', '1200 Riverside Dr, Austin, TX 78704', 30.2445, -97.7501, null,
-   'Bring both jerseys. Shin guards required.', '00000000-0000-4000-8000-000000000001'),
+   'Bring both jerseys. Shin guards required.', '00000000-0000-4000-8000-000000000001', 'practice'),
   ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 'Game vs. Barton Creek FC',
    ((current_date + 4) + time '09:00') at time zone 'America/Chicago', ((current_date + 4) + time '10:30') at time zone 'America/Chicago',
    'Zilker Park Soccer Fields', '2100 Barton Springs Rd, Austin, TX 78704', 30.2669, -97.7729, 14,
-   'Arrive 30 minutes early for warm-up. Home kit.', '00000000-0000-4000-8000-000000000001'),
+   'Arrive 30 minutes early for warm-up. Home kit.', '00000000-0000-4000-8000-000000000001', 'game'),
   ('20000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', 'Thursday run',
    ((current_date + 2) + time '19:15') at time zone 'America/Chicago', ((current_date + 2) + time '21:00') at time zone 'America/Chicago',
    'Northwest Rec Center', '2913 Northland Dr, Austin, TX 78757', 30.3407, -97.7472, 10,
-   'First ten in get the first game.', '00000000-0000-4000-8000-000000000007'),
+   'First ten in get the first game.', '00000000-0000-4000-8000-000000000007', 'practice'),
   ('20000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000001', 'Team pizza night',
    ((current_date + 9) + time '18:00') at time zone 'America/Chicago', null,
    'Home Slice Pizza', '1415 S Congress Ave, Austin, TX 78704', 30.2497, -97.7495, null,
-   'Parents and siblings welcome. Add guest count when you respond.', '00000000-0000-4000-8000-000000000002')
+   'Parents and siblings welcome. Add guest count when you respond.', '00000000-0000-4000-8000-000000000002', 'social')
 on conflict (id) do nothing;
 
 insert into public.event_responses (event_id, user_id, response, guest_count, notes, waitlisted) values

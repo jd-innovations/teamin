@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { AppText, Avatar, Button, Card, Location, ReminderToggle, ResponsePicker, Screen, TextField, Weather } from '@/components';
+import { AppText, Avatar, Button, Card, EventKindBadge, Location, ReminderToggle, ResponsePicker, Screen, TextField, Weather } from '@/components';
 import { useEvents, type EventResponse, type EventResponseChoice } from '@/lib/events';
 import { formatEventDate, formatEventTimeRange } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
@@ -40,9 +40,12 @@ export default function EventDetailScreen() {
     <Screen background="secondary">
       <Stack.Screen options={{ title: event.title }} />
 
-      <AppText variant="label" color="secondary">
-        {group?.name ?? 'Group'}
-      </AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[1] }}>
+        <EventKindBadge kind={event.kind} />
+        <AppText variant="label" color="secondary">
+          {group?.name ?? 'Group'}
+        </AppText>
+      </View>
       <AppText variant="title">{event.title}</AppText>
       <AppText color="secondary" style={{ marginBottom: theme.space[5] }}>
         {formatEventDate(event.startsAt)} · {formatEventTimeRange(event.startsAt, event.endsAt)}

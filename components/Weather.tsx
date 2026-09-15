@@ -14,7 +14,8 @@ export interface WeatherProps {
   startsAt: string;
 }
 
-const ICONS: Record<Forecast['icon'], React.ComponentProps<typeof Ionicons>['name']> = {
+/** Exported so WeatherBadge (the compact list-row variant) can reuse the same icon mapping. */
+export const WEATHER_ICONS: Record<Forecast['icon'], React.ComponentProps<typeof Ionicons>['name']> = {
   sunny: 'sunny-outline',
   'partly-sunny': 'partly-sunny-outline',
   cloudy: 'cloudy-outline',
@@ -73,7 +74,7 @@ export function Weather({ latitude, longitude, startsAt }: WeatherProps) {
       accessibilityLabel={`Forecast: ${f.condition}, ${f.temperatureF} degrees, ${f.precipitationChance} percent chance of precipitation`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[5] }}
     >
-      <Ionicons name={ICONS[f.icon]} size={theme.space[9]} color={theme.color.icon.primary} />
+      <Ionicons name={WEATHER_ICONS[f.icon]} size={theme.space[9]} color={theme.color.icon.primary} />
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space[3] }}>
           <AppText variant="heading">{f.temperatureF}°</AppText>

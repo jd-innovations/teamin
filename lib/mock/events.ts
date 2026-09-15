@@ -6,11 +6,14 @@ import { MOCK_USER } from '@/lib/session';
  */
 
 export type EventResponseChoice = 'yes' | 'no' | 'maybe';
+export type EventKind = 'practice' | 'game' | 'social';
 
 export interface Event {
   id: string;
   groupId: string;
   title: string;
+  /** What kind of gathering this is, for badging and filtering. */
+  kind: EventKind;
   /** ISO timestamps. */
   startsAt: string;
   endsAt: string | null;
@@ -50,6 +53,7 @@ export const MOCK_EVENTS: Event[] = [
     id: 'e-001',
     groupId: 'g-001',
     title: 'Practice',
+    kind: 'practice',
     startsAt: daysFromNow(1, 17, 30),
     endsAt: daysFromNow(1, 19, 0),
     locationName: 'Riverside Park, Field 3',
@@ -65,6 +69,7 @@ export const MOCK_EVENTS: Event[] = [
     id: 'e-002',
     groupId: 'g-001',
     title: 'Game vs. Barton Creek FC',
+    kind: 'game',
     startsAt: daysFromNow(4, 9, 0),
     endsAt: daysFromNow(4, 10, 30),
     locationName: 'Zilker Park Soccer Fields',
@@ -80,6 +85,7 @@ export const MOCK_EVENTS: Event[] = [
     id: 'e-003',
     groupId: 'g-002',
     title: 'Thursday run',
+    kind: 'practice',
     startsAt: daysFromNow(2, 19, 15),
     endsAt: daysFromNow(2, 21, 0),
     locationName: 'Northwest Rec Center',
@@ -95,6 +101,7 @@ export const MOCK_EVENTS: Event[] = [
     id: 'e-004',
     groupId: 'g-001',
     title: 'Team pizza night',
+    kind: 'social',
     startsAt: daysFromNow(9, 18, 0),
     endsAt: null,
     locationName: 'Home Slice Pizza',

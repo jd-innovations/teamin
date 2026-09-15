@@ -1,45 +1,60 @@
-import React, { useMemo } from 'react';
-import { ActivityIndicator, RefreshControl, SectionList, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, Screen } from '@/components';
-import { useEvents, type EventSummary } from '@/lib/events';
-import { formatDayHeading, toDateKey } from '@/lib/format';
+import { AgendaEventCard, Button, Card, CategoryChips, DateStrip, AppText, Screen } from '@/components';
+import { useEvents } from '@/lib/events';
+import { toDateKey } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
 import { useTheme } from '@/theme';
+
+const KIND_FILTERS = [
+  { id: 'practice', name: 'Practices' },
+  { id: 'game', name: 'Games' },
+  { id: 'social', name: 'Social' },
+];
 
 export default function ScheduleScreen() {
   const theme = useTheme();
   const { events, isLoading, error, refresh } = useEvents();
   const { myGroups } = useGroups();
 
+  const [date, setDate] = useState(() => toDateKey(new Date().toISOString()));
+  const [kind, setKind] = useState<string | null>(null);
+
   const groupNames = useMemo(() => new Map(myGroups.map((g) => [g.id, g.name])), [myGroups]);
 
-  const sections = useMemo(() => {
-    const byDay = new Map<string, EventSummary[]>();
-    for (const event of events) {
-      // Only events for groups the user belongs to.
-      if (!groupNames.has(event.groupId)) continue;
-      const key = toDateKey(event.startsAt);
-      byDay.set(key, [...(byDay.get(key) ?? []), event]);
-    }
-    return [...byDay.entries()].map(([key, data]) => ({ key, title: formatDayHeading(data[0]!.startsAt), data }));
-  }, [events, groupNames]);
+  const dayEvents = useMemo(
+    () =>
+      events.filter((e) => groupNames.has(e.groupId) && toDateKey(e.startsAt) === date && (kind === null || e.kind === kind)),
+    [events, groupNames, date, kind],
+  );
+
+  const hasAnyUpcoming = useMemo(() => events.some((e) => groupNames.has(e.groupId)), [events, groupNames]);
 
   return (
     <Screen background="secondary" scroll={false} padded={false}>
-      <SectionList
-        sections={sections}
+      <View style={{ paddingBottom: theme.space[3] }}>
+        <DateStrip value={date} onChange={setDate} />
+      </View>
+      <View style={{ paddingBottom: theme.space[3] }}>
+        <CategoryChips categories={KIND_FILTERS} value={kind} onChange={setKind} />
+      </View>
+
+      <FlatList
+        data={dayEvents}
         keyExtractor={(e) => e.id}
-        renderItem={({ item }) => <EventCard event={item} groupName={groupNames.get(item.groupId) ?? 'Group'} />}
-        renderSectionHeader={({ section }) => (
-          <AppText variant="label" color="secondary" style={{ marginTop: theme.space[5], marginBottom: theme.space[3] }}>
-            {section.title.toUpperCase()}
-          </AppText>
-        )}
+        renderItem={({ item }) => <AgendaEventCard event={item} groupName={groupNames.get(item.groupId) ?? 'Group'} />}
         ItemSeparatorComponent={() => <View style={{ height: theme.space[3] }} />}
         contentContainerStyle={{ paddingHorizontal: theme.space[5], paddingBottom: theme.space[8], flexGrow: 1 }}
-        stickySectionHeadersEnabled={false}
-        ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refresh} /> : <EmptyState />}
+        ListEmptyComponent={
+          isLoading ? (
+            <Loading />
+          ) : error ? (
+            <ErrorState message={error} onRetry={refresh} />
+          ) : (
+            <EmptyState hasAnyUpcoming={hasAnyUpcoming} filtered={kind !== null} />
+          )
+        }
         refreshControl={<RefreshControl refreshing={isLoading && events.length > 0} onRefresh={refresh} tintColor={theme.color.icon.secondary} />}
       />
     </Screen>
@@ -70,15 +85,19 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
-function EmptyState() {
+function EmptyState({ hasAnyUpcoming, filtered }: { hasAnyUpcoming: boolean; filtered: boolean }) {
   const theme = useTheme();
   return (
     <Card style={{ alignItems: 'center', gap: theme.space[3], marginTop: theme.space[5] }}>
       <AppText variant="heading" align="center">
-        Nothing scheduled
+        Nothing here
       </AppText>
       <AppText color="secondary" align="center">
-        Upcoming events from your groups will show up here. Group admins can add events with the plus button.
+        {filtered
+          ? 'No events of this type on this day. Try another filter or day.'
+          : hasAnyUpcoming
+            ? 'No events on this day. Pick another day above.'
+            : 'Upcoming events from your groups will show up here. Group admins can add events with the plus button.'}
       </AppText>
     </Card>
   );

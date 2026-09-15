@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { MOCK_EVENTS, MOCK_RESPONSES, type Event, type EventResponse, type EventResponseChoice } from '@/lib/mock/events';
+import { MOCK_EVENTS, MOCK_RESPONSES, type Event, type EventKind, type EventResponse, type EventResponseChoice } from '@/lib/mock/events';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-export type { Event, EventResponse, EventResponseChoice };
+export type { Event, EventKind, EventResponse, EventResponseChoice };
 
 /**
  * Schedule data layer. Same shape as lib/groups.tsx: a cache of upcoming
@@ -15,6 +15,7 @@ export type { Event, EventResponse, EventResponseChoice };
 export interface CreateEventInput {
   groupId: string;
   title: string;
+  kind: EventKind;
   startsAt: string;
   endsAt: string | null;
   locationName: string;
@@ -127,6 +128,7 @@ interface EventRow {
   id: string;
   group_id: string;
   title: string;
+  kind: EventKind;
   starts_at: string;
   ends_at: string | null;
   location_name: string;
@@ -154,6 +156,7 @@ const toEvent = (r: EventRow): Event => ({
   id: r.id,
   groupId: r.group_id,
   title: r.title,
+  kind: r.kind,
   startsAt: r.starts_at,
   endsAt: r.ends_at,
   locationName: r.location_name,
@@ -199,6 +202,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): EventsR
         .insert({
           group_id: input.groupId,
           title: input.title.trim(),
+          kind: input.kind,
           starts_at: input.startsAt,
           ends_at: input.endsAt,
           location_name: input.locationName.trim(),

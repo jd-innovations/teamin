@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { AppText, Button, Card, OptionList, Screen, TextField } from '@/components';
-import { useEvents } from '@/lib/events';
+import { useEvents, type EventKind } from '@/lib/events';
 import { parseLocalDateTime, toDateKey } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
 import { useTheme } from '@/theme';
@@ -27,6 +27,7 @@ export default function CreateEventScreen() {
   useEffect(() => {
     if (!groupId && adminGroups[0]) setGroupId(adminGroups[0].id);
   }, [groupId, adminGroups]);
+  const [kind, setKind] = useState<EventKind>('practice');
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(toDateKey(new Date(Date.now() + 86_400_000).toISOString()));
   const [startTime, setStartTime] = useState('18:00');
@@ -72,6 +73,7 @@ export default function CreateEventScreen() {
       const event = await createEvent({
         groupId,
         title,
+        kind,
         startsAt,
         endsAt,
         locationName,
@@ -107,6 +109,17 @@ export default function CreateEventScreen() {
       <SectionTitle>Group</SectionTitle>
       <OptionList options={adminGroups.map((g) => ({ value: g.id, label: g.name, description: g.sport }))} value={groupId} onChange={setGroupId} />
       {show('group') ? <AppText variant="caption">{show('group')}</AppText> : null}
+
+      <SectionTitle style={{ marginTop: theme.space[7] }}>Type</SectionTitle>
+      <OptionList
+        options={[
+          { value: 'practice', label: 'Practice' },
+          { value: 'game', label: 'Game' },
+          { value: 'social', label: 'Social' },
+        ]}
+        value={kind}
+        onChange={(v) => setKind(v as EventKind)}
+      />
 
       <SectionTitle style={{ marginTop: theme.space[7] }}>Details</SectionTitle>
       <TextField label="Title" placeholder="Practice" value={title} onChangeText={setTitle} error={show('title')} autoCapitalize="sentences" style={{ marginBottom: theme.space[5] }} />
