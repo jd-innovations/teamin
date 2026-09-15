@@ -64,3 +64,14 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   (others' messages) or delete (own). Reporting is only reachable from that menu, per the PRD.
 - react-native-web `Modal` with `animationType` other than "none" can stay mounted in embedded
   browsers that never fire animationend; keep app modals on "none".
+
+## Phase 5 marketplace notes
+
+- Tables `listing_categories`, `listings`, `listing_images`; view `listing_cards`. Open C2C: active
+  listings are readable by everyone, sellers manage their own. Status is active / sold / removed
+  (soft); the admin dashboard adds an admin removal policy in Phase 6.5.
+- Photos live in the public `listing-images` storage bucket under `<user_id>/<listing_id>/`. Storage
+  RLS lets a user write only inside their own folder (verified with the publishable key).
+- Uploads go client → storage via `fetch(uri).blob()` so the same code runs on iOS and web.
+- Search uses ilike on title/description via the view; the tsvector column on `listings` is there for
+  a future full-text RPC.

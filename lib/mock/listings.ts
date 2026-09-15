@@ -1,0 +1,122 @@
+import { MOCK_USER } from '@/lib/session';
+
+/** Marketplace domain types, shaped to the Supabase listing_cards view. */
+
+export type ListingCondition = 'new' | 'like_new' | 'good' | 'fair';
+export type ListingStatus = 'active' | 'sold' | 'removed';
+
+export interface ListingCategory {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface Listing {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  sellerAvatarUrl: string | null;
+  categoryId: string;
+  categoryName: string;
+  title: string;
+  description: string;
+  priceCents: number;
+  condition: ListingCondition;
+  status: ListingStatus;
+  locationText: string;
+  createdAt: string;
+  /** Public image URLs, cover first. */
+  imageUrls: string[];
+}
+
+export const CONDITION_LABEL: Record<ListingCondition, string> = {
+  new: 'New',
+  like_new: 'Like new',
+  good: 'Good',
+  fair: 'Fair',
+};
+
+export const MOCK_CATEGORIES: ListingCategory[] = [
+  { id: 'soccer', name: 'Soccer', sortOrder: 10 },
+  { id: 'basketball', name: 'Basketball', sortOrder: 20 },
+  { id: 'baseball-softball', name: 'Baseball & Softball', sortOrder: 30 },
+  { id: 'football', name: 'Football', sortOrder: 40 },
+  { id: 'hockey', name: 'Hockey', sortOrder: 50 },
+  { id: 'lacrosse', name: 'Lacrosse', sortOrder: 60 },
+  { id: 'volleyball', name: 'Volleyball', sortOrder: 70 },
+  { id: 'tennis-racquet', name: 'Tennis & Racquet', sortOrder: 80 },
+  { id: 'swimming', name: 'Swimming', sortOrder: 90 },
+  { id: 'running-track', name: 'Running & Track', sortOrder: 100 },
+  { id: 'cycling', name: 'Cycling', sortOrder: 110 },
+  { id: 'fitness', name: 'Fitness & Training', sortOrder: 120 },
+  { id: 'other', name: 'Other equipment', sortOrder: 999 },
+];
+
+const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+
+export const MOCK_LISTINGS: Listing[] = [
+  {
+    id: 'l-001',
+    sellerId: 'u-dana',
+    sellerName: 'Dana Whitfield',
+    sellerAvatarUrl: null,
+    categoryId: 'soccer',
+    categoryName: 'Soccer',
+    title: 'Youth soccer cleats, size 4',
+    description: 'Adidas Predator, worn one season. Studs in great shape. Outgrown, not worn out.',
+    priceCents: 2500,
+    condition: 'good',
+    status: 'active',
+    locationText: 'South Austin',
+    createdAt: daysAgo(1),
+    imageUrls: [],
+  },
+  {
+    id: 'l-002',
+    sellerId: 'u-marcus',
+    sellerName: 'Marcus Hill',
+    sellerAvatarUrl: null,
+    categoryId: 'basketball',
+    categoryName: 'Basketball',
+    title: 'Indoor/outdoor basketball, size 7',
+    description: 'Wilson Evolution. Barely used indoors. Holds air fine.',
+    priceCents: 3000,
+    condition: 'like_new',
+    status: 'active',
+    locationText: 'North Austin',
+    createdAt: daysAgo(3),
+    imageUrls: [],
+  },
+  {
+    id: 'l-003',
+    sellerId: MOCK_USER.id,
+    sellerName: MOCK_USER.displayName,
+    sellerAvatarUrl: null,
+    categoryId: 'soccer',
+    categoryName: 'Soccer',
+    title: 'Pop-up training goals (pair)',
+    description: 'Two 4ft pop-up goals with carry bag and stakes. Used for backyard drills.',
+    priceCents: 4000,
+    condition: 'good',
+    status: 'active',
+    locationText: 'Riverside',
+    createdAt: daysAgo(6),
+    imageUrls: [],
+  },
+  {
+    id: 'l-004',
+    sellerId: 'u-priya',
+    sellerName: 'Priya Raman',
+    sellerAvatarUrl: null,
+    categoryId: 'swimming',
+    categoryName: 'Swimming',
+    title: 'Kickboard and pull buoy set',
+    description: 'Speedo kickboard plus TYR pull buoy. Clean, no cracks.',
+    priceCents: 1500,
+    condition: 'good',
+    status: 'active',
+    locationText: 'Lakeview',
+    createdAt: daysAgo(10),
+    imageUrls: [],
+  },
+];

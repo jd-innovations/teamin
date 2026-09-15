@@ -8,11 +8,11 @@ import { useTheme } from '@/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-const TABS: { name: string; title: string; icon: IconName; iconActive: IconName; addHref?: '/groups/create' | '/events/create'; addLabel?: string }[] = [
+const TABS: { name: string; title: string; icon: IconName; iconActive: IconName; addHref?: '/groups/create' | '/events/create' | '/listings/create'; addLabel?: string }[] = [
   { name: 'index', title: 'Groups', icon: 'people-outline', iconActive: 'people', addHref: '/groups/create', addLabel: 'Create group' },
   { name: 'schedule', title: 'Schedule', icon: 'calendar-outline', iconActive: 'calendar', addHref: '/events/create', addLabel: 'New event' },
   { name: 'messages', title: 'Messages', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
-  { name: 'marketplace', title: 'Marketplace', icon: 'storefront-outline', iconActive: 'storefront' },
+  { name: 'marketplace', title: 'Marketplace', icon: 'storefront-outline', iconActive: 'storefront', addHref: '/listings/create', addLabel: 'New listing' },
 ];
 
 /**

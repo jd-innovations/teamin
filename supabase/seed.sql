@@ -90,3 +90,11 @@ insert into public.message_reactions (message_id, user_id, emoji) values
   ('30000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004', '👍'),
   ('30000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', '🙌')
 on conflict do nothing;
+
+-- Phase 5: marketplace listings (no photos in seed).
+insert into public.listings (id, seller_id, category_id, title, description, price_cents, condition, location_text, created_at) values
+  ('40000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'soccer', 'Youth soccer cleats, size 4', 'Adidas Predator, worn one season. Studs in great shape. Outgrown, not worn out.', 2500, 'good', 'South Austin', now() - interval '1 day'),
+  ('40000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000007', 'basketball', 'Indoor/outdoor basketball, size 7', 'Wilson Evolution. Barely used indoors. Holds air fine.', 3000, 'like_new', 'North Austin', now() - interval '3 days'),
+  ('40000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'soccer', 'Pop-up training goals (pair)', 'Two 4ft pop-up goals with carry bag and stakes. Used for backyard drills.', 4000, 'good', 'Riverside', now() - interval '6 days'),
+  ('40000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000010', 'swimming', 'Kickboard and pull buoy set', 'Speedo kickboard plus TYR pull buoy. Clean, no cracks.', 1500, 'good', 'Lakeview', now() - interval '10 days')
+on conflict (id) do nothing;
