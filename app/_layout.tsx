@@ -9,6 +9,7 @@ import { GroupsProvider } from '@/lib/groups';
 import { ListingsProvider } from '@/lib/listings';
 import { MessagesProvider } from '@/lib/messages';
 import { SessionProvider } from '@/lib/session';
+import { WalletProvider } from '@/lib/wallet';
 import { FontScaleProvider, ThemeProvider, useFontScale, useThemeContext } from '@/theme';
 
 // Keep the native splash up until stored preferences are loaded, so the first
@@ -25,7 +26,9 @@ export default function RootLayout() {
               <EventsProvider>
                 <MessagesProvider>
                   <ListingsProvider>
-                    <ThemedNavigator />
+                    <WalletProvider>
+                      <ThemedNavigator />
+                    </WalletProvider>
                   </ListingsProvider>
                 </MessagesProvider>
               </EventsProvider>

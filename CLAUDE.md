@@ -75,3 +75,10 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Uploads go client → storage via `fetch(uri).blob()` so the same code runs on iOS and web.
 - Search uses ilike on title/description via the view; the tsvector column on `listings` is there for
   a future full-text RPC.
+
+## Phase 6 wallet notes
+
+- `promo_codes` are admin-issued (Phase 6.5) and never browsable by users; `redeem_promo_code`
+  validates active / window / per-user uniqueness / max redemptions and inserts into
+  `wallet_redemptions`. Failure SQLSTATEs P0002..P0006 map to user copy in `app/wallet.tsx`.
+- `wallet_entries` view is the per-user history. Discount is free text (`discount_text`), not money.
