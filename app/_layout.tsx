@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
 import { SessionProvider } from '@/lib/session';
 import { FontScaleProvider, ThemeProvider, useFontScale, useThemeContext } from '@/theme';
@@ -19,7 +20,9 @@ export default function RootLayout() {
         <FontScaleProvider>
           <SessionProvider>
             <GroupsProvider>
-              <ThemedNavigator />
+              <EventsProvider>
+                <ThemedNavigator />
+              </EventsProvider>
             </GroupsProvider>
           </SessionProvider>
         </FontScaleProvider>
@@ -61,6 +64,8 @@ function ThemedNavigator() {
         <Stack.Screen name="groups/[id]" options={{ title: 'Group' }} />
         <Stack.Screen name="groups/create" options={{ title: 'New group', presentation: 'modal' }} />
         <Stack.Screen name="groups/join" options={{ title: 'Join a group', presentation: 'modal' }} />
+        <Stack.Screen name="events/[id]" options={{ title: 'Event' }} />
+        <Stack.Screen name="events/create" options={{ title: 'New event', presentation: 'modal' }} />
       </Stack>
     </>
   );

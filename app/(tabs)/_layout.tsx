@@ -8,9 +8,9 @@ import { useTheme } from '@/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
-  { name: 'index', title: 'Groups', icon: 'people-outline', iconActive: 'people' },
-  { name: 'schedule', title: 'Schedule', icon: 'calendar-outline', iconActive: 'calendar' },
+const TABS: { name: string; title: string; icon: IconName; iconActive: IconName; addHref?: '/groups/create' | '/events/create'; addLabel?: string }[] = [
+  { name: 'index', title: 'Groups', icon: 'people-outline', iconActive: 'people', addHref: '/groups/create', addLabel: 'Create group' },
+  { name: 'schedule', title: 'Schedule', icon: 'calendar-outline', iconActive: 'calendar', addHref: '/events/create', addLabel: 'New event' },
   { name: 'messages', title: 'Messages', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
   { name: 'marketplace', title: 'Marketplace', icon: 'storefront-outline', iconActive: 'storefront' },
 ];
@@ -58,12 +58,12 @@ export default function TabsLayout() {
             tabBarIcon: ({ color, size, focused }) => (
               <Ionicons name={focused ? tab.iconActive : tab.icon} size={size} color={color} />
             ),
-            // Groups tab gets its own leading action; Wallet/Settings stay on every tab.
-            ...(tab.name === 'index'
+            // Tabs with a create action get a leading "+"; Wallet/Settings stay on every tab.
+            ...(tab.addHref
               ? {
                   headerRight: () => (
                     <View style={{ flexDirection: 'row', paddingRight: theme.space[3] }}>
-                      <HeaderButton icon="add" href="/groups/create" accessibilityLabel="Create group" />
+                      <HeaderButton icon="add" href={tab.addHref!} accessibilityLabel={tab.addLabel ?? 'Add'} />
                       <HeaderButton icon="wallet-outline" href="/wallet" accessibilityLabel="Wallet" />
                       <HeaderButton icon="settings-outline" href="/settings" accessibilityLabel="Settings" />
                     </View>

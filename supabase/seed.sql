@@ -43,3 +43,34 @@ insert into public.group_members (group_id, user_id, role, joined_at) values
   -- Lakeview Masters Swim (creator 010 added by trigger; mock user is NOT a member)
   ('10000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000011', 'member', '2026-03-22T07:30:00Z')
 on conflict (group_id, user_id) do nothing;
+
+-- Phase 3: events relative to the day the seed runs, so they stay upcoming.
+insert into public.events (id, group_id, title, starts_at, ends_at, location_name, address, latitude, longitude, capacity, notes, created_by) values
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'Practice',
+   ((current_date + 1) + time '17:30') at time zone 'America/Chicago', ((current_date + 1) + time '19:00') at time zone 'America/Chicago',
+   'Riverside Park, Field 3', '1200 Riverside Dr, Austin, TX 78704', 30.2445, -97.7501, null,
+   'Bring both jerseys. Shin guards required.', '00000000-0000-4000-8000-000000000001'),
+  ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 'Game vs. Barton Creek FC',
+   ((current_date + 4) + time '09:00') at time zone 'America/Chicago', ((current_date + 4) + time '10:30') at time zone 'America/Chicago',
+   'Zilker Park Soccer Fields', '2100 Barton Springs Rd, Austin, TX 78704', 30.2669, -97.7729, 14,
+   'Arrive 30 minutes early for warm-up. Home kit.', '00000000-0000-4000-8000-000000000001'),
+  ('20000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', 'Thursday run',
+   ((current_date + 2) + time '19:15') at time zone 'America/Chicago', ((current_date + 2) + time '21:00') at time zone 'America/Chicago',
+   'Northwest Rec Center', '2913 Northland Dr, Austin, TX 78757', 30.3407, -97.7472, 10,
+   'First ten in get the first game.', '00000000-0000-4000-8000-000000000007'),
+  ('20000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000001', 'Team pizza night',
+   ((current_date + 9) + time '18:00') at time zone 'America/Chicago', null,
+   'Home Slice Pizza', '1415 S Congress Ave, Austin, TX 78704', 30.2497, -97.7495, null,
+   'Parents and siblings welcome. Add guest count when you respond.', '00000000-0000-4000-8000-000000000002')
+on conflict (id) do nothing;
+
+insert into public.event_responses (event_id, user_id, response, guest_count, notes, waitlisted) values
+  ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 'yes', 0, '', false),
+  ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004', 'maybe', 0, 'Might be late from school.', false),
+  ('20000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000005', 'no', 0, '', false),
+  ('20000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'yes', 0, '', false),
+  ('20000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000006', 'yes', 0, '', false),
+  ('20000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000007', 'yes', 0, '', false),
+  ('20000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000008', 'yes', 1, 'Bringing my cousin.', false),
+  ('20000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000002', 'yes', 2, '', false)
+on conflict (event_id, user_id) do nothing;

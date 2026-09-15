@@ -36,3 +36,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `INSERT ... RETURNING` is checked against SELECT policies before AFTER triggers run, so any table
   whose membership row is added by trigger needs a creator/owner clause in its SELECT policy.
 - Security advisor warnings on `join_group_by_code` being callable by anon are expected until Phase 8.
+
+## Phase 3 platform notes
+
+- Maps: `components/Location.ios.tsx` uses react-native-maps (MapKit); `Location.tsx` is the web/other
+  fallback with an OpenStreetMap iframe (grayscale filtered) and an open-in-maps link.
+- Weather: `lib/weather.ts` calls Open-Meteo (no key) for both surfaces. The iOS WeatherKit bridge is
+  still to do; it needs a Swift Expo module built on a Mac and the WeatherKit entitlement. When it
+  lands, add `lib/weather.ios.ts` with the same `fetchForecast` signature; `components/Weather.tsx`
+  does not change.
+- Reminders: `lib/reminders.ts` schedules an expo-notifications local notification 60 min before;
+  `reminders.web.ts` only persists the preference until web push exists.
+- Event date/time entry is plain text (yyyy-mm-dd, hh:mm) so it behaves the same on iOS and web.
