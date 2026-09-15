@@ -7,24 +7,34 @@ import type { GroupWithMembership } from '@/lib/groups';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
+import { Avatar } from './Avatar';
 import { Card } from './Card';
 
 export interface GroupCardProps {
   group: GroupWithMembership;
+  /** Unread count for this group's chat, if any. Shows as a badge instead of the chevron. */
+  unreadCount?: number;
 }
 
 /** Row card for the group list. Tapping opens the group detail. */
-export function GroupCard({ group }: GroupCardProps) {
+export function GroupCard({ group, unreadCount = 0 }: GroupCardProps) {
   const theme = useTheme();
   const memberLabel = `${group.memberCount} ${group.memberCount === 1 ? 'member' : 'members'}`;
+  const hasUnread = unreadCount > 0;
 
   return (
     <Link href={{ pathname: '/groups/[id]', params: { id: group.id } }} asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${group.name}, ${group.sport}, ${memberLabel}`}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${group.name}, ${group.sport}, ${memberLabel}${hasUnread ? `, ${unreadCount} unread` : ''}`}
+      >
         {({ pressed }) => (
           <Card style={{ opacity: pressed ? theme.opacity.pressed : 1, flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
+            <Avatar name={group.name} size="md" />
             <View style={{ flex: 1, gap: theme.space[1] }}>
-              <AppText variant="subheading">{group.name}</AppText>
+              <AppText variant="subheading" numberOfLines={1}>
+                {group.name}
+              </AppText>
               <AppText variant="bodySmall" color="secondary">
                 {group.sport} · {memberLabel}
               </AppText>
@@ -34,7 +44,25 @@ export function GroupCard({ group }: GroupCardProps) {
                 </AppText>
               ) : null}
             </View>
-            <Ionicons name="chevron-forward" size={theme.space[6]} color={theme.color.icon.secondary} />
+            {hasUnread ? (
+              <View
+                style={{
+                  minWidth: theme.space[6],
+                  height: theme.space[6],
+                  paddingHorizontal: theme.space[2],
+                  borderRadius: theme.radius.full,
+                  backgroundColor: theme.color.surface.inverse,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <AppText variant="caption" color="inverse">
+                  {unreadCount}
+                </AppText>
+              </View>
+            ) : (
+              <Ionicons name="chevron-forward" size={theme.space[6]} color={theme.color.icon.secondary} />
+            )}
           </Card>
         )}
       </Pressable>

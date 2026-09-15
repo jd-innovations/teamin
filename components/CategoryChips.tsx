@@ -1,18 +1,22 @@
 import React from 'react';
 import { Pressable, ScrollView } from 'react-native';
 
-import type { ListingCategory } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 
+export interface ChipCategory {
+  id: string;
+  name: string;
+}
+
 export interface CategoryChipsProps {
-  categories: ListingCategory[];
+  categories: ChipCategory[];
   value: string | null;
   onChange: (categoryId: string | null) => void;
 }
 
-/** Horizontal single-select chip row with an "All" option. */
+/** Horizontal single-select filter chip row with an "All" option. Used for marketplace categories and group sports. */
 export function CategoryChips({ categories, value, onChange }: CategoryChipsProps) {
   const theme = useTheme();
   const items: { id: string | null; name: string }[] = [{ id: null, name: 'All' }, ...categories];

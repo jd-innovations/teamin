@@ -1,30 +1,186 @@
-import { Link } from 'expo-router';
-import React from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
-import { AppText, Button, Card, GroupCard, Screen } from '@/components';
-import { useGroups } from '@/lib/groups';
-import { useTheme } from '@/theme';
+import { AppText, Button, Card, CategoryChips, GroupCard, Screen } from '@/components';
+import { normalizeJoinCode, useGroups } from '@/lib/groups';
+import { useMessages } from '@/lib/messages';
+import { useFontScale, useTheme } from '@/theme';
 
 export default function GroupsScreen() {
   const theme = useTheme();
   const { myGroups, isLoading, error, refresh } = useGroups();
+  const { conversations } = useMessages();
+  const [sport, setSport] = useState<string | null>(null);
+
+  const unreadByGroup = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of conversations) if (c.groupId) map.set(c.groupId, c.unreadCount);
+    return map;
+  }, [conversations]);
+
+  const sports = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const g of myGroups) seen.set(g.sport, g.sport);
+    return [...seen.values()].sort().map((name) => ({ id: name, name }));
+  }, [myGroups]);
+
+  const visibleGroups = useMemo(() => (sport ? myGroups.filter((g) => g.sport === sport) : myGroups), [myGroups, sport]);
 
   return (
     <Screen background="secondary" scroll={false} padded={false}>
       <FlatList
-        data={myGroups}
+        data={visibleGroups}
         keyExtractor={(g) => g.id}
-        renderItem={({ item }) => <GroupCard group={item} />}
+        renderItem={({ item }) => <GroupCard group={item} unreadCount={unreadByGroup.get(item.id) ?? 0} />}
         ItemSeparatorComponent={() => <View style={{ height: theme.space[3] }} />}
         contentContainerStyle={{ padding: theme.space[5], flexGrow: 1 }}
-        ListHeaderComponent={<JoinPrompt />}
-        ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refresh} /> : <EmptyState />}
+        ListHeaderComponent={
+          <View style={{ marginBottom: theme.space[5] }}>
+            <JoinBar />
+            {sports.length > 1 ? (
+              <View style={{ marginHorizontal: -theme.space[5], marginTop: theme.space[5] }}>
+                <CategoryChips categories={sports} value={sport} onChange={setSport} />
+              </View>
+            ) : null}
+          </View>
+        }
+        ListEmptyComponent={
+          isLoading ? (
+            <Loading />
+          ) : error ? (
+            <ErrorState message={error} onRetry={refresh} />
+          ) : sport ? (
+            <Card>
+              <AppText color="secondary" align="center">
+                No {sport.toLowerCase()} teams.
+              </AppText>
+            </Card>
+          ) : (
+            <EmptyState />
+          )
+        }
         refreshControl={
           <RefreshControl refreshing={isLoading && myGroups.length > 0} onRefresh={refresh} tintColor={theme.color.icon.secondary} />
         }
       />
     </Screen>
+  );
+}
+
+/**
+ * Inline "enter a code to join" search bar. Submits straight from the list
+ * screen (no modal) since that is the primary way most members join a team;
+ * /groups/join still exists as a directly-linkable route.
+ */
+function JoinBar() {
+  const theme = useTheme();
+  const { scale } = useFontScale();
+  const router = useRouter();
+  const { joinByCode } = useGroups();
+
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const body = theme.typography.body;
+
+  async function onSubmit() {
+    if (busy) return;
+    const normalized = normalizeJoinCode(code);
+    if (normalized.length < 4) {
+      setError('Enter the code your coach or organizer shared.');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await joinByCode(normalized);
+      if (!result.ok) {
+        setError(result.reason === 'already_member' ? 'You are already a member of that team.' : 'No team matches that code.');
+        return;
+      }
+      setCode('');
+      router.push({ pathname: '/groups/[id]', params: { id: result.group.id } });
+    } catch {
+      setError('Could not join right now. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space[3],
+          paddingLeft: theme.space[4],
+          paddingRight: theme.space[2],
+          backgroundColor: theme.color.surface.card,
+          borderRadius: theme.radius.full,
+          borderWidth: theme.borderWidth.thin,
+          borderColor: theme.color.border.default,
+          minHeight: theme.layout.minTouchTarget + theme.space[2],
+        }}
+      >
+        <Ionicons name="search" size={theme.space[6]} color={theme.color.icon.secondary} />
+        <TextInput
+          value={code}
+          onChangeText={(t) => {
+            setCode(t.toUpperCase());
+            if (error) setError(undefined);
+          }}
+          placeholder="Enter group code to join"
+          placeholderTextColor={theme.color.text.tertiary}
+          accessibilityLabel="Enter group code to join"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          returnKeyType="go"
+          onSubmitEditing={() => void onSubmit()}
+          // react-native-web does not reliably fire onSubmitEditing for Enter on a
+          // single-line TextInput; handle the keydown directly as a fallback.
+          onKeyPress={(e) => {
+            if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter') void onSubmit();
+          }}
+          style={{
+            flex: 1,
+            color: theme.color.text.primary,
+            fontSize: body.fontSize * scale,
+            lineHeight: body.lineHeight * scale,
+            paddingVertical: theme.space[3],
+            ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+          }}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Join team"
+          onPress={() => void onSubmit()}
+          disabled={busy}
+          style={({ pressed }) => ({
+            width: theme.layout.minTouchTarget,
+            height: theme.layout.minTouchTarget,
+            borderRadius: theme.radius.full,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: pressed ? theme.color.action.primary.backgroundPressed : theme.color.action.primary.background,
+            opacity: busy ? theme.opacity.disabled : 1,
+          })}
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color={theme.color.icon.inverse} />
+          ) : (
+            <Ionicons name="arrow-forward" size={theme.space[6]} color={theme.color.icon.inverse} />
+          )}
+        </Pressable>
+      </View>
+      {error ? (
+        <AppText variant="caption" style={{ marginTop: theme.space[2], marginLeft: theme.space[4] }}>
+          {error}
+        </AppText>
+      ) : null}
+    </View>
   );
 }
 
@@ -52,28 +208,6 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
-function JoinPrompt() {
-  const theme = useTheme();
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: theme.space[4],
-        marginBottom: theme.space[5],
-      }}
-    >
-      <AppText variant="bodySmall" color="secondary" style={{ flex: 1 }}>
-        Have a code from a coach or organizer?
-      </AppText>
-      <Link href="/groups/join" asChild>
-        <Button label="Join with code" variant="secondary" size="sm" />
-      </Link>
-    </View>
-  );
-}
-
 function EmptyState() {
   const theme = useTheme();
   return (
@@ -82,11 +216,9 @@ function EmptyState() {
         No groups yet
       </AppText>
       <AppText color="secondary" align="center">
-        Create a group for your team, or join one with a code.
+        Create a group for your team, or join one with a code above.
       </AppText>
-      <Link href="/groups/create" asChild>
-        <Button label="Create a group" />
-      </Link>
     </Card>
   );
 }
+
