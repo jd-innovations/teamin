@@ -13,7 +13,8 @@ const TABS: { name: string; title: string; icon: IconName; iconActive: IconName;
   { name: 'groups', title: 'Groups', icon: 'people-outline', iconActive: 'people', addHref: '/groups/create', addLabel: 'Create group' },
   { name: 'schedule', title: 'Schedule', icon: 'calendar-outline', iconActive: 'calendar', addHref: '/events/create', addLabel: 'New event' },
   { name: 'messages', title: 'Messages', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
-  { name: 'marketplace', title: 'Marketplace', icon: 'storefront-outline', iconActive: 'storefront', addHref: '/listings/create', addLabel: 'New listing' },
+  // Marketplace's "add" action is a floating Sell button on the screen itself, not a header icon.
+  { name: 'marketplace', title: 'Marketplace', icon: 'storefront-outline', iconActive: 'storefront' },
 ];
 
 /**

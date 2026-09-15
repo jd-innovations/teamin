@@ -38,6 +38,8 @@ interface ListingsRepository {
   get(id: string): Promise<Listing | null>;
   create(input: CreateListingInput, user: SessionUser, onProgress?: (done: number, total: number) => void): Promise<Listing>;
   setStatus(id: string, status: ListingStatus): Promise<void>;
+  loadFavoriteIds(user: SessionUser): Promise<Set<string>>;
+  setFavorite(listingId: string, favorited: boolean, user: SessionUser): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -46,6 +48,7 @@ interface ListingsRepository {
 
 function createMockRepository(): ListingsRepository {
   let listings = [...MOCK_LISTINGS];
+  const favorites = new Set<string>();
 
   const matches = (l: Listing, filter: ListingFilter, user: SessionUser) => {
     if (l.status !== 'active' && l.sellerId !== user.id) return false;
@@ -87,6 +90,13 @@ function createMockRepository(): ListingsRepository {
     },
     async setStatus(id, status) {
       listings = listings.map((l) => (l.id === id ? { ...l, status } : l));
+    },
+    async loadFavoriteIds() {
+      return new Set(favorites);
+    },
+    async setFavorite(listingId, favorited) {
+      if (favorited) favorites.add(listingId);
+      else favorites.delete(listingId);
     },
   };
 }
@@ -202,6 +212,20 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       const { error } = await client.from('listings').update({ status }).eq('id', id);
       if (error) throw error;
     },
+    async loadFavoriteIds(user) {
+      const { data, error } = await client.from('listing_favorites').select('listing_id').eq('user_id', user.id);
+      if (error) throw error;
+      return new Set((data as { listing_id: string }[]).map((r) => r.listing_id));
+    },
+    async setFavorite(listingId, favorited, user) {
+      if (favorited) {
+        const { error } = await client.from('listing_favorites').insert({ user_id: user.id, listing_id: listingId });
+        if (error && error.code !== '23505') throw error;
+      } else {
+        const { error } = await client.from('listing_favorites').delete().match({ user_id: user.id, listing_id: listingId });
+        if (error) throw error;
+      }
+    },
   };
 }
 
@@ -226,6 +250,9 @@ interface ListingsContextValue {
   createListing: (input: CreateListingInput, onProgress?: (done: number, total: number) => void) => Promise<Listing>;
   markSold: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  /** Listing ids the current user has saved. */
+  favoriteIds: Set<string>;
+  toggleFavorite: (id: string) => Promise<void>;
 }
 
 const ListingsContext = createContext<ListingsContextValue | null>(null);
@@ -238,10 +265,15 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cache, setCache] = useState<Record<string, Listing>>({});
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     repository.loadCategories().then(setCategories).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    repository.loadFavoriteIds(user).then(setFavoriteIds).catch(() => undefined);
+  }, [user]);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -284,6 +316,30 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     setListings((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
   }, []);
 
+  const toggleFavorite = useCallback(
+    async (id: string) => {
+      const wasFavorited = favoriteIds.has(id);
+      // Optimistic: the round trip is otherwise a visible delay on a tap that should feel instant.
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        if (wasFavorited) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      try {
+        await repository.setFavorite(id, !wasFavorited, user);
+      } catch {
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          if (wasFavorited) next.add(id);
+          else next.delete(id);
+          return next;
+        });
+      }
+    },
+    [favoriteIds, user],
+  );
+
   const value = useMemo<ListingsContextValue>(
     () => ({
       categories,
@@ -298,8 +354,10 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       createListing,
       markSold: (id) => setStatus(id, 'sold'),
       remove: (id) => setStatus(id, 'removed'),
+      favoriteIds,
+      toggleFavorite,
     }),
-    [categories, listings, filter, isLoading, error, refresh, cache, getListing, createListing, setStatus],
+    [categories, listings, filter, isLoading, error, refresh, cache, getListing, createListing, setStatus, favoriteIds, toggleFavorite],
   );
 
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
