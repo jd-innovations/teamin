@@ -14,3 +14,6 @@ export { ResponsePicker, type ResponsePickerProps } from './ResponsePicker';
 export { Location, type LocationProps } from './Location';
 export { Weather, type WeatherProps } from './Weather';
 export { ReminderToggle, type ReminderToggleProps } from './ReminderToggle';
+export { MessageBubble, type MessageBubbleProps } from './MessageBubble';
+export { MessageMenu, type MessageMenuProps, type MessageMenuAction } from './MessageMenu';
+export { ConversationRow, type ConversationRowProps } from './ConversationRow';

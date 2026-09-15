@@ -74,3 +74,19 @@ insert into public.event_responses (event_id, user_id, response, guest_count, no
   ('20000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000008', 'yes', 1, 'Bringing my cousin.', false),
   ('20000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000002', 'yes', 2, '', false)
 on conflict (event_id, user_id) do nothing;
+
+-- Phase 4: a few messages in the seeded group conversations (created by trigger).
+with hawks as (select id from public.conversations where group_id = '10000000-0000-4000-8000-000000000001'),
+     pickup as (select id from public.conversations where group_id = '10000000-0000-4000-8000-000000000002')
+insert into public.messages (id, conversation_id, sender_id, body, created_at) values
+  ('30000000-0000-4000-8000-000000000001', (select id from hawks), '00000000-0000-4000-8000-000000000001', 'Reminder: practice tomorrow at 5:30. Bring both jerseys.', now() - interval '60 minutes'),
+  ('30000000-0000-4000-8000-000000000002', (select id from hawks), '00000000-0000-4000-8000-000000000003', 'Which field?', now() - interval '30 minutes'),
+  ('30000000-0000-4000-8000-000000000003', (select id from hawks), '00000000-0000-4000-8000-000000000002', 'Field 3 is confirmed for tomorrow.', now() - interval '12 minutes'),
+  ('30000000-0000-4000-8000-000000000004', (select id from pickup), '00000000-0000-4000-8000-000000000007', 'Gym opens at 7.', now() - interval '180 minutes')
+on conflict (id) do nothing;
+
+insert into public.message_reactions (message_id, user_id, emoji) values
+  ('30000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', '👍'),
+  ('30000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004', '👍'),
+  ('30000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', '🙌')
+on conflict do nothing;

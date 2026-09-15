@@ -48,3 +48,19 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Reminders: `lib/reminders.ts` schedules an expo-notifications local notification 60 min before;
   `reminders.web.ts` only persists the preference until web push exists.
 - Event date/time entry is plain text (yyyy-mm-dd, hh:mm) so it behaves the same on iOS and web.
+
+## Phase 4 messaging notes
+
+- Persistence is Supabase (`conversations`, `conversation_members`, `messages`, `message_reactions`,
+  `message_reports`, views `message_details` / `conversation_summaries`). Group chats are created by
+  trigger when a group is created and membership mirrors `group_members`. DMs via
+  `get_or_create_direct_conversation`.
+- Real-time is the credential-free relay in `server/` (socket.io). Clients write to Supabase first,
+  then emit to the relay for fan-out. `EXPO_PUBLIC_SOCKET_URL` unset = polling fallback in
+  `lib/messages.tsx`. Run locally with the "socket" launch config; deploy anywhere Node runs.
+  Phase 8 adds JWT verification on connect.
+- Context menu: `components/MessageMenu.tsx` is the web/default popover (right-click or long-press);
+  `MessageMenu.ios.tsx` uses the native ActionSheetIOS. Same actions on both: react, copy, report
+  (others' messages) or delete (own). Reporting is only reachable from that menu, per the PRD.
+- react-native-web `Modal` with `animationType` other than "none" can stay mounted in embedded
+  browsers that never fire animationend; keep app modals on "none".

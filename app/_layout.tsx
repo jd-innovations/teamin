@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
+import { MessagesProvider } from '@/lib/messages';
 import { SessionProvider } from '@/lib/session';
 import { FontScaleProvider, ThemeProvider, useFontScale, useThemeContext } from '@/theme';
 
@@ -21,7 +22,9 @@ export default function RootLayout() {
           <SessionProvider>
             <GroupsProvider>
               <EventsProvider>
-                <ThemedNavigator />
+                <MessagesProvider>
+                  <ThemedNavigator />
+                </MessagesProvider>
               </EventsProvider>
             </GroupsProvider>
           </SessionProvider>
@@ -66,6 +69,7 @@ function ThemedNavigator() {
         <Stack.Screen name="groups/join" options={{ title: 'Join a group', presentation: 'modal' }} />
         <Stack.Screen name="events/[id]" options={{ title: 'Event' }} />
         <Stack.Screen name="events/create" options={{ title: 'New event', presentation: 'modal' }} />
+        <Stack.Screen name="conversations/[id]" options={{ title: 'Conversation' }} />
       </Stack>
     </>
   );

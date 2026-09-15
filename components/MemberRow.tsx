@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import type { GroupMember } from '@/lib/groups';
 import { useTheme } from '@/theme';
@@ -12,16 +13,21 @@ export interface MemberRowProps {
   isCurrentUser?: boolean;
   /** Draws a divider under the row. */
   showDivider?: boolean;
+  /** When set, the row is tappable (e.g. opens a direct message). */
+  onPress?: () => void;
 }
 
 /** Roster row: avatar, name, role. Used inside an unpadded Card. */
-export function MemberRow({ member, isCurrentUser = false, showDivider = true }: MemberRowProps) {
+export function MemberRow({ member, isCurrentUser = false, showDivider = true, onPress }: MemberRowProps) {
   const theme = useTheme();
 
   return (
-    <View
-      accessibilityLabel={`${member.displayName}, ${member.role}${isCurrentUser ? ', you' : ''}`}
-      style={{
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${member.displayName}, ${member.role}${isCurrentUser ? ', you' : ''}${onPress ? '. Send a message' : ''}`}
+      style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.space[4],
@@ -30,7 +36,8 @@ export function MemberRow({ member, isCurrentUser = false, showDivider = true }:
         minHeight: theme.layout.minTouchTarget,
         borderBottomWidth: showDivider ? theme.borderWidth.thin : 0,
         borderBottomColor: theme.color.border.subtle,
-      }}
+        backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.action.ghost.background,
+      })}
     >
       <Avatar name={member.displayName} uri={member.avatarUrl} size="md" />
       <View style={{ flex: 1 }}>
@@ -54,6 +61,7 @@ export function MemberRow({ member, isCurrentUser = false, showDivider = true }:
           </AppText>
         </View>
       ) : null}
-    </View>
+      {onPress ? <Ionicons name="chatbubble-outline" size={theme.space[6]} color={theme.color.icon.secondary} /> : null}
+    </Pressable>
   );
 }

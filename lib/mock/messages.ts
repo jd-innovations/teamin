@@ -1,0 +1,57 @@
+import { MOCK_USER } from '@/lib/session';
+
+/** Messaging domain types, shaped to the Supabase views message_details / conversation_summaries. */
+
+export type ConversationType = 'group' | 'direct';
+
+export interface Conversation {
+  id: string;
+  type: ConversationType;
+  groupId: string | null;
+  /** Group name for group chats; other participant(s) for direct. */
+  title: string;
+  lastMessageAt: string | null;
+  lastMessageBody: string;
+  lastMessageSender: string;
+  unreadCount: number;
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarUrl: string | null;
+  body: string;
+  createdAt: string;
+  deletedAt: string | null;
+}
+
+export interface Reaction {
+  messageId: string;
+  userId: string;
+  emoji: string;
+}
+
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
+export const MOCK_CONVERSATIONS: Conversation[] = [
+  { id: 'c-g-001', type: 'group', groupId: 'g-001', title: 'Riverside Hawks U12', lastMessageAt: minutesAgo(12), lastMessageBody: 'Field 3 is confirmed for tomorrow.', lastMessageSender: 'Dana Whitfield', unreadCount: 2 },
+  { id: 'c-g-002', type: 'group', groupId: 'g-002', title: 'Thursday Night Pickup', lastMessageAt: minutesAgo(180), lastMessageBody: 'Gym opens at 7.', lastMessageSender: 'Marcus Hill', unreadCount: 0 },
+  { id: 'c-d-001', type: 'direct', groupId: null, title: 'Sam Okafor', lastMessageAt: minutesAgo(1440), lastMessageBody: 'Thanks coach!', lastMessageSender: 'Sam Okafor', unreadCount: 0 },
+];
+
+export const MOCK_MESSAGES: Message[] = [
+  { id: 'm-001', conversationId: 'c-g-001', senderId: MOCK_USER.id, senderName: MOCK_USER.displayName, senderAvatarUrl: null, body: 'Reminder: practice tomorrow at 5:30. Bring both jerseys.', createdAt: minutesAgo(60), deletedAt: null },
+  { id: 'm-002', conversationId: 'c-g-001', senderId: 'u-sam', senderName: 'Sam Okafor', senderAvatarUrl: null, body: 'Which field?', createdAt: minutesAgo(30), deletedAt: null },
+  { id: 'm-003', conversationId: 'c-g-001', senderId: 'u-dana', senderName: 'Dana Whitfield', senderAvatarUrl: null, body: 'Field 3 is confirmed for tomorrow.', createdAt: minutesAgo(12), deletedAt: null },
+  { id: 'm-004', conversationId: 'c-g-002', senderId: 'u-marcus', senderName: 'Marcus Hill', senderAvatarUrl: null, body: 'Gym opens at 7.', createdAt: minutesAgo(180), deletedAt: null },
+  { id: 'm-005', conversationId: 'c-d-001', senderId: MOCK_USER.id, senderName: MOCK_USER.displayName, senderAvatarUrl: null, body: 'Great game Saturday, Sam.', createdAt: minutesAgo(1500), deletedAt: null },
+  { id: 'm-006', conversationId: 'c-d-001', senderId: 'u-sam', senderName: 'Sam Okafor', senderAvatarUrl: null, body: 'Thanks coach!', createdAt: minutesAgo(1440), deletedAt: null },
+];
+
+export const MOCK_REACTIONS: Reaction[] = [
+  { messageId: 'm-001', userId: 'u-sam', emoji: '👍' },
+  { messageId: 'm-001', userId: 'u-lee', emoji: '👍' },
+  { messageId: 'm-003', userId: MOCK_USER.id, emoji: '🙌' },
+];

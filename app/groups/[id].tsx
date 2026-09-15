@@ -1,10 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { AppText, Button, Card, MemberRow, Screen } from '@/components';
 import { useGroups } from '@/lib/groups';
+import { useMessages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
 
@@ -13,6 +14,8 @@ export default function GroupDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { getGroup, getMembers } = useGroups();
   const { user } = useSession();
+  const { openDirect } = useMessages();
+  const router = useRouter();
 
   const group = getGroup(id);
   const members = group ? getMembers(group.id) : [];
@@ -58,6 +61,15 @@ export default function GroupDetailScreen() {
             member={member}
             isCurrentUser={member.userId === user.id}
             showDivider={index < members.length - 1}
+            onPress={
+              member.userId === user.id || group.myRole === null
+                ? undefined
+                : () => {
+                    void openDirect(member.userId).then((conversationId) =>
+                      router.push({ pathname: '/conversations/[id]', params: { id: conversationId } }),
+                    );
+                  }
+            }
           />
         ))}
       </Card>
