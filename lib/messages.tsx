@@ -244,7 +244,7 @@ const MessagesContext = createContext<MessagesContextValue | null>(null);
 const POLL_MS = 4_000;
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useSession();
+  const { user, accessToken } = useSession();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -301,7 +301,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
   // Connect the relay and subscribe to its events.
   useEffect(() => {
-    realtime.connect(user.id);
+    if (!user.id) return;
+    realtime.connect(user.id, accessToken);
     const offs = [
       realtime.on('connected', setRealtimeConnected),
       realtime.on('message', applyIncoming),
@@ -326,7 +327,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       offs.forEach((off) => off());
       realtime.disconnect();
     };
-  }, [user.id, applyIncoming]);
+  }, [user.id, accessToken, applyIncoming]);
 
   useEffect(() => {
     void refreshConversations();

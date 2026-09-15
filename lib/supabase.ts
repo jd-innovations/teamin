@@ -1,13 +1,16 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
+
+import { storage } from '@/lib/storage';
 
 /**
  * Supabase client. Reads EXPO_PUBLIC_* vars, which Expo inlines at build time
  * for both iOS and web. When they are absent (fresh clone, no project yet)
  * `supabase` is null and data layers fall back to their in-memory mock stores.
  *
- * Until Phase 8 there is no auth session; requests go out with the
- * publishable key only and the database maps that to the mock user via
- * app.current_user_id(). See supabase/migrations.
+ * Sessions persist through the same key/value store used for preferences:
+ * SecureStore on iOS, localStorage on web. Web also needs detectSessionInUrl
+ * so the Sign in with Apple redirect completes.
  */
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -17,10 +20,15 @@ export const supabase: SupabaseClient | null =
   url && key
     ? createClient(url, key, {
         auth: {
-          // No sign-in until Phase 8; avoid touching storage or URL hash.
-          persistSession: false,
-          autoRefreshToken: false,
-          detectSessionInUrl: false,
+          storage: {
+            getItem: (k) => storage.getItem(k),
+            setItem: (k, v) => storage.setItem(k, v),
+            removeItem: (k) => storage.removeItem(k),
+          },
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: Platform.OS === 'web',
+          flowType: 'pkce',
         },
       })
     : null;

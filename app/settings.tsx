@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 
 import { AppText, Button, Card, OptionList, Screen, type Option } from '@/components';
 import { useSession } from '@/lib/session';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useFontScale, useTheme, useThemeContext, type FontScalePreference, type ThemePreference } from '@/theme';
 
 const THEME_OPTIONS: Option<ThemePreference>[] = [
@@ -20,7 +21,7 @@ const FONT_OPTIONS: Option<FontScalePreference>[] = [
 
 export default function SettingsScreen() {
   const theme = useTheme();
-  const { user } = useSession();
+  const { user, signOut } = useSession();
   const { preference: themePref, setPreference: setThemePref } = useThemeContext();
   const { preference: fontPref, setPreference: setFontPref } = useFontScale();
 
@@ -33,8 +34,9 @@ export default function SettingsScreen() {
           {user.email}
         </AppText>
         <AppText variant="caption" color="tertiary" style={{ marginTop: theme.space[3] }}>
-          Mock session · sign-in arrives in Phase 8
+          {isSupabaseConfigured ? `Signed in with ${Platform.OS === 'web' ? 'Apple (web)' : 'Apple'}` : 'Mock session (no backend configured)'}
         </AppText>
+        {isSupabaseConfigured ? <Button label="Sign out" variant="secondary" onPress={() => void signOut()} style={{ marginTop: theme.space[4] }} /> : null}
         {user.role === 'admin' && Platform.OS === 'web' ? (
           <Link href="/admin" asChild>
             <Button label="Open admin dashboard" variant="secondary" style={{ marginTop: theme.space[4] }} />

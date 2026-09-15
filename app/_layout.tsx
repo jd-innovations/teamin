@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { registerForPush, urlFromNotification } from '@/lib/push';
 import { useSession } from '@/lib/session';
+import { useSettingsSync } from '@/lib/settingsSync';
 
 import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
@@ -53,9 +54,11 @@ export default function RootLayout() {
 function ThemedNavigator() {
   const { theme, scheme, isReady: themeReady } = useThemeContext();
   const { isReady: fontReady } = useFontScale();
-  const { user } = useSession();
+  const { user, isSignedIn, isReady: sessionReady } = useSession();
   const router = useRouter();
-  const isReady = themeReady && fontReady;
+  const isReady = themeReady && fontReady && sessionReady;
+
+  useSettingsSync();
 
   useEffect(() => {
     if (isReady) void SplashScreen.hideAsync();
@@ -63,7 +66,7 @@ function ThemedNavigator() {
 
   // Push (iOS): register the device and route notification taps. No-op on web.
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web' || !isSignedIn || !user.id) return;
     void registerForPush(user.id);
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const url = urlFromNotification(response);
@@ -74,7 +77,7 @@ function ThemedNavigator() {
       if (url) router.push(url as never);
     });
     return () => sub.remove();
-  }, [user.id, router]);
+  }, [user.id, isSignedIn, router]);
 
   if (!isReady) return null;
 
@@ -89,18 +92,24 @@ function ThemedNavigator() {
           contentStyle: { backgroundColor: theme.color.background.primary },
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
-        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-        <Stack.Screen name="groups/[id]" options={{ title: 'Group' }} />
-        <Stack.Screen name="groups/create" options={{ title: 'New group', presentation: 'modal' }} />
-        <Stack.Screen name="groups/join" options={{ title: 'Join a group', presentation: 'modal' }} />
-        <Stack.Screen name="events/[id]" options={{ title: 'Event' }} />
-        <Stack.Screen name="events/create" options={{ title: 'New event', presentation: 'modal' }} />
-        <Stack.Screen name="conversations/[id]" options={{ title: 'Conversation' }} />
-        <Stack.Screen name="listings/[id]" options={{ title: 'Listing' }} />
-        <Stack.Screen name="listings/create" options={{ title: 'New listing', presentation: 'modal' }} />
-        <Stack.Screen name="admin" options={{ title: 'Admin dashboard' }} />
+        {/* Sign-in wall: signed-out sessions can only reach sign-in; signed-in ones never see it. */}
+        <Stack.Protected guard={!isSignedIn}>
+          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={isSignedIn}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
+          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="groups/[id]" options={{ title: 'Group' }} />
+          <Stack.Screen name="groups/create" options={{ title: 'New group', presentation: 'modal' }} />
+          <Stack.Screen name="groups/join" options={{ title: 'Join a group', presentation: 'modal' }} />
+          <Stack.Screen name="events/[id]" options={{ title: 'Event' }} />
+          <Stack.Screen name="events/create" options={{ title: 'New event', presentation: 'modal' }} />
+          <Stack.Screen name="conversations/[id]" options={{ title: 'Conversation' }} />
+          <Stack.Screen name="listings/[id]" options={{ title: 'Listing' }} />
+          <Stack.Screen name="listings/create" options={{ title: 'New listing', presentation: 'modal' }} />
+          <Stack.Screen name="admin" options={{ title: 'Admin dashboard' }} />
+        </Stack.Protected>
       </Stack>
     </>
   );

@@ -1,12 +1,17 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { supabase } from '@/lib/supabase';
 
 /**
- * Mock user session (Phase 1 → Phase 7). Replaced by Supabase Auth with
- * Sign in with Apple in Phase 8. Every feature reads the current user from
- * here so the swap is a single-file change.
+ * Session (Phase 8). Backed by Supabase Auth with Sign in with Apple:
+ * native `expo-apple-authentication` + signInWithIdToken on iOS, Apple's
+ * web flow via signInWithOAuth on web. When Supabase is not configured the
+ * provider falls back to the fixed mock user so a fresh clone still runs.
  *
- * The id is a fixed UUID so Supabase RLS policies in Phases 2–6 can reference
- * it as a placeholder until real auth.uid() checks land.
+ * The signed-in user's profile row (display name, role, ban state) is loaded
+ * with the session and re-read when auth state changes.
  */
 
 export type UserRole = 'member' | 'admin';
@@ -15,17 +20,27 @@ export interface SessionUser {
   id: string;
   displayName: string;
   email: string;
-  /** App-level role. Admin unlocks the web dashboard routes in Phase 6.5. */
   role: UserRole;
   avatarUrl: string | null;
 }
 
+export type SignInResult = { ok: true } | { ok: false; message: string };
+
 interface SessionContextValue {
   user: SessionUser;
-  /** True once real auth exists and a user is signed in. Always true for the mock. */
   isSignedIn: boolean;
+  /** False until the persisted session has been checked. */
+  isReady: boolean;
+  /** Current access token for services outside Supabase (the socket relay). */
+  accessToken: string | null;
+  signInWithApple: () => Promise<SignInResult>;
+  /** Development-only email/password sign-in; hidden in production builds. */
+  signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
+  signOut: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
+/** Used when Supabase is not configured (mock data mode). */
 export const MOCK_USER: SessionUser = {
   id: '00000000-0000-4000-8000-000000000001',
   displayName: 'Jordan Dev',
@@ -34,10 +49,123 @@ export const MOCK_USER: SessionUser = {
   avatarUrl: null,
 };
 
+const ANONYMOUS: SessionUser = { id: '', displayName: '', email: '', role: 'member', avatarUrl: null };
+
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+interface ProfileRow {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+  role: UserRole;
+  banned_at: string | null;
+}
+
+async function loadProfile(session: Session): Promise<SessionUser> {
+  const email = session.user.email ?? '';
+  if (!supabase) return { ...MOCK_USER, email };
+  const { data } = await supabase.rpc('current_profile');
+  const row = (data as ProfileRow[] | null)?.[0];
+  if (!row) {
+    // Trigger has not run yet (or user pre-dates it): create the row client-side.
+    const fallbackName = (session.user.user_metadata?.full_name as string | undefined) ?? email.split('@')[0] ?? 'New member';
+    await supabase.from('profiles').insert({ id: session.user.id, display_name: fallbackName }).select().maybeSingle();
+    return { id: session.user.id, displayName: fallbackName, email, role: 'member', avatarUrl: null };
+  }
+  return { id: row.id, displayName: row.display_name, email, role: row.role, avatarUrl: row.avatar_url };
+}
+
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const value = useMemo<SessionContextValue>(() => ({ user: MOCK_USER, isSignedIn: true }), []);
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<SessionUser>(supabase ? ANONYMOUS : MOCK_USER);
+  const [isReady, setIsReady] = useState(!supabase);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let cancelled = false;
+
+    const apply = async (next: Session | null) => {
+      if (cancelled) return;
+      setSession(next);
+      if (next) {
+        try {
+          setUser(await loadProfile(next));
+        } catch {
+          setUser({ id: next.user.id, displayName: next.user.email ?? 'Member', email: next.user.email ?? '', role: 'member', avatarUrl: null });
+        }
+      } else {
+        setUser(ANONYMOUS);
+      }
+      setIsReady(true);
+    };
+
+    void supabase.auth.getSession().then(({ data }) => apply(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => void apply(next));
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const signInWithApple = useCallback(async (): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    try {
+      if (Platform.OS === 'web') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'apple',
+          options: { redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined },
+        });
+        return error ? { ok: false, message: error.message } : { ok: true };
+      }
+      const Apple = await import('expo-apple-authentication');
+      const credential = await Apple.signInAsync({
+        requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL],
+      });
+      if (!credential.identityToken) return { ok: false, message: 'Apple did not return an identity token.' };
+      const fullName = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
+      const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken });
+      if (error) return { ok: false, message: error.message };
+      // Apple only sends the name on the first authorization; persist it if we got one.
+      if (fullName && data.user) {
+        await supabase.from('profiles').update({ display_name: fullName }).eq('id', data.user.id).eq('display_name', data.user.email?.split('@')[0] ?? '');
+      }
+      return { ok: true };
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'ERR_REQUEST_CANCELED') return { ok: false, message: '' };
+      return { ok: false, message: e instanceof Error ? e.message : 'Sign in failed.' };
+    }
+  }, []);
+
+  const signInWithPassword = useCallback(async (email: string, password: string): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return error ? { ok: false, message: error.message } : { ok: true };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    if (session) setUser(await loadProfile(session));
+  }, [session]);
+
+  const value = useMemo<SessionContextValue>(
+    () => ({
+      user,
+      isSignedIn: supabase ? session !== null && user.id !== '' : true,
+      isReady,
+      accessToken: session?.access_token ?? null,
+      signInWithApple,
+      signInWithPassword,
+      signOut,
+      refreshProfile,
+    }),
+    [user, session, isReady, signInWithApple, signInWithPassword, signOut, refreshProfile],
+  );
+
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -55,9 +55,10 @@ class RealtimeClient {
     return this.socket?.connected ?? false;
   }
 
-  connect(userId: string): void {
+  /** `token` is the Supabase access token; the relay verifies it when configured with the JWT secret. */
+  connect(userId: string, token: string | null): void {
     if (!url || this.socket) return;
-    this.socket = io(url, { auth: { userId }, transports: ['websocket'], reconnectionDelayMax: 5_000 });
+    this.socket = io(url, { auth: { userId, token: token ?? undefined }, transports: ['websocket'], reconnectionDelayMax: 5_000 });
     this.socket.on('connect', () => {
       if (this.joined.size > 0) this.socket?.emit('join', [...this.joined]);
       this.emitLocal('connected', true);

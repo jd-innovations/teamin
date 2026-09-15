@@ -111,3 +111,20 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   (Phase 3) stay on-device; they carry `eventId` and route the same way.
 - Universal Links: `ios.associatedDomains` lists both candidate domains; `public/.well-known/
   apple-app-site-association` needs the Team ID and the final domain (see README there).
+
+## Phase 8 auth notes
+
+- `app.current_user_id()` is now plain `auth.uid()`; anonymous requests see nothing and the write RPCs
+  are EXECUTE-granted to `authenticated` only (default privileges revoke PUBLIC on new functions).
+- `lib/session.tsx`: Supabase Auth session + `current_profile()` RPC for role/ban state. Sign in with
+  Apple = `expo-apple-authentication` + `signInWithIdToken` on iOS, `signInWithOAuth` on web. Without a
+  configured Supabase project the provider still returns the mock user.
+- Root layout uses `Stack.Protected` to wall the app behind `app/sign-in.tsx`. The email/password form
+  there is `__DEV__` only. A dev user exists in this project: jordan@example.com / devpassword123
+  (same UUID as the old mock user, so seeded data stays attached).
+- Sessions persist via `lib/storage` (SecureStore chunked above 2 KB on iOS; localStorage on web).
+- `lib/settingsSync.ts` hydrates theme/font scale from `user_settings` on sign-in and upserts changes.
+- Relay (`server/`) verifies Supabase access tokens against the project JWKS when `SUPABASE_URL` is
+  set (tokens are ES256, so a shared JWT secret would not work). Unset = trusts client userId (dev).
+- Still on the user: enable the Apple provider in Supabase Auth (Services ID, key, team id), add the
+  Apple capability to the iOS build, and consider enabling leaked-password protection in Auth settings.

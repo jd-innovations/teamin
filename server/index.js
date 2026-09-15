@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { Server } from 'socket.io';
 
 /**
@@ -36,8 +37,32 @@ const io = new Server(http, {
 
 const room = (conversationId) => `conversation:${conversationId}`;
 
-io.use((socket, next) => {
-  const userId = socket.handshake.auth?.userId;
+// Phase 8: clients send their Supabase access token. When SUPABASE_URL is set
+// the token is verified against the project's JWKS (Supabase signs with an
+// asymmetric key) and the user id comes from its `sub` claim. Without it
+// (local dev, mock mode) the client-supplied userId is trusted; never run
+// production that way.
+const supabaseUrl = process.env.SUPABASE_URL;
+const jwks = supabaseUrl ? createRemoteJWKSet(new URL(`${supabaseUrl}/auth/v1/.well-known/jwks.json`)) : null;
+if (!jwks) console.warn('SUPABASE_URL not set: trusting client userId (development only)');
+
+io.use(async (socket, next) => {
+  const { token, userId } = socket.handshake.auth ?? {};
+  if (jwks) {
+    if (typeof token !== 'string') {
+      next(new Error('access token required'));
+      return;
+    }
+    try {
+      const { payload } = await jwtVerify(token, jwks, { issuer: `${supabaseUrl}/auth/v1` });
+      if (typeof payload.sub !== 'string') throw new Error('no sub');
+      socket.data.userId = payload.sub;
+      next();
+    } catch {
+      next(new Error('invalid token'));
+    }
+    return;
+  }
   if (typeof userId !== 'string' || userId.length === 0) {
     next(new Error('userId required'));
     return;
