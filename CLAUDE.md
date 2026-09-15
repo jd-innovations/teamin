@@ -95,3 +95,19 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `lib/admin.ts` has no mock: the dashboard requires Supabase.
 - Adding a route directory while `expo start` is running does not always regenerate typed routes;
   restart the dev server if `/new-route` fails to typecheck.
+
+## Phase 7 push and universal links notes
+
+- `push_tokens` stores Expo push tokens per user/device. `lib/push.ts` registers on iOS when
+  `extra.eas.projectId` is set in app.json (fill it in after `eas init`); web is a no-op.
+- Database triggers (`messages`, `group_members`, `wallet_redemptions`) call `app.notify()`, which
+  POSTs through pg_net to the `notify` edge function (`supabase/functions/notify`). The function
+  runs with the service role, resolves recipients, and calls Expo's push API. Verified end to end:
+  `net._http_response` shows the function's `{"sent":n}` reply. Redeploy with the Supabase MCP or
+  `supabase functions deploy notify`.
+- The anon key in `app.notify()` is only there to pass the function's JWT check; it is public anyway.
+  Phase 8 could switch to a dedicated webhook secret header.
+- Notification taps carry `data.url` and are routed in `app/_layout.tsx`. Local event reminders
+  (Phase 3) stay on-device; they carry `eventId` and route the same way.
+- Universal Links: `ios.associatedDomains` lists both candidate domains; `public/.well-known/
+  apple-app-site-association` needs the Team ID and the final domain (see README there).

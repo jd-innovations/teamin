@@ -1,8 +1,13 @@
-import { Stack } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { registerForPush, urlFromNotification } from '@/lib/push';
+import { useSession } from '@/lib/session';
 
 import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
@@ -48,11 +53,28 @@ export default function RootLayout() {
 function ThemedNavigator() {
   const { theme, scheme, isReady: themeReady } = useThemeContext();
   const { isReady: fontReady } = useFontScale();
+  const { user } = useSession();
+  const router = useRouter();
   const isReady = themeReady && fontReady;
 
   useEffect(() => {
     if (isReady) void SplashScreen.hideAsync();
   }, [isReady]);
+
+  // Push (iOS): register the device and route notification taps. No-op on web.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    void registerForPush(user.id);
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const url = urlFromNotification(response);
+      if (url) router.push(url as never);
+    });
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      const url = response ? urlFromNotification(response) : null;
+      if (url) router.push(url as never);
+    });
+    return () => sub.remove();
+  }, [user.id, router]);
 
   if (!isReady) return null;
 

@@ -9,7 +9,14 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.jdinnovations.teamjoined",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "associatedDomains": [
+        "applinks:joinnapp.com",
+        "applinks:joinn.app"
+      ],
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Team Joined uses your photos for marketplace listings and group pictures."
+      }
     },
     "android": {
       "package": "com.jdinnovations.teamjoined",
@@ -35,6 +42,11 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
     }
   }
 }
