@@ -9,16 +9,17 @@ import { useTheme } from '@/theme';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const TABS: { name: string; title: string; icon: IconName; iconActive: IconName; addHref?: '/groups/create' | '/events/create' | '/listings/create'; addLabel?: string }[] = [
-  { name: 'index', title: 'Groups', icon: 'people-outline', iconActive: 'people', addHref: '/groups/create', addLabel: 'Create group' },
+  { name: 'index', title: 'Home', icon: 'home-outline', iconActive: 'home' },
+  { name: 'groups', title: 'Groups', icon: 'people-outline', iconActive: 'people', addHref: '/groups/create', addLabel: 'Create group' },
   { name: 'schedule', title: 'Schedule', icon: 'calendar-outline', iconActive: 'calendar', addHref: '/events/create', addLabel: 'New event' },
   { name: 'messages', title: 'Messages', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
   { name: 'marketplace', title: 'Marketplace', icon: 'storefront-outline', iconActive: 'storefront', addHref: '/listings/create', addLabel: 'New listing' },
 ];
 
 /**
- * The four core areas. Bottom tab bar on iOS; on web the same bar sits at the
- * top under the header so it reads as site navigation. Wallet and Settings are
- * reachable from every tab's header rather than taking tab slots.
+ * Home plus the four core areas. Bottom tab bar on iOS; on web the same bar
+ * sits at the top under the header so it reads as site navigation. Wallet and
+ * Settings are reachable from every tab's header rather than taking tab slots.
  */
 export default function TabsLayout() {
   const theme = useTheme();
