@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform } from 'react-native';
 
 import { AppText, Button, Card, OptionList, Screen, type Option } from '@/components';
@@ -52,7 +52,49 @@ export default function SettingsScreen() {
       <AppText variant="bodySmall" color="tertiary" style={{ marginTop: theme.space[3] }}>
         Large and Extra Large scale on top of your device text size.
       </AppText>
+
+      {isSupabaseConfigured ? <DeleteAccount /> : null}
     </Screen>
+  );
+}
+
+/** App Store requirement: in-app account deletion with an explicit confirmation step. */
+function DeleteAccount() {
+  const theme = useTheme();
+  const { deleteAccount } = useSession();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <>
+      <SectionTitle style={{ marginTop: theme.space[8] }}>Danger zone</SectionTitle>
+      <Card style={{ gap: theme.space[3] }}>
+        <AppText variant="bodySmall" color="secondary">
+          Deleting your account removes your profile, memberships, responses and wallet. Your messages show as deleted. This cannot be undone.
+        </AppText>
+        {confirming ? (
+          <>
+            <Button
+              label="Yes, delete my account"
+              variant="destructive"
+              loading={busy}
+              onPress={async () => {
+                setBusy(true);
+                setError(null);
+                const result = await deleteAccount();
+                if (!result.ok) setError(result.message);
+                setBusy(false);
+              }}
+            />
+            <Button label="Keep my account" variant="ghost" onPress={() => setConfirming(false)} disabled={busy} />
+          </>
+        ) : (
+          <Button label="Delete account" variant="ghost" onPress={() => setConfirming(true)} />
+        )}
+        {error ? <AppText variant="bodySmall">{error}</AppText> : null}
+      </Card>
+    </>
   );
 }
 

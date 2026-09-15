@@ -1,0 +1,40 @@
+# Team Joined — build status
+
+Last updated 2026-09-15. All nine phases of the implementation plan are implemented and committed.
+Web surface verified in the browser against the live Supabase project; iOS surface written but not
+yet built (needs a Mac or EAS).
+
+## Done, per phase
+
+| Phase | Status | Verified |
+|---|---|---|
+| 1 Foundation & theme | Done | Theme + font scale on web; typecheck; no raw values |
+| 2 Groups | Done | Create, join by code, roster on Supabase with RLS |
+| 3 Schedule | Done | Events, responses, capacity/waitlist, OSM map, Open-Meteo forecast, reminder toggle |
+| 4 Messaging | Done | Inbox, chat, reactions, report flow, relay fan-out between two tabs |
+| 5 Marketplace | Done | Feed, filter, detail, message seller, storage policies |
+| 6 Wallet | Done | Redeem success/expired/already-redeemed paths |
+| 6.5 Admin dashboard | Done | Overview, reports resolve, admin policies, non-admin gate |
+| 7 Push & links | Done | Trigger → edge function → Expo push API round trip; AASA template |
+| 8 Auth | Done | Sign-in wall; RLS denies anonymous; RPCs authenticated-only; relay JWKS check |
+| 9 Hardening | Done | Web export builds; sign-in at Extra Large + dark; account deletion; EAS/Vercel configs |
+
+## Needs a Mac, an Apple account, or a decision (not doable from this environment)
+
+- Build the iOS dev client (`expo prebuild` / EAS) and run on a device: MapKit view, local
+  notifications, native action sheet, Apple sign-in, push registration.
+- `eas init` → fill `extra.eas.projectId` in app.json; upload APNs key; Sign in with Apple +
+  Push capabilities on the App ID.
+- Supabase Auth: enable the Apple provider; optionally enable leaked-password protection.
+- Decide the domain (joinnapp.com vs joinn.app): trim `associatedDomains`, fill Team ID in
+  `public/.well-known/apple-app-site-association`, deploy the web export there.
+- Deploy `server/` (relay) with `SUPABASE_URL` and `ALLOWED_ORIGINS`; set
+  `EXPO_PUBLIC_SOCKET_URL` for production builds.
+- WeatherKit bridge on iOS (optional): Open-Meteo serves both surfaces today.
+- Signed-in web QA at Extra Large across every screen: layouts avoid fixed heights, but a full pass
+  with a real session is still worth doing before TestFlight.
+
+## Development sign-in
+
+Supabase project `team-joined` has a dev user matching the former mock user:
+`jordan@example.com` / `devpassword123` (admin). The email/password form only appears in `__DEV__`.

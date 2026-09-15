@@ -37,6 +37,8 @@ interface SessionContextValue {
   /** Development-only email/password sign-in; hidden in production builds. */
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
+  /** Permanently deletes the account (App Store requirement). Signs out afterwards. */
+  deleteAccount: () => Promise<SignInResult>;
   refreshProfile: () => Promise<void>;
 }
 
@@ -148,6 +150,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut();
   }, []);
 
+  const deleteAccount = useCallback(async (): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) return { ok: false, message: error.message };
+    await supabase.auth.signOut();
+    return { ok: true };
+  }, []);
+
   const refreshProfile = useCallback(async () => {
     if (session) setUser(await loadProfile(session));
   }, [session]);
@@ -161,9 +171,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       signInWithApple,
       signInWithPassword,
       signOut,
+      deleteAccount,
       refreshProfile,
     }),
-    [user, session, isReady, signInWithApple, signInWithPassword, signOut, refreshProfile],
+    [user, session, isReady, signInWithApple, signInWithPassword, signOut, deleteAccount, refreshProfile],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

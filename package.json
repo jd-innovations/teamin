@@ -39,7 +39,9 @@
     "web": "expo start --web",
     "prebuild": "expo prebuild --platform ios",
     "typecheck": "tsc --noEmit",
-    "doctor": "npx expo-doctor"
+    "doctor": "npx expo-doctor",
+    "build:web": "expo export --platform web",
+    "relay": "node server/index.js"
   },
   "private": true
 }

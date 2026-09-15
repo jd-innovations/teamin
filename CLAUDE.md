@@ -128,3 +128,11 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   set (tokens are ES256, so a shared JWT secret would not work). Unset = trusts client userId (dev).
 - Still on the user: enable the Apple provider in Supabase Auth (Services ID, key, team id), add the
   Apple capability to the iOS build, and consider enabling leaked-password protection in Auth settings.
+
+## Phase 9 launch prep notes
+
+- `npm run build:web` exports to `dist/` (gitignored); `vercel.json` rewrites SPA routes and serves the
+  AASA file as JSON. `eas.json` has development / preview / production profiles.
+- `delete_my_account()` RPC backs the Settings "Delete account" flow (App Store requirement).
+- Remaining launch work that needs a Mac, Apple account, or a domain decision is listed in
+  `docs/status.md`.
