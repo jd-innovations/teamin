@@ -58,6 +58,18 @@ export default function TabsLayout() {
             tabBarIcon: ({ color, size, focused }) => (
               <Ionicons name={focused ? tab.iconActive : tab.icon} size={size} color={color} />
             ),
+            // Groups tab gets its own leading action; Wallet/Settings stay on every tab.
+            ...(tab.name === 'index'
+              ? {
+                  headerRight: () => (
+                    <View style={{ flexDirection: 'row', paddingRight: theme.space[3] }}>
+                      <HeaderButton icon="add" href="/groups/create" accessibilityLabel="Create group" />
+                      <HeaderButton icon="wallet-outline" href="/wallet" accessibilityLabel="Wallet" />
+                      <HeaderButton icon="settings-outline" href="/settings" accessibilityLabel="Settings" />
+                    </View>
+                  ),
+                }
+              : null),
           }}
         />
       ))}

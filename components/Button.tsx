@@ -1,0 +1,65 @@
+import React from 'react';
+import { ActivityIndicator, Pressable, type PressableProps, type ViewStyle } from 'react-native';
+
+import { useTheme } from '@/theme';
+
+import { AppText } from './AppText';
+
+export interface ButtonProps extends Omit<PressableProps, 'style' | 'children'> {
+  label: string;
+  variant?: 'primary' | 'secondary' | 'ghost' | 'destructive';
+  size?: 'md' | 'sm';
+  loading?: boolean;
+  /** Stretch to the container width. Default true for md, false for sm. */
+  fullWidth?: boolean;
+  /** Layout-only overrides (margins, flex). */
+  style?: Omit<ViewStyle, 'backgroundColor' | 'borderColor' | 'padding' | 'paddingHorizontal' | 'paddingVertical'>;
+}
+
+/** Standard action button. All four variants map directly to `color.action.*` tokens. */
+export function Button({
+  label,
+  variant = 'primary',
+  size = 'md',
+  loading = false,
+  fullWidth = size === 'md',
+  disabled,
+  style,
+  ...rest
+}: ButtonProps) {
+  const theme = useTheme();
+  const action = theme.color.action[variant];
+  const isDisabled = disabled || loading;
+  const textColor = variant === 'primary' || variant === 'destructive' ? 'inverse' : 'primary';
+
+  return (
+    <Pressable
+      {...rest}
+      disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
+      style={({ pressed }) => ({
+        backgroundColor: pressed ? action.backgroundPressed : action.background,
+        borderColor: variant === 'secondary' ? theme.color.action.secondary.border : 'transparent',
+        borderWidth: theme.borderWidth.thin,
+        borderRadius: theme.radius.md,
+        minHeight: theme.layout.minTouchTarget,
+        paddingHorizontal: size === 'md' ? theme.space[6] : theme.space[4],
+        paddingVertical: size === 'md' ? theme.space[4] : theme.space[2],
+        alignItems: 'center',
+        justifyContent: 'center',
+        alignSelf: fullWidth ? 'stretch' : 'flex-start',
+        opacity: isDisabled ? theme.opacity.disabled : 1,
+        ...style,
+      })}
+    >
+      {loading ? (
+        <ActivityIndicator color={theme.color.text[textColor]} />
+      ) : (
+        <AppText variant={size === 'md' ? 'bodyStrong' : 'label'} color={textColor}>
+          {label}
+        </AppText>
+      )}
+    </Pressable>
+  );
+}
