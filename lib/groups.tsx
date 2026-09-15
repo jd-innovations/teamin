@@ -1,15 +1,18 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { MOCK_GROUPS, MOCK_MEMBERS, type Group, type GroupMember, type GroupRole } from '@/lib/mock/groups';
-import { useSession } from '@/lib/session';
+import { useSession, type SessionUser } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 
 export type { Group, GroupMember, GroupRole };
 
 /**
- * Groups data layer. Currently an in-memory store seeded with mock data so
- * the UI is fully interactive; the backend half of Phase 2 swaps the
- * implementation of this provider for Supabase queries without changing the
- * hook signatures below.
+ * Groups data layer.
+ *
+ * The provider keeps a client-side cache of the user's groups and their
+ * rosters and exposes synchronous readers plus async mutations. Data comes
+ * from a repository: Supabase when EXPO_PUBLIC_SUPABASE_* is configured,
+ * otherwise an in-memory mock so the app runs on a fresh clone.
  */
 
 export interface GroupWithMembership extends Group {
@@ -24,37 +27,227 @@ export interface CreateGroupInput {
   description: string;
 }
 
-export type JoinResult = { ok: true; group: Group } | { ok: false; reason: 'not_found' | 'already_member' };
+export type JoinResult =
+  | { ok: true; group: Group; members: GroupMember[] }
+  | { ok: false; reason: 'not_found' | 'already_member' };
 
 interface GroupsContextValue {
   /** Groups the current user belongs to, newest first. */
   myGroups: GroupWithMembership[];
+  isLoading: boolean;
+  error: string | null;
+  refresh: () => Promise<void>;
   getGroup: (id: string) => GroupWithMembership | undefined;
   getMembers: (groupId: string) => GroupMember[];
-  createGroup: (input: CreateGroupInput) => Group;
-  joinByCode: (code: string) => JoinResult;
+  createGroup: (input: CreateGroupInput) => Promise<Group>;
+  joinByCode: (code: string) => Promise<JoinResult>;
 }
 
 const GroupsContext = createContext<GroupsContextValue | null>(null);
-
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
-
-function generateJoinCode(existing: Set<string>): string {
-  let code = '';
-  do {
-    code = Array.from({ length: 6 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
-  } while (existing.has(code));
-  return code;
-}
 
 export function normalizeJoinCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+// ---------------------------------------------------------------------------
+// Repository interface + implementations
+// ---------------------------------------------------------------------------
+
+interface Snapshot {
+  groups: Group[];
+  members: GroupMember[];
+}
+
+interface GroupsRepository {
+  loadMine(user: SessionUser): Promise<Snapshot>;
+  create(input: CreateGroupInput, user: SessionUser): Promise<{ group: Group; members: GroupMember[] }>;
+  join(code: string, user: SessionUser): Promise<JoinResult>;
+}
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
+
+function createMockRepository(): GroupsRepository {
+  // Module-level state so it survives provider remounts during a session.
+  let groups: Group[] = [...MOCK_GROUPS];
+  let members: GroupMember[] = [...MOCK_MEMBERS];
+
+  const generateJoinCode = () => {
+    const existing = new Set(groups.map((g) => g.joinCode));
+    let code = '';
+    do {
+      code = Array.from({ length: 6 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
+    } while (existing.has(code));
+    return code;
+  };
+
+  return {
+    async loadMine(user) {
+      const mine = new Set(members.filter((m) => m.userId === user.id).map((m) => m.groupId));
+      return {
+        groups: groups.filter((g) => mine.has(g.id)),
+        members: members.filter((m) => mine.has(m.groupId)),
+      };
+    },
+    async create(input, user) {
+      const now = new Date().toISOString();
+      const group: Group = {
+        id: `g-${Date.now().toString(36)}`,
+        name: input.name.trim(),
+        sport: input.sport.trim(),
+        description: input.description.trim(),
+        joinCode: generateJoinCode(),
+        createdBy: user.id,
+        createdAt: now,
+      };
+      const admin: GroupMember = {
+        groupId: group.id,
+        userId: user.id,
+        displayName: user.displayName,
+        role: 'admin',
+        joinedAt: now,
+        avatarUrl: user.avatarUrl,
+      };
+      groups = [group, ...groups];
+      members = [...members, admin];
+      return { group, members: [admin] };
+    },
+    async join(code, user) {
+      const group = groups.find((g) => g.joinCode === normalizeJoinCode(code));
+      if (!group) return { ok: false, reason: 'not_found' };
+      if (members.some((m) => m.groupId === group.id && m.userId === user.id)) {
+        return { ok: false, reason: 'already_member' };
+      }
+      const me: GroupMember = {
+        groupId: group.id,
+        userId: user.id,
+        displayName: user.displayName,
+        role: 'member',
+        joinedAt: new Date().toISOString(),
+        avatarUrl: user.avatarUrl,
+      };
+      members = [...members, me];
+      return { ok: true, group, members: members.filter((m) => m.groupId === group.id) };
+    },
+  };
+}
+
+// Row shapes as returned by Supabase (snake_case).
+interface GroupRow {
+  id: string;
+  name: string;
+  sport: string;
+  description: string;
+  join_code: string;
+  created_by: string;
+  created_at: string;
+}
+
+interface RosterRow {
+  group_id: string;
+  user_id: string;
+  role: GroupRole;
+  joined_at: string;
+  display_name: string;
+  avatar_url: string | null;
+}
+
+const toGroup = (r: GroupRow): Group => ({
+  id: r.id,
+  name: r.name,
+  sport: r.sport,
+  description: r.description,
+  joinCode: r.join_code,
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+});
+
+const toMember = (r: RosterRow): GroupMember => ({
+  groupId: r.group_id,
+  userId: r.user_id,
+  role: r.role,
+  joinedAt: r.joined_at,
+  displayName: r.display_name,
+  avatarUrl: r.avatar_url,
+});
+
+function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsRepository {
+  async function loadRoster(groupIds: string[]): Promise<GroupMember[]> {
+    if (groupIds.length === 0) return [];
+    const { data, error } = await client.from('group_roster').select('*').in('group_id', groupIds);
+    if (error) throw error;
+    return (data as RosterRow[]).map(toMember);
+  }
+
+  return {
+    async loadMine() {
+      // RLS already limits groups to ones the current user belongs to.
+      const { data, error } = await client.from('groups').select('*').order('created_at', { ascending: false });
+      if (error) throw error;
+      const groups = (data as GroupRow[]).map(toGroup);
+      const members = await loadRoster(groups.map((g) => g.id));
+      return { groups, members };
+    },
+    async create(input, user) {
+      const { data, error } = await client
+        .from('groups')
+        .insert({
+          name: input.name.trim(),
+          sport: input.sport.trim(),
+          description: input.description.trim(),
+          created_by: user.id,
+        })
+        .select('*')
+        .single();
+      if (error) throw error;
+      const group = toGroup(data as GroupRow);
+      const members = await loadRoster([group.id]);
+      return { group, members };
+    },
+    async join(code) {
+      const { data, error } = await client.rpc('join_group_by_code', { p_code: normalizeJoinCode(code) });
+      if (error) {
+        if (error.code === 'P0002') return { ok: false, reason: 'not_found' };
+        throw error;
+      }
+      const row = (data as (GroupRow & { already_member: boolean })[])[0];
+      if (!row) return { ok: false, reason: 'not_found' };
+      if (row.already_member) return { ok: false, reason: 'already_member' };
+      const group = toGroup(row);
+      const members = await loadRoster([group.id]);
+      return { ok: true, group, members };
+    },
+  };
+}
+
+const repository: GroupsRepository = supabase ? createSupabaseRepository(supabase) : createMockRepository();
+
+// ---------------------------------------------------------------------------
+// Provider
+// ---------------------------------------------------------------------------
+
 export function GroupsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useSession();
-  const [groups, setGroups] = useState<Group[]>(MOCK_GROUPS);
-  const [members, setMembers] = useState<GroupMember[]>(MOCK_MEMBERS);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [members, setMembers] = useState<GroupMember[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setError(null);
+    try {
+      const snapshot = await repository.loadMine(user);
+      setGroups(snapshot.groups);
+      setMembers(snapshot.members);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load groups.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const withMembership = useCallback(
     (group: Group): GroupWithMembership => {
@@ -91,48 +284,33 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     [members],
   );
 
+  /** Merge a group and its roster into the cache, replacing any prior roster for it. */
+  const upsert = useCallback((group: Group, roster: GroupMember[]) => {
+    setGroups((prev) => [group, ...prev.filter((g) => g.id !== group.id)]);
+    setMembers((prev) => [...prev.filter((m) => m.groupId !== group.id), ...roster]);
+  }, []);
+
   const createGroup = useCallback(
-    (input: CreateGroupInput): Group => {
-      const now = new Date().toISOString();
-      const group: Group = {
-        id: `g-${Date.now().toString(36)}`,
-        name: input.name.trim(),
-        sport: input.sport.trim(),
-        description: input.description.trim(),
-        joinCode: generateJoinCode(new Set(groups.map((g) => g.joinCode))),
-        createdBy: user.id,
-        createdAt: now,
-      };
-      setGroups((prev) => [group, ...prev]);
-      setMembers((prev) => [
-        ...prev,
-        { groupId: group.id, userId: user.id, displayName: user.displayName, role: 'admin', joinedAt: now, avatarUrl: user.avatarUrl },
-      ]);
-      return group;
+    async (input: CreateGroupInput): Promise<Group> => {
+      const result = await repository.create(input, user);
+      upsert(result.group, result.members);
+      return result.group;
     },
-    [groups, user],
+    [user, upsert],
   );
 
   const joinByCode = useCallback(
-    (raw: string): JoinResult => {
-      const code = normalizeJoinCode(raw);
-      const group = groups.find((g) => g.joinCode === code);
-      if (!group) return { ok: false, reason: 'not_found' };
-      if (members.some((m) => m.groupId === group.id && m.userId === user.id)) {
-        return { ok: false, reason: 'already_member' };
-      }
-      setMembers((prev) => [
-        ...prev,
-        { groupId: group.id, userId: user.id, displayName: user.displayName, role: 'member', joinedAt: new Date().toISOString(), avatarUrl: user.avatarUrl },
-      ]);
-      return { ok: true, group };
+    async (code: string): Promise<JoinResult> => {
+      const result = await repository.join(code, user);
+      if (result.ok) upsert(result.group, result.members);
+      return result;
     },
-    [groups, members, user],
+    [user, upsert],
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, getGroup, getMembers, createGroup, joinByCode }),
-    [myGroups, getGroup, getMembers, createGroup, joinByCode],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

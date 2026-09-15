@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import React from 'react';
-import { FlatList, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 
 import { AppText, Button, Card, GroupCard, Screen } from '@/components';
 import { useGroups } from '@/lib/groups';
@@ -8,7 +8,7 @@ import { useTheme } from '@/theme';
 
 export default function GroupsScreen() {
   const theme = useTheme();
-  const { myGroups } = useGroups();
+  const { myGroups, isLoading, error, refresh } = useGroups();
 
   return (
     <Screen background="secondary" scroll={false} padded={false}>
@@ -19,9 +19,36 @@ export default function GroupsScreen() {
         ItemSeparatorComponent={() => <View style={{ height: theme.space[3] }} />}
         contentContainerStyle={{ padding: theme.space[5], flexGrow: 1 }}
         ListHeaderComponent={<JoinPrompt />}
-        ListEmptyComponent={<EmptyState />}
+        ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refresh} /> : <EmptyState />}
+        refreshControl={
+          <RefreshControl refreshing={isLoading && myGroups.length > 0} onRefresh={refresh} tintColor={theme.color.icon.secondary} />
+        }
       />
     </Screen>
+  );
+}
+
+function Loading() {
+  const theme = useTheme();
+  return (
+    <View style={{ paddingVertical: theme.space[9], alignItems: 'center' }}>
+      <ActivityIndicator color={theme.color.icon.secondary} />
+    </View>
+  );
+}
+
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const theme = useTheme();
+  return (
+    <Card style={{ alignItems: 'center', gap: theme.space[4] }}>
+      <AppText variant="heading" align="center">
+        Could not load groups
+      </AppText>
+      <AppText variant="bodySmall" color="secondary" align="center">
+        {message}
+      </AppText>
+      <Button label="Try again" variant="secondary" onPress={onRetry} />
+    </Card>
   );
 }
 

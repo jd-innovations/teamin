@@ -14,25 +14,33 @@ export default function JoinGroupScreen() {
 
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const [joining, setJoining] = useState(false);
 
   const normalized = normalizeJoinCode(code);
-  const canSubmit = normalized.length === CODE_LENGTH;
+  const canSubmit = normalized.length === CODE_LENGTH && !joining;
 
-  function onSubmit() {
-    if (!canSubmit) {
+  async function onSubmit() {
+    if (normalized.length !== CODE_LENGTH) {
       setError(`Codes are ${CODE_LENGTH} characters.`);
       return;
     }
-    const result = joinByCode(normalized);
-    if (!result.ok) {
-      setError(
-        result.reason === 'already_member'
-          ? 'You are already a member of that group.'
-          : 'No group matches that code. Check it and try again.',
-      );
-      return;
+    setJoining(true);
+    try {
+      const result = await joinByCode(normalized);
+      if (!result.ok) {
+        setError(
+          result.reason === 'already_member'
+            ? 'You are already a member of that group.'
+            : 'No group matches that code. Check it and try again.',
+        );
+        return;
+      }
+      router.replace({ pathname: '/groups/[id]', params: { id: result.group.id } });
+    } catch {
+      setError('Could not join right now. Check your connection and try again.');
+    } finally {
+      setJoining(false);
     }
-    router.replace({ pathname: '/groups/[id]', params: { id: result.group.id } });
   }
 
   return (
@@ -60,7 +68,7 @@ export default function JoinGroupScreen() {
         style={{ marginBottom: theme.space[7] }}
       />
 
-      <Button label="Join group" onPress={onSubmit} disabled={!canSubmit} />
+      <Button label="Join group" onPress={onSubmit} disabled={!canSubmit} loading={joining} />
       <Button label="Cancel" variant="ghost" onPress={() => router.back()} style={{ marginTop: theme.space[3] }} />
     </Screen>
   );

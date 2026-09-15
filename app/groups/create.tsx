@@ -14,16 +14,25 @@ export default function CreateGroupScreen() {
   const [sport, setSport] = useState('');
   const [description, setDescription] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | undefined>();
 
   const nameError = submitted && name.trim().length < 2 ? 'Give the group a name.' : undefined;
   const sportError = submitted && sport.trim().length === 0 ? 'What sport or activity is this for?' : undefined;
 
-  function onSubmit() {
+  async function onSubmit() {
     setSubmitted(true);
     if (name.trim().length < 2 || sport.trim().length === 0) return;
-    const group = createGroup({ name, sport, description });
-    // Replace the modal with the new group's detail so back returns to the list.
-    router.replace({ pathname: '/groups/[id]', params: { id: group.id } });
+    setSaving(true);
+    setSubmitError(undefined);
+    try {
+      const group = await createGroup({ name, sport, description });
+      // Replace the modal with the new group's detail so back returns to the list.
+      router.replace({ pathname: '/groups/[id]', params: { id: group.id } });
+    } catch {
+      setSubmitError('Could not create the group. Check your connection and try again.');
+      setSaving(false);
+    }
   }
 
   return (
@@ -63,8 +72,13 @@ export default function CreateGroupScreen() {
         style={{ marginBottom: theme.space[7] }}
       />
 
-      <Button label="Create group" onPress={onSubmit} />
-      <Button label="Cancel" variant="ghost" onPress={() => router.back()} style={{ marginTop: theme.space[3] }} />
+      {submitError ? (
+        <AppText variant="bodySmall" style={{ marginBottom: theme.space[4] }}>
+          {submitError}
+        </AppText>
+      ) : null}
+      <Button label="Create group" onPress={onSubmit} loading={saving} />
+      <Button label="Cancel" variant="ghost" onPress={() => router.back()} disabled={saving} style={{ marginTop: theme.space[3] }} />
     </Screen>
   );
 }
