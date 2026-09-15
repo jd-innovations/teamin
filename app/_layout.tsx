@@ -1,0 +1,61 @@
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { SessionProvider } from '@/lib/session';
+import { FontScaleProvider, ThemeProvider, useFontScale, useThemeContext } from '@/theme';
+
+// Keep the native splash up until stored preferences are loaded, so the first
+// frame is already in the user's chosen theme.
+void SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <FontScaleProvider>
+          <SessionProvider>
+            <ThemedNavigator />
+          </SessionProvider>
+        </FontScaleProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+/**
+ * Root stack: the tab shell plus the two utility screens reachable from every
+ * tab's header (Wallet, Settings). Sits inside the providers so it can push
+ * token colors into the navigator chrome.
+ */
+function ThemedNavigator() {
+  const { theme, scheme, isReady: themeReady } = useThemeContext();
+  const { isReady: fontReady } = useFontScale();
+  const isReady = themeReady && fontReady;
+
+  useEffect(() => {
+    if (isReady) void SplashScreen.hideAsync();
+  }, [isReady]);
+
+  if (!isReady) return null;
+
+  return (
+    <>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: theme.color.nav.background },
+          headerTintColor: theme.color.text.primary,
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: theme.color.background.primary },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      </Stack>
+    </>
+  );
+}

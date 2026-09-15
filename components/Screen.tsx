@@ -1,0 +1,65 @@
+import React from 'react';
+import { ScrollView, View, type ViewStyle } from 'react-native';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+
+import { useTheme } from '@/theme';
+
+export interface ScreenProps {
+  children: React.ReactNode;
+  /** Wrap content in a ScrollView. Default true; set false for screens that own their own list. */
+  scroll?: boolean;
+  /** Apply standard horizontal + vertical padding to the content area. Default true. */
+  padded?: boolean;
+  /** Safe-area edges to respect. Defaults to top only, since tab/nav chrome handles the bottom. */
+  edges?: Edge[];
+  /** "primary" is the plain canvas; "secondary" is the grouped/inset background used behind cards. */
+  background?: 'primary' | 'secondary';
+  /** Layout-only overrides for the content container. */
+  contentStyle?: Omit<ViewStyle, 'backgroundColor' | 'padding' | 'paddingHorizontal' | 'paddingVertical'>;
+}
+
+/**
+ * Root wrapper for every route. Owns the screen background, safe area, and
+ * standard content padding so individual screens never set those themselves.
+ * On web the content is capped at a readable max width and centered.
+ */
+export function Screen({
+  children,
+  scroll = true,
+  padded = true,
+  edges = ['top'],
+  background = 'primary',
+  contentStyle,
+}: ScreenProps) {
+  const theme = useTheme();
+
+  const containerStyle: ViewStyle = {
+    flex: 1,
+    backgroundColor: theme.color.background[background],
+  };
+
+  const innerStyle: ViewStyle = {
+    flexGrow: 1,
+    width: '100%',
+    maxWidth: theme.layout.contentMaxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: padded ? theme.space[5] : theme.space[0],
+    paddingVertical: padded ? theme.space[5] : theme.space[0],
+  };
+
+  return (
+    <SafeAreaView edges={edges} style={containerStyle}>
+      {scroll ? (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[innerStyle, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={[innerStyle, contentStyle]}>{children}</View>
+      )}
+    </SafeAreaView>
+  );
+}
