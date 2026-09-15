@@ -78,6 +78,7 @@ function ThemedNavigator() {
         <Stack.Screen name="conversations/[id]" options={{ title: 'Conversation' }} />
         <Stack.Screen name="listings/[id]" options={{ title: 'Listing' }} />
         <Stack.Screen name="listings/create" options={{ title: 'New listing', presentation: 'modal' }} />
+        <Stack.Screen name="admin" options={{ title: 'Admin dashboard' }} />
       </Stack>
     </>
   );

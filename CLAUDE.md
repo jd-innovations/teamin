@@ -82,3 +82,16 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   validates active / window / per-user uniqueness / max redemptions and inserts into
   `wallet_redemptions`. Failure SQLSTATEs P0002..P0006 map to user copy in `app/wallet.tsx`.
 - `wallet_entries` view is the per-user history. Discount is free text (`discount_text`), not money.
+
+## Phase 6.5 admin dashboard notes
+
+- `profiles.role` (member/admin) + `banned_at`; `app.is_admin()` gates admin policies on promo_codes,
+  profiles, groups, group_members, listings, messages, message_reports. Banned users are blocked from
+  inserts by `app.assert_not_banned()` triggers rather than per-table policies.
+- Views `admin_report_queue`, `admin_promo_code_stats`, `admin_users`, `admin_groups`. The last two
+  filter on `app.is_admin()` inside the view because their base tables are member-readable.
+- Routes live under `app/admin/` and are rendered on native too, but `app/admin/_layout.tsx` blocks
+  non-web, non-admin, or unconfigured sessions. Settings shows the entry link only on web for admins.
+- `lib/admin.ts` has no mock: the dashboard requires Supabase.
+- Adding a route directory while `expo start` is running does not always regenerate typed routes;
+  restart the dev server if `/new-route` fails to typecheck.

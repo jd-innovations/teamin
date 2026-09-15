@@ -1,6 +1,8 @@
+import { Link } from 'expo-router';
 import React from 'react';
+import { Platform } from 'react-native';
 
-import { AppText, Card, OptionList, Screen, type Option } from '@/components';
+import { AppText, Button, Card, OptionList, Screen, type Option } from '@/components';
 import { useSession } from '@/lib/session';
 import { useFontScale, useTheme, useThemeContext, type FontScalePreference, type ThemePreference } from '@/theme';
 
@@ -33,6 +35,11 @@ export default function SettingsScreen() {
         <AppText variant="caption" color="tertiary" style={{ marginTop: theme.space[3] }}>
           Mock session · sign-in arrives in Phase 8
         </AppText>
+        {user.role === 'admin' && Platform.OS === 'web' ? (
+          <Link href="/admin" asChild>
+            <Button label="Open admin dashboard" variant="secondary" style={{ marginTop: theme.space[4] }} />
+          </Link>
+        ) : null}
       </Card>
 
       <SectionTitle>Appearance</SectionTitle>

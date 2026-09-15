@@ -1,0 +1,305 @@
+import { supabase } from '@/lib/supabase';
+
+/**
+ * Admin dashboard operations (Phase 6.5). Web-only UI; every call is gated
+ * server-side by app.is_admin() policies, so this file is a thin typed
+ * wrapper. There is no mock: the dashboard requires a Supabase project.
+ */
+
+function client() {
+  if (!supabase) throw new Error('The admin dashboard needs Supabase configured (see .env.example).');
+  return supabase;
+}
+
+// ---------------------------------------------------------------------------
+// Promo codes
+// ---------------------------------------------------------------------------
+
+export interface AdminPromoCode {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  discountText: string;
+  partnerName: string;
+  maxRedemptions: number | null;
+  startsAt: string;
+  expiresAt: string | null;
+  active: boolean;
+  createdAt: string;
+  redemptionCount: number;
+}
+
+export interface CreatePromoCodeInput {
+  code: string;
+  title: string;
+  description: string;
+  discountText: string;
+  partnerName: string;
+  maxRedemptions: number | null;
+  expiresAt: string | null;
+}
+
+interface PromoRow {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  discount_text: string;
+  partner_name: string;
+  max_redemptions: number | null;
+  starts_at: string;
+  expires_at: string | null;
+  active: boolean;
+  created_at: string;
+  redemption_count: number;
+}
+
+const toPromo = (r: PromoRow): AdminPromoCode => ({
+  id: r.id,
+  code: r.code,
+  title: r.title,
+  description: r.description,
+  discountText: r.discount_text,
+  partnerName: r.partner_name,
+  maxRedemptions: r.max_redemptions,
+  startsAt: r.starts_at,
+  expiresAt: r.expires_at,
+  active: r.active,
+  createdAt: r.created_at,
+  redemptionCount: Number(r.redemption_count ?? 0),
+});
+
+export async function listPromoCodes(): Promise<AdminPromoCode[]> {
+  const { data, error } = await client().from('admin_promo_code_stats').select('*').order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data as PromoRow[]).map(toPromo);
+}
+
+export async function createPromoCode(input: CreatePromoCodeInput, createdBy: string): Promise<void> {
+  const { error } = await client().from('promo_codes').insert({
+    code: input.code,
+    title: input.title,
+    description: input.description,
+    discount_text: input.discountText,
+    partner_name: input.partnerName,
+    max_redemptions: input.maxRedemptions,
+    expires_at: input.expiresAt,
+    created_by: createdBy,
+  });
+  if (error) throw error;
+}
+
+export async function setPromoCodeActive(id: string, active: boolean): Promise<void> {
+  const { error } = await client().from('promo_codes').update({ active }).eq('id', id);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+
+export interface AdminUser {
+  id: string;
+  displayName: string;
+  role: 'member' | 'admin';
+  bannedAt: string | null;
+  bannedReason: string | null;
+  createdAt: string;
+  groupCount: number;
+  activeListings: number;
+}
+
+interface UserRow {
+  id: string;
+  display_name: string;
+  role: 'member' | 'admin';
+  banned_at: string | null;
+  banned_reason: string | null;
+  created_at: string;
+  group_count: number;
+  active_listings: number;
+}
+
+export async function listUsers(): Promise<AdminUser[]> {
+  const { data, error } = await client().from('admin_users').select('*').order('display_name');
+  if (error) throw error;
+  return (data as UserRow[]).map((r) => ({
+    id: r.id,
+    displayName: r.display_name,
+    role: r.role,
+    bannedAt: r.banned_at,
+    bannedReason: r.banned_reason,
+    createdAt: r.created_at,
+    groupCount: Number(r.group_count ?? 0),
+    activeListings: Number(r.active_listings ?? 0),
+  }));
+}
+
+export async function updateUser(id: string, patch: { displayName?: string; role?: 'member' | 'admin' }): Promise<void> {
+  const { error } = await client()
+    .from('profiles')
+    .update({ ...(patch.displayName !== undefined ? { display_name: patch.displayName } : {}), ...(patch.role ? { role: patch.role } : {}) })
+    .eq('id', id);
+  if (error) throw error;
+}
+
+export async function banUser(id: string, reason: string): Promise<void> {
+  const { error } = await client().from('profiles').update({ banned_at: new Date().toISOString(), banned_reason: reason }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function unbanUser(id: string): Promise<void> {
+  const { error } = await client().from('profiles').update({ banned_at: null, banned_reason: null }).eq('id', id);
+  if (error) throw error;
+}
+
+/** Hard delete. Cascades memberships, messages remain attributed until Phase 8 adds anonymisation. */
+export async function deleteUser(id: string): Promise<void> {
+  const { error } = await client().from('profiles').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Groups
+// ---------------------------------------------------------------------------
+
+export interface AdminGroup {
+  id: string;
+  name: string;
+  sport: string;
+  description: string;
+  joinCode: string;
+  creatorName: string;
+  memberCount: number;
+  createdAt: string;
+}
+
+interface GroupRow {
+  id: string;
+  name: string;
+  sport: string;
+  description: string;
+  join_code: string;
+  creator_name: string;
+  member_count: number;
+  created_at: string;
+}
+
+export async function listGroups(): Promise<AdminGroup[]> {
+  const { data, error } = await client().from('admin_groups').select('*').order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data as GroupRow[]).map((r) => ({
+    id: r.id,
+    name: r.name,
+    sport: r.sport,
+    description: r.description,
+    joinCode: r.join_code,
+    creatorName: r.creator_name,
+    memberCount: Number(r.member_count ?? 0),
+    createdAt: r.created_at,
+  }));
+}
+
+export async function updateGroup(id: string, patch: { name?: string; sport?: string; description?: string }): Promise<void> {
+  const { error } = await client().from('groups').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
+export async function deleteGroup(id: string): Promise<void> {
+  const { error } = await client().from('groups').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Marketplace moderation
+// ---------------------------------------------------------------------------
+
+export interface AdminListing {
+  id: string;
+  title: string;
+  sellerName: string;
+  categoryName: string;
+  priceCents: number;
+  status: 'active' | 'sold' | 'removed';
+  createdAt: string;
+}
+
+export async function listListings(): Promise<AdminListing[]> {
+  const { data, error } = await client().from('listing_cards').select('id,title,seller_name,category_name,price_cents,status,created_at').order('created_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  return (data as { id: string; title: string; seller_name: string; category_name: string; price_cents: number; status: AdminListing['status']; created_at: string }[]).map((r) => ({
+    id: r.id,
+    title: r.title,
+    sellerName: r.seller_name,
+    categoryName: r.category_name,
+    priceCents: r.price_cents,
+    status: r.status,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function setListingStatus(id: string, status: AdminListing['status']): Promise<void> {
+  const { error } = await client().from('listings').update({ status }).eq('id', id);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Message reports
+// ---------------------------------------------------------------------------
+
+export interface AdminReport {
+  reportId: string;
+  reason: string;
+  status: 'open' | 'actioned' | 'dismissed';
+  reportedAt: string;
+  messageId: string;
+  messageBody: string;
+  messageDeletedAt: string | null;
+  senderId: string;
+  senderName: string;
+  senderBannedAt: string | null;
+  reporterName: string;
+}
+
+interface ReportRow {
+  report_id: string;
+  reason: string;
+  status: AdminReport['status'];
+  reported_at: string;
+  message_id: string;
+  message_body: string;
+  message_deleted_at: string | null;
+  sender_id: string;
+  sender_name: string;
+  sender_banned_at: string | null;
+  reporter_name: string;
+}
+
+export async function listReports(): Promise<AdminReport[]> {
+  const { data, error } = await client().from('admin_report_queue').select('*').order('reported_at', { ascending: false });
+  if (error) throw error;
+  return (data as ReportRow[]).map((r) => ({
+    reportId: r.report_id,
+    reason: r.reason,
+    status: r.status,
+    reportedAt: r.reported_at,
+    messageId: r.message_id,
+    messageBody: r.message_body,
+    messageDeletedAt: r.message_deleted_at,
+    senderId: r.sender_id,
+    senderName: r.sender_name,
+    senderBannedAt: r.sender_banned_at,
+    reporterName: r.reporter_name,
+  }));
+}
+
+export async function removeMessage(messageId: string): Promise<void> {
+  const { error } = await client().from('messages').update({ deleted_at: new Date().toISOString() }).eq('id', messageId);
+  if (error) throw error;
+}
+
+export async function resolveReport(reportId: string, status: 'actioned' | 'dismissed', resolvedBy: string): Promise<void> {
+  const { error } = await client().from('message_reports').update({ status, resolved_at: new Date().toISOString(), resolved_by: resolvedBy }).eq('id', reportId);
+  if (error) throw error;
+}
