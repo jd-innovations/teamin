@@ -2,11 +2,12 @@ import * as Notifications from 'expo-notifications';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { registerForPush, urlFromNotification } from '@/lib/push';
+import { registerForPush, unregisterPush, urlFromNotification } from '@/lib/push';
+import { PushPreferenceProvider, usePushPreference } from '@/lib/pushPreference';
 import { useSession } from '@/lib/session';
 import { useSettingsSync } from '@/lib/settingsSync';
 
@@ -27,19 +28,21 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <FontScaleProvider>
-          <SessionProvider>
-            <GroupsProvider>
-              <EventsProvider>
-                <MessagesProvider>
-                  <ListingsProvider>
-                    <WalletProvider>
-                      <ThemedNavigator />
-                    </WalletProvider>
-                  </ListingsProvider>
-                </MessagesProvider>
-              </EventsProvider>
-            </GroupsProvider>
-          </SessionProvider>
+          <PushPreferenceProvider>
+            <SessionProvider>
+              <GroupsProvider>
+                <EventsProvider>
+                  <MessagesProvider>
+                    <ListingsProvider>
+                      <WalletProvider>
+                        <ThemedNavigator />
+                      </WalletProvider>
+                    </ListingsProvider>
+                  </MessagesProvider>
+                </EventsProvider>
+              </GroupsProvider>
+            </SessionProvider>
+          </PushPreferenceProvider>
         </FontScaleProvider>
       </ThemeProvider>
     </SafeAreaProvider>
@@ -55,7 +58,9 @@ function ThemedNavigator() {
   const { theme, scheme, isReady: themeReady } = useThemeContext();
   const { isReady: fontReady } = useFontScale();
   const { user, isSignedIn, isReady: sessionReady } = useSession();
+  const pushPref = usePushPreference();
   const router = useRouter();
+  const pushToken = useRef<string | null>(null);
   const isReady = themeReady && fontReady && sessionReady;
 
   useSettingsSync();
@@ -64,10 +69,20 @@ function ThemedNavigator() {
     if (isReady) void SplashScreen.hideAsync();
   }, [isReady]);
 
-  // Push (iOS): register the device and route notification taps. No-op on web.
+  // Push (iOS): register or unregister the device per the user's preference,
+  // and route notification taps. No-op on web.
   useEffect(() => {
-    if (Platform.OS === 'web' || !isSignedIn || !user.id) return;
-    void registerForPush(user.id);
+    if (Platform.OS === 'web' || !isSignedIn || !user.id || !pushPref.isReady) return;
+
+    if (pushPref.enabled) {
+      void registerForPush(user.id).then((token) => {
+        pushToken.current = token;
+      });
+    } else if (pushToken.current) {
+      void unregisterPush(pushToken.current);
+      pushToken.current = null;
+    }
+
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const url = urlFromNotification(response);
       if (url) router.push(url as never);
@@ -77,7 +92,7 @@ function ThemedNavigator() {
       if (url) router.push(url as never);
     });
     return () => sub.remove();
-  }, [user.id, isSignedIn, router]);
+  }, [user.id, isSignedIn, pushPref.enabled, pushPref.isReady, router]);
 
   if (!isReady) return null;
 
@@ -99,7 +114,9 @@ function ThemedNavigator() {
         <Stack.Protected guard={isSignedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
-          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
+          <Stack.Screen name="settings/privacy" options={{ title: 'Privacy & Safety' }} />
+          <Stack.Screen name="settings/help" options={{ title: 'Help & Support' }} />
           <Stack.Screen name="groups/[id]" options={{ title: 'Group' }} />
           <Stack.Screen name="groups/create" options={{ title: 'New group', presentation: 'modal' }} />
           <Stack.Screen name="groups/join" options={{ title: 'Join a group', presentation: 'modal' }} />

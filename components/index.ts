@@ -23,3 +23,6 @@ export { DateStrip, type DateStripProps } from './DateStrip';
 export { EventKindBadge, type EventKindBadgeProps } from './EventKindBadge';
 export { WeatherBadge, type WeatherBadgeProps } from './WeatherBadge';
 export { AgendaEventCard, type AgendaEventCardProps } from './AgendaEventCard';
+export { SettingsRow, type SettingsRowProps } from './SettingsRow';
+export { Toggle, type ToggleProps } from './Toggle';
+export { WalletEntryCard, type WalletEntryCardProps } from './WalletEntryCard';

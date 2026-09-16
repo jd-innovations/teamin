@@ -136,3 +136,31 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `delete_my_account()` RPC backs the Settings "Delete account" flow (App Store requirement).
 - Remaining launch work that needs a Mac, Apple account, or a domain decision is listed in
   `docs/status.md`.
+
+## Me tab / settings consolidation notes
+
+- `/settings` is now a redirect (`app/settings/index.tsx` → `/me`) rather than a screen. Every
+  existing header "Settings" icon across the app still links to `/settings` and keeps working — the
+  actual content (profile, stats, wallet preview, appearance, text size, push toggle, privacy/help
+  links, danger zone, sign out) lives in `app/(tabs)/me.tsx`.
+- No "Organizer Tools" / PayPal / Venmo section, by design: collecting payment or financial account
+  details is out of scope for this product (PRD explicitly excludes in-app purchases and real-money
+  wallet balances) and isn't something built here regardless of product scope.
+- Profile photo upload: `lib/profile.ts` uploads to the `avatars` storage bucket (public read,
+  per-user-folder write) and updates `profiles.avatar_url`; each upload writes a new file rather
+  than overwriting (same tradeoff as listing photos — orphaned files are a later cleanup concern).
+- A `Pressable` wrapped by `Link asChild` does not reliably forward a function-form `style` prop —
+  confirmed twice now (Marketplace's Sell FAB, and almost again with a `SettingsRow` + `Link`
+  wrapper here). `Button`/`HeaderButton` are safe to wrap because their function-style lives inside
+  their own render, not at the point Link clones props onto them. For anything else that needs to
+  navigate, prefer `useRouter().push()` in the row's own `onPress` over wrapping it in `Link asChild`.
+- Real bug found and fixed in `lib/settingsSync.ts`: hydration tracking used a `useRef`, and mutating
+  a ref never triggers a re-render — so the "push" effect only re-checked hydration status when one
+  of its *other* dependencies changed, silently dropping any preference change that landed before
+  the pull's async fetch resolved. Fixed by making hydration state a `useState` the push effect can
+  depend on directly. Confirmed via direct instrumentation (temporary console logging + a
+  read-after-write check against the client's own session) rather than assumption.
+- The Supabase MCP's `execute_sql` returned a stale/cached empty result on repeated identical queries
+  in quick succession during this debugging session, which looked exactly like a missing row until a
+  fresh query showed the write had actually landed correctly all along. Worth a repeat query before
+  concluding a write failed, if checks happen in fast succession.
