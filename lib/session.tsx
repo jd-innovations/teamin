@@ -135,6 +135,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === 'ERR_REQUEST_CANCELED') return { ok: false, message: '' };
+      // Apple's own "Sign Up Not Completed": failed between the device and Apple, before Supabase.
+      if (code === 'ERR_REQUEST_UNKNOWN' || code === 'ERR_REQUEST_FAILED') {
+        return { ok: false, message: "Apple couldn't complete sign-in. Please try again in a few minutes." };
+      }
       return { ok: false, message: e instanceof Error ? e.message : 'Sign in failed.' };
     }
   }, []);
