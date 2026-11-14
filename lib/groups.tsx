@@ -41,6 +41,7 @@ interface GroupsContextValue {
   getMembers: (groupId: string) => GroupMember[];
   createGroup: (input: CreateGroupInput) => Promise<Group>;
   joinByCode: (code: string) => Promise<JoinResult>;
+  setCoverImage: (groupId: string, url: string) => Promise<Group>;
 }
 
 const GroupsContext = createContext<GroupsContextValue | null>(null);
@@ -62,6 +63,7 @@ interface GroupsRepository {
   loadMine(user: SessionUser): Promise<Snapshot>;
   create(input: CreateGroupInput, user: SessionUser): Promise<{ group: Group; members: GroupMember[] }>;
   join(code: string, user: SessionUser): Promise<JoinResult>;
+  setCoverImage(groupId: string, url: string): Promise<Group>;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
@@ -98,6 +100,7 @@ function createMockRepository(): GroupsRepository {
         joinCode: generateJoinCode(),
         createdBy: user.id,
         createdAt: now,
+        coverImageUrl: null,
       };
       const admin: GroupMember = {
         groupId: group.id,
@@ -128,6 +131,13 @@ function createMockRepository(): GroupsRepository {
       members = [...members, me];
       return { ok: true, group, members: members.filter((m) => m.groupId === group.id) };
     },
+    async setCoverImage(groupId, url) {
+      const group = groups.find((g) => g.id === groupId);
+      if (!group) throw new Error('Group not found');
+      const updated: Group = { ...group, coverImageUrl: url };
+      groups = groups.map((g) => (g.id === groupId ? updated : g));
+      return updated;
+    },
   };
 }
 
@@ -140,6 +150,7 @@ interface GroupRow {
   join_code: string;
   created_by: string;
   created_at: string;
+  cover_image_url: string | null;
 }
 
 interface RosterRow {
@@ -159,6 +170,7 @@ const toGroup = (r: GroupRow): Group => ({
   joinCode: r.join_code,
   createdBy: r.created_by,
   createdAt: r.created_at,
+  coverImageUrl: r.cover_image_url,
 });
 
 const toMember = (r: RosterRow): GroupMember => ({
@@ -215,6 +227,11 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       const group = toGroup(row);
       const members = await loadRoster([group.id]);
       return { ok: true, group, members };
+    },
+    async setCoverImage(groupId, url) {
+      const { data, error } = await client.from('groups').update({ cover_image_url: url }).eq('id', groupId).select('*').single();
+      if (error) throw error;
+      return toGroup(data as GroupRow);
     },
   };
 }
@@ -299,6 +316,12 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     [user, upsert],
   );
 
+  const setCoverImage = useCallback(async (groupId: string, url: string): Promise<Group> => {
+    const updated = await repository.setCoverImage(groupId, url);
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? updated : g)));
+    return updated;
+  }, []);
+
   const joinByCode = useCallback(
     async (code: string): Promise<JoinResult> => {
       const result = await repository.join(code, user);
@@ -309,8 +332,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

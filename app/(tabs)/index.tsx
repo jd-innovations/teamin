@@ -1,10 +1,12 @@
-import { Link } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Link, useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, Screen } from '@/components';
+import { AppText, Button, Card, EventCard, GroupCard, HomeWeatherCard, Screen } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
+import { useMessages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
 
@@ -25,23 +27,36 @@ const TEAM_PREVIEW_COUNT = 4;
  */
 export default function HomeScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { user } = useSession();
   const { myGroups, isLoading: groupsLoading } = useGroups();
   const { events, isLoading: eventsLoading } = useEvents();
+  const { conversations } = useMessages();
 
   const groupNames = useMemo(() => new Map(myGroups.map((g) => [g.id, g.name])), [myGroups]);
   const nextEvent = useMemo(() => events.find((e) => groupNames.has(e.groupId)), [events, groupNames]);
   const firstName = user.displayName.split(' ')[0] || user.displayName;
   const previewGroups = myGroups.slice(0, TEAM_PREVIEW_COUNT);
+  const unreadMessages = useMemo(() => conversations.reduce((sum, c) => sum + c.unreadCount, 0), [conversations]);
 
   return (
     <Screen background="secondary">
-      <AppText variant="bodySmall" color="secondary">
-        {greeting(new Date().getHours())}
-      </AppText>
-      <AppText variant="display" style={{ marginBottom: theme.space[7] }}>
-        {firstName} 👋
-      </AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: theme.space[6] }}>
+        <View>
+          <AppText variant="bodySmall" color="secondary">
+            {greeting(new Date().getHours())}
+          </AppText>
+          <AppText variant="display">{firstName} 👋</AppText>
+        </View>
+        <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
+          <HeaderIconButton icon="chatbubble-outline" badge={unreadMessages} accessibilityLabel="Messages" onPress={() => router.push('/messages')} />
+          <HeaderIconButton icon="notifications-outline" accessibilityLabel="Notifications" />
+        </View>
+      </View>
+
+      <View style={{ marginBottom: theme.space[7] }}>
+        <HomeWeatherCard />
+      </View>
 
       <SectionHeader>Next up</SectionHeader>
       {eventsLoading && events.length === 0 ? (
@@ -93,6 +108,67 @@ function Loading() {
     <View style={{ paddingVertical: theme.space[7], alignItems: 'center' }}>
       <ActivityIndicator color={theme.color.icon.secondary} />
     </View>
+  );
+}
+
+/**
+ * Circular icon button for the home header row. `onPress` is optional so the
+ * notifications bell can render as a placeholder (no notifications-center
+ * feature exists yet) without looking disabled.
+ */
+function HeaderIconButton({
+  icon,
+  badge,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  badge?: number;
+  accessibilityLabel: string;
+  onPress?: () => void;
+}) {
+  const theme = useTheme();
+  const showBadge = !!badge && badge > 0;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={showBadge ? `${accessibilityLabel}, ${badge} unread` : accessibilityLabel}
+      style={({ pressed }) => ({
+        width: theme.layout.minTouchTarget,
+        height: theme.layout.minTouchTarget,
+        borderRadius: theme.radius.full,
+        backgroundColor: theme.color.surface.elevated,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed && onPress ? theme.opacity.pressed : 1,
+      })}
+    >
+      <Ionicons name={icon} size={theme.space[6]} color={theme.color.icon.primary} />
+      {showBadge ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: -theme.space[1],
+            right: -theme.space[1],
+            minWidth: theme.space[5],
+            height: theme.space[5],
+            paddingHorizontal: theme.space[1],
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.color.surface.inverse,
+            borderWidth: theme.borderWidth.thin,
+            borderColor: theme.color.background.secondary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <AppText variant="caption" color="inverse">
+            {badge}
+          </AppText>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 

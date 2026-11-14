@@ -18,6 +18,7 @@ export interface Group {
   joinCode: string;
   createdBy: string;
   createdAt: string; // ISO
+  coverImageUrl: string | null;
 }
 
 export interface GroupMember {
@@ -39,6 +40,7 @@ export const MOCK_GROUPS: Group[] = [
     joinCode: 'HAWK42',
     createdBy: MOCK_USER.id,
     createdAt: '2026-08-14T15:00:00Z',
+    coverImageUrl: null,
   },
   {
     id: 'g-002',
@@ -48,6 +50,7 @@ export const MOCK_GROUPS: Group[] = [
     joinCode: 'TNP7PM',
     createdBy: 'u-marcus',
     createdAt: '2026-06-02T18:30:00Z',
+    coverImageUrl: null,
   },
   {
     id: 'g-003',
@@ -57,6 +60,7 @@ export const MOCK_GROUPS: Group[] = [
     joinCode: 'SWMR23',
     createdBy: 'u-priya',
     createdAt: '2026-03-20T12:00:00Z',
+    coverImageUrl: null,
   },
 ];
 

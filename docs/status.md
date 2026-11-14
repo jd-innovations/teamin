@@ -21,10 +21,10 @@ yet built (needs a Mac or EAS).
 
 ## Needs a Mac, an Apple account, or a decision (not doable from this environment)
 
-- Build the iOS dev client (`expo prebuild` / EAS) and run on a device: MapKit view, local
-  notifications, native action sheet, Apple sign-in, push registration.
-- `eas init` → fill `extra.eas.projectId` in app.json; upload APNs key; Sign in with Apple +
-  Push capabilities on the App ID.
+- ~~Build the iOS dev client~~ Done 2026-11-13: EAS project `@dhjesus122/team-joined`, development
+  build installed on a registered iPhone and running against the local dev server.
+- Still to verify on device: Apple sign-in and push registration (need the items below).
+- Upload an APNs key to EAS (`eas credentials`) so push works; enable the Apple provider in Supabase.
 - Supabase Auth: enable the Apple provider; optionally enable leaked-password protection.
 - Decide the domain (joinnapp.com vs joinn.app): trim `associatedDomains`, fill Team ID in
   `public/.well-known/apple-app-site-association`, deploy the web export there.

@@ -36,6 +36,11 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `INSERT ... RETURNING` is checked against SELECT policies before AFTER triggers run, so any table
   whose membership row is added by trigger needs a creator/owner clause in its SELECT policy.
 - Security advisor warnings on `join_group_by_code` being callable by anon are expected until Phase 8.
+- `drop function` + `create function` re-applies Supabase's default EXECUTE grant to `anon`, even with
+  PUBLIC revoked. Any migration that recreates an RPC must also `revoke execute ... from anon`.
+- The Supabase MCP auto-declines migrations containing destructive statements (`drop ...`) in
+  sessions that can't show its confirmation prompt. Policies on `storage.objects` can be created
+  through it but not altered or dropped ("must be owner"); do those in the dashboard.
 
 ## Phase 3 platform notes
 

@@ -21,7 +21,7 @@ export interface Forecast {
 
 const FORECAST_HORIZON_DAYS = 16; // Open-Meteo's hourly forecast range
 
-function describeWmo(code: number): { condition: string; icon: Forecast['icon'] } {
+export function describeWmo(code: number): { condition: string; icon: Forecast['icon'] } {
   if (code === 0) return { condition: 'Clear', icon: 'sunny' };
   if (code <= 2) return { condition: 'Partly cloudy', icon: 'partly-sunny' };
   if (code === 3) return { condition: 'Overcast', icon: 'cloudy' };
@@ -80,5 +80,53 @@ export async function fetchForecast(latitude: number, longitude: number, startsA
     icon,
     highF: Math.round(json.daily.temperature_2m_max[0] ?? 0),
     lowF: Math.round(json.daily.temperature_2m_min[0] ?? 0),
+  };
+}
+
+/** Current conditions "right now, wherever you are" for the home screen — distinct from fetchForecast's event-hour lookup. */
+export interface CurrentConditions {
+  temperatureF: number;
+  feelsLikeF: number;
+  condition: string;
+  icon: Forecast['icon'];
+  highF: number;
+  lowF: number;
+  precipitationChance: number;
+  humidity: number;
+}
+
+export async function fetchCurrentConditions(latitude: number, longitude: number): Promise<CurrentConditions | null> {
+  const params = new URLSearchParams({
+    latitude: String(latitude),
+    longitude: String(longitude),
+    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code',
+    daily: 'temperature_2m_max,temperature_2m_min',
+    temperature_unit: 'fahrenheit',
+    timezone: 'auto',
+  });
+
+  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
+  if (!res.ok) return null;
+  const json = (await res.json()) as {
+    current: {
+      temperature_2m: number;
+      apparent_temperature: number;
+      relative_humidity_2m: number;
+      precipitation_probability: number;
+      weather_code: number;
+    };
+    daily: { temperature_2m_max: number[]; temperature_2m_min: number[] };
+  };
+
+  const { condition, icon } = describeWmo(json.current.weather_code ?? 0);
+  return {
+    temperatureF: Math.round(json.current.temperature_2m),
+    feelsLikeF: Math.round(json.current.apparent_temperature),
+    condition,
+    icon,
+    highF: Math.round(json.daily.temperature_2m_max[0] ?? 0),
+    lowF: Math.round(json.daily.temperature_2m_min[0] ?? 0),
+    precipitationChance: Math.round(json.current.precipitation_probability ?? 0),
+    humidity: Math.round(json.current.relative_humidity_2m),
   };
 }

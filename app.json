@@ -10,12 +10,15 @@
     "ios": {
       "bundleIdentifier": "com.jdinnovations.teamjoined",
       "supportsTablet": true,
+      "usesAppleSignIn": true,
       "associatedDomains": [
         "applinks:joinnapp.com",
         "applinks:joinn.app"
       ],
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Team Joined uses your photos for marketplace listings and group pictures."
+        "NSPhotoLibraryUsageDescription": "Team Joined uses your photos for marketplace listings and group pictures.",
+        "NSLocationWhenInUseUsageDescription": "Team Joined uses your location to show today's weather on the home screen.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -38,15 +41,19 @@
       "expo-secure-store",
       "expo-dev-client",
       "expo-splash-screen",
-      "expo-image"
+      "expo-image",
+      "expo-apple-authentication",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true
     },
     "extra": {
       "eas": {
-        "projectId": ""
-      }
-    }
+        "projectId": "313c533e-667d-4b8b-90f5-3976775e4108"
+      },
+      "router": {}
+    },
+    "owner": "dhjesus122"
   }
 }

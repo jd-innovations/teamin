@@ -1,21 +1,35 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 
-import { AppText, Button, Card, MemberRow, Screen } from '@/components';
+import { AppText, Avatar, Button, Card, EventCard, GroupActionGrid, MemberRow, Screen, type GroupAction } from '@/components';
+import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
+import { uploadGroupCover } from '@/lib/groupPhoto';
 import { useMessages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useTheme } from '@/theme';
+
+/** Fixed height of the cover photo/fallback block, shared with the scroll-to-members offset below. */
+function coverHeightOf(theme: ReturnType<typeof useTheme>): number {
+  return theme.space[11] * 3;
+}
 
 export default function GroupDetailScreen() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGroup, getMembers } = useGroups();
+  const { getGroup, getMembers, setCoverImage } = useGroups();
   const { user } = useSession();
-  const { openDirect } = useMessages();
+  const { conversations, openDirect } = useMessages();
+  const { events } = useEvents();
   const router = useRouter();
+
+  const scrollRef = useRef<ScrollView>(null);
+  const membersOffset = useRef(0);
 
   const group = getGroup(id);
   const members = group ? getMembers(group.id) : [];
@@ -35,51 +49,243 @@ export default function GroupDetailScreen() {
   }
 
   const isAdmin = group.myRole === 'admin';
+  const roleLabel = isAdmin ? "You're admin" : group.myRole === 'member' ? "You're a member" : null;
+  const memberLabel = `${group.memberCount} ${group.memberCount === 1 ? 'member' : 'members'}`;
+
+  const groupConversation = conversations.find((c) => c.groupId === group.id);
+  const upcomingEvent = events
+    .filter((e) => e.groupId === group.id && new Date(e.startsAt).getTime() >= Date.now() - 3_600_000)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+
+  const actions: GroupAction[] = [
+    {
+      key: 'chat',
+      icon: 'chatbubbles-outline',
+      label: 'Chat',
+      disabled: !groupConversation,
+      onPress: () => {
+        if (groupConversation) router.push({ pathname: '/conversations/[id]', params: { id: groupConversation.id } });
+      },
+    },
+    {
+      key: 'schedule',
+      icon: 'calendar-outline',
+      label: 'Schedule',
+      onPress: () => router.push('/schedule'),
+    },
+    {
+      key: 'members',
+      icon: 'people-outline',
+      label: 'Members',
+      onPress: () => scrollRef.current?.scrollTo({ y: coverHeightOf(theme) + membersOffset.current - theme.space[5], animated: true }),
+    },
+  ];
 
   return (
-    <Screen background="secondary">
-      <Stack.Screen options={{ title: group.name }} />
+    <Screen ref={scrollRef} background="secondary" padded={false}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <CoverHeader
+        group={group}
+        isAdmin={isAdmin}
+        onBack={() => router.back()}
+        onUploaded={(url) => void setCoverImage(group.id, url)}
+      />
 
-      <AppText variant="title">{group.name}</AppText>
-      <AppText color="secondary" style={{ marginBottom: theme.space[5] }}>
-        {group.sport}
-      </AppText>
+      <View style={{ padding: theme.space[5], gap: theme.space[6] }}>
+        <View style={{ gap: theme.space[1] }}>
+          <AppText variant="title">{group.name}</AppText>
+          <AppText color="secondary">
+            {memberLabel}
+            {roleLabel ? ` · ${roleLabel}` : ''}
+          </AppText>
+        </View>
 
-      {group.description ? (
-        <Card style={{ marginBottom: theme.space[5] }}>
-          <AppText>{group.description}</AppText>
-        </Card>
-      ) : null}
+        <GroupActionGrid actions={actions} />
 
-      {isAdmin ? <JoinCodeCard code={group.joinCode} /> : null}
+        {group.description ? (
+          <Card>
+            <AppText>{group.description}</AppText>
+          </Card>
+        ) : null}
 
-      <SectionTitle>{`Roster · ${group.memberCount}`}</SectionTitle>
-      <Card padded={false}>
-        {members.map((member, index) => (
-          <MemberRow
-            key={member.userId}
-            member={member}
-            isCurrentUser={member.userId === user.id}
-            showDivider={index < members.length - 1}
-            onPress={
-              member.userId === user.id || group.myRole === null
-                ? undefined
-                : () => {
-                    void openDirect(member.userId).then((conversationId) =>
-                      router.push({ pathname: '/conversations/[id]', params: { id: conversationId } }),
-                    );
-                  }
-            }
-          />
-        ))}
-      </Card>
+        {upcomingEvent ? (
+          <View style={{ gap: theme.space[3] }}>
+            <SectionTitle>Upcoming</SectionTitle>
+            <EventCard event={upcomingEvent} groupName={group.name} />
+          </View>
+        ) : null}
 
-      {group.myRole === null ? (
-        <AppText variant="bodySmall" color="tertiary" style={{ marginTop: theme.space[5] }}>
-          You are not a member of this group.
-        </AppText>
-      ) : null}
+        {isAdmin ? <JoinCodeCard code={group.joinCode} /> : null}
+
+        <View
+          style={{ gap: theme.space[3] }}
+          onLayout={(e) => {
+            membersOffset.current = e.nativeEvent.layout.y;
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <SectionTitle>{`Members · ${group.memberCount}`}</SectionTitle>
+            <AvatarStack members={members} />
+          </View>
+          <Card padded={false}>
+            {members.map((member, index) => (
+              <MemberRow
+                key={member.userId}
+                member={member}
+                isCurrentUser={member.userId === user.id}
+                showDivider={index < members.length - 1}
+                onPress={
+                  member.userId === user.id || group.myRole === null
+                    ? undefined
+                    : () => {
+                        void openDirect(member.userId).then((conversationId) =>
+                          router.push({ pathname: '/conversations/[id]', params: { id: conversationId } }),
+                        );
+                      }
+                }
+              />
+            ))}
+          </Card>
+        </View>
+
+        {group.myRole === null ? (
+          <AppText variant="bodySmall" color="tertiary">
+            You are not a member of this group.
+          </AppText>
+        ) : null}
+      </View>
     </Screen>
+  );
+}
+
+function CoverHeader({
+  group,
+  isAdmin,
+  onBack,
+  onUploaded,
+}: {
+  group: { id: string; name: string; sport: string; coverImageUrl: string | null };
+  isAdmin: boolean;
+  onBack: () => void;
+  onUploaded: (url: string) => void;
+}) {
+  const theme = useTheme();
+  const [uploading, setUploading] = useState(false);
+
+  async function pickAndUpload() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return;
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [16, 9] });
+    if (result.canceled || !result.assets[0]) return;
+    setUploading(true);
+    try {
+      const url = await uploadGroupCover(result.assets[0].uri, group.id);
+      onUploaded(url);
+    } catch {
+      // Best-effort: the cover simply stays as it was.
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  const canEditCover = isAdmin && isSupabaseConfigured;
+  const coverHeight = coverHeightOf(theme);
+
+  return (
+    <View style={{ height: coverHeight, backgroundColor: theme.color.surface.inverse }}>
+      {group.coverImageUrl ? (
+        <Image source={{ uri: group.coverImageUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+      ) : null}
+
+      <Pressable
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        style={{
+          position: 'absolute',
+          top: theme.space[4],
+          left: theme.space[4],
+          width: theme.layout.minTouchTarget,
+          height: theme.layout.minTouchTarget,
+          borderRadius: theme.radius.full,
+          backgroundColor: theme.color.overlay,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Ionicons name="chevron-back" size={theme.space[6]} color={theme.color.icon.inverse} />
+      </Pressable>
+
+      <View
+        style={{
+          position: 'absolute',
+          bottom: theme.space[4],
+          left: theme.space[4],
+          paddingHorizontal: theme.space[3],
+          paddingVertical: theme.space[1],
+          borderRadius: theme.radius.sm,
+          backgroundColor: theme.color.overlay,
+        }}
+      >
+        <AppText variant="caption" color="inverse">
+          {group.sport.toUpperCase()}
+        </AppText>
+      </View>
+
+      {canEditCover ? (
+        <Pressable
+          onPress={() => void pickAndUpload()}
+          disabled={uploading}
+          accessibilityRole="button"
+          accessibilityLabel="Change cover photo"
+          style={{
+            position: 'absolute',
+            bottom: theme.space[4],
+            right: theme.space[4],
+            width: theme.layout.minTouchTarget,
+            height: theme.layout.minTouchTarget,
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.color.overlay,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: uploading ? theme.opacity.disabled : 1,
+          }}
+        >
+          <Ionicons name="camera-outline" size={theme.space[6]} color={theme.color.icon.inverse} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function AvatarStack({ members }: { members: { userId: string; displayName: string; avatarUrl: string | null }[] }) {
+  const theme = useTheme();
+  const shown = members.slice(0, 4);
+  const overflow = members.length - shown.length;
+
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      {shown.map((member, index) => (
+        <View key={member.userId} style={{ marginLeft: index === 0 ? 0 : -theme.space[3] }}>
+          <Avatar name={member.displayName} uri={member.avatarUrl} size="sm" />
+        </View>
+      ))}
+      {overflow > 0 ? (
+        <View
+          style={{
+            marginLeft: -theme.space[3],
+            width: theme.space[8],
+            height: theme.space[8],
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.color.surface.sunken,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <AppText variant="caption" color="secondary">{`+${overflow}`}</AppText>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -95,7 +301,7 @@ function JoinCodeCard({ code }: { code: string }) {
   }, [copied]);
 
   return (
-    <Card style={{ marginBottom: theme.space[7] }}>
+    <Card>
       <AppText variant="label" color="secondary">
         JOIN CODE
       </AppText>
@@ -123,7 +329,7 @@ function JoinCodeCard({ code }: { code: string }) {
 function SectionTitle({ children }: { children: string }) {
   const theme = useTheme();
   return (
-    <AppText variant="label" color="secondary" style={{ marginBottom: theme.space[3] }}>
+    <AppText variant="label" color="secondary">
       {children.toUpperCase()}
     </AppText>
   );

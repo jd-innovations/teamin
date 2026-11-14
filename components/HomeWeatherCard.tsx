@@ -1,0 +1,107 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { reverseGeocode } from '@/lib/geocode';
+import { getCurrentCoords } from '@/lib/location';
+import { fetchCurrentConditions, type CurrentConditions } from '@/lib/weather';
+import { useTheme } from '@/theme';
+
+import { AppText } from './AppText';
+import { Card } from './Card';
+import { WEATHER_ICONS } from './Weather';
+
+type State =
+  | { status: 'loading' }
+  | { status: 'ready'; conditions: CurrentConditions; place: string | null }
+  | { status: 'unavailable' };
+
+/**
+ * Home-screen "right now, wherever you are" weather card: device location →
+ * current conditions + a reverse-geocoded city label. Distinct from
+ * Weather.tsx, which forecasts a specific event's date/time/location.
+ * Renders nothing on denial or failure, same fallback as Weather.tsx.
+ */
+export function HomeWeatherCard() {
+  const theme = useTheme();
+  const [state, setState] = useState<State>({ status: 'loading' });
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const coords = await getCurrentCoords();
+      if (!coords) {
+        if (!cancelled) setState({ status: 'unavailable' });
+        return;
+      }
+      const [conditions, place] = await Promise.all([
+        fetchCurrentConditions(coords.latitude, coords.longitude),
+        reverseGeocode(coords.latitude, coords.longitude).catch(() => null),
+      ]);
+      if (cancelled) return;
+      if (!conditions) {
+        setState({ status: 'unavailable' });
+        return;
+      }
+      setState({ status: 'ready', conditions, place: place ? `${place.city}${place.region ? `, ${place.region}` : ''}` : null });
+    })().catch(() => {
+      if (!cancelled) setState({ status: 'unavailable' });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (state.status === 'unavailable') return null;
+
+  if (state.status === 'loading') {
+    return (
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
+        <ActivityIndicator color={theme.color.icon.secondary} />
+        <AppText variant="bodySmall" color="secondary">
+          Checking the weather
+        </AppText>
+      </Card>
+    );
+  }
+
+  const { conditions: c, place } = state;
+
+  return (
+    <Card
+      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[5] }}
+      accessibilityLabel={`${c.condition}, ${c.temperatureF} degrees, feels like ${c.feelsLikeF}${place ? `, ${place}` : ''}`}
+    >
+      <Ionicons name={WEATHER_ICONS[c.icon]} size={theme.space[11]} color={theme.color.icon.primary} />
+      <View style={{ flex: 1, gap: theme.space[1] }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space[3] }}>
+          <AppText variant="display">{c.temperatureF}°</AppText>
+        </View>
+        <AppText variant="bodySmall" color="secondary">
+          {c.condition} · Feels {c.feelsLikeF}°
+        </AppText>
+      </View>
+      <View style={{ alignItems: 'flex-end', gap: theme.space[2] }}>
+        {place ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
+            <Ionicons name="location-outline" size={theme.space[4]} color={theme.color.icon.secondary} />
+            <AppText variant="bodySmall" color="secondary">
+              {place}
+            </AppText>
+          </View>
+        ) : null}
+        <AppText variant="caption" color="tertiary">
+          H:{c.highF}° L:{c.lowF}°
+        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
+          <Ionicons name="water-outline" size={theme.space[4]} color={theme.color.icon.secondary} />
+          <AppText variant="caption" color="tertiary">
+            {c.precipitationChance}%
+          </AppText>
+        </View>
+      </View>
+    </Card>
+  );
+}
