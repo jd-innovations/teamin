@@ -120,12 +120,23 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         return error ? { ok: false, message: error.message } : { ok: true };
       }
       const Apple = await import('expo-apple-authentication');
+      const Crypto = await import('expo-crypto');
+      // Apple's nonce pattern (same as Supabase's native Apple guide): Apple gets
+      // the SHA-256 hash and embeds it in the identity token; Supabase gets the
+      // raw value, hashes it, and compares. Binds the token to this request.
+      const rawNonce = Crypto.randomUUID();
+      const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
       const credential = await Apple.signInAsync({
         requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL],
+        nonce: hashedNonce,
       });
       if (!credential.identityToken) return { ok: false, message: 'Apple did not return an identity token.' };
       const fullName = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
-      const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken });
+      const { data, error } = await supabase.auth.signInWithIdToken({
+        provider: 'apple',
+        token: credential.identityToken,
+        nonce: rawNonce,
+      });
       if (error) return { ok: false, message: error.message };
       // Apple only sends the name on the first authorization; persist it if we got one.
       if (fullName && data.user) {
