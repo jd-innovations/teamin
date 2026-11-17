@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
 
 import {
@@ -62,6 +62,11 @@ export default function ConversationScreen() {
 
   const conversation = conversations.find((c) => c.id === id);
   const [draft, setDraft] = useState('');
+  // Where the chat area starts on screen (below the header and listing strip). The keyboard
+  // avoider needs it as its offset; measuring beats guessing the header height, which varies by
+  // device and text size.
+  const chatAreaRef = useRef<View>(null);
+  const [chatAreaTop, setChatAreaTop] = useState(0);
   const [reporting, setReporting] = useState<Message | null>(null);
   const [blocking, setBlocking] = useState<BlockedUser | null>(null);
   const [reportingUser, setReportingUser] = useState(false);
@@ -199,167 +204,173 @@ export default function ConversationScreen() {
       {listing ? (
         <ListingStrip conversation={conversation!} isSeller={role === 'seller'} onOpen={() => router.push({ pathname: '/listings/[id]', params: { id: listing.id } })} />
       ) : null}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={theme.space[11] + theme.space[8]}>
-        {isLoading && messages.length === 0 ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <ActivityIndicator color={theme.color.icon.secondary} />
-          </View>
-        ) : (
-          <FlatList
-            inverted
-            data={rows}
-            keyExtractor={(r) => r.key}
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: theme.space[5], paddingVertical: theme.space[4], flexGrow: 1 }}
-            onEndReached={loadOlder}
-            onEndReachedThreshold={0.3}
-            // Inverted: the header sits at the bottom (typing), the footer at the top (history / hint).
-            ListHeaderComponent={typing.length > 0 ? <TypingBubble names={typing} /> : null}
-            ListFooterComponent={
-              loadingOlder ? (
-                <ActivityIndicator style={{ paddingVertical: theme.space[4] }} color={theme.color.icon.secondary} />
-              ) : messages.length === 0 ? (
-                <AppText variant="bodySmall" color="secondary" align="center" style={{ paddingVertical: theme.space[8], paddingHorizontal: theme.space[6] }}>
-                  No messages yet. Say hello.
-                </AppText>
-              ) : !hasMore ? (
-                <MenuHint />
-              ) : null
-            }
-            renderItem={({ item: r }) =>
-              r.separator ? (
-                <AppText variant="caption" color="tertiary" align="center" style={{ paddingTop: theme.space[5], paddingBottom: theme.space[1] }}>
-                  {r.separator}
-                </AppText>
-              ) : r.message!.kind === 'system' ? (
-                <SystemLine text={systemLineText(r.message!, user.id)} />
-              ) : r.message!.kind === 'offer_event' ? (
-                <OfferLine
-                  message={r.message!}
-                  offer={offerById.get(String((r.message!.meta as { offer_id?: string } | undefined)?.offer_id ?? ''))}
-                  me={user.id}
-                  onAccept={(o) => void runOffer(() => respondToOffer(o, 'accept'))}
-                  onDecline={(o) => void runOffer(() => respondToOffer(o, 'decline'))}
-                  onWithdraw={(o) => void runOffer(() => respondToOffer(o, 'withdraw'))}
-                  onCounter={(o) => setOfferSheet({ mode: 'counter', offer: o })}
-                />
-              ) : (
-                <View>
-                  <MessageMenu message={r.message!} actions={actionsFor(r.message!)} onAction={(key, emoji) => void onAction(r.message!, key, emoji)}>
-                    <View style={{ opacity: r.message!.status === 'sending' ? theme.opacity.pressed : 1 }}>
-                      <MessageBubble
-                        message={r.message!}
-                        reactions={reactions.filter((x) => x.messageId === r.message!.id)}
-                        isMine={r.message!.senderId === user.id}
-                        continued={!!r.continued}
-                        currentUserId={user.id}
-                        onToggleReaction={(emoji) => void toggleReaction(r.message!, emoji)}
-                        onOpenPhoto={setViewingPhoto}
-                      />
-                    </View>
-                  </MessageMenu>
-                  <MessageStatus message={r.message!} receipt={r.receipt} onRetry={() => retry(r.message!)} />
-                </View>
-              )
-            }
-          />
-        )}
+      <View
+        ref={chatAreaRef}
+        style={{ flex: 1 }}
+        onLayout={() => chatAreaRef.current?.measureInWindow((_x, y) => setChatAreaTop(y))}
+      >
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={chatAreaTop}>
+          {isLoading && messages.length === 0 ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <ActivityIndicator color={theme.color.icon.secondary} />
+            </View>
+          ) : (
+            <FlatList
+              inverted
+              data={rows}
+              keyExtractor={(r) => r.key}
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingHorizontal: theme.space[5], paddingVertical: theme.space[4], flexGrow: 1 }}
+              onEndReached={loadOlder}
+              onEndReachedThreshold={0.3}
+              // Inverted: the header sits at the bottom (typing), the footer at the top (history / hint).
+              ListHeaderComponent={typing.length > 0 ? <TypingBubble names={typing} /> : null}
+              ListFooterComponent={
+                loadingOlder ? (
+                  <ActivityIndicator style={{ paddingVertical: theme.space[4] }} color={theme.color.icon.secondary} />
+                ) : messages.length === 0 ? (
+                  <AppText variant="bodySmall" color="secondary" align="center" style={{ paddingVertical: theme.space[8], paddingHorizontal: theme.space[6] }}>
+                    No messages yet. Say hello.
+                  </AppText>
+                ) : !hasMore ? (
+                  <MenuHint />
+                ) : null
+              }
+              renderItem={({ item: r }) =>
+                r.separator ? (
+                  <AppText variant="caption" color="tertiary" align="center" style={{ paddingTop: theme.space[5], paddingBottom: theme.space[1] }}>
+                    {r.separator}
+                  </AppText>
+                ) : r.message!.kind === 'system' ? (
+                  <SystemLine text={systemLineText(r.message!, user.id)} />
+                ) : r.message!.kind === 'offer_event' ? (
+                  <OfferLine
+                    message={r.message!}
+                    offer={offerById.get(String((r.message!.meta as { offer_id?: string } | undefined)?.offer_id ?? ''))}
+                    me={user.id}
+                    onAccept={(o) => void runOffer(() => respondToOffer(o, 'accept'))}
+                    onDecline={(o) => void runOffer(() => respondToOffer(o, 'decline'))}
+                    onWithdraw={(o) => void runOffer(() => respondToOffer(o, 'withdraw'))}
+                    onCounter={(o) => setOfferSheet({ mode: 'counter', offer: o })}
+                  />
+                ) : (
+                  <View>
+                    <MessageMenu message={r.message!} actions={actionsFor(r.message!)} onAction={(key, emoji) => void onAction(r.message!, key, emoji)}>
+                      <View style={{ opacity: r.message!.status === 'sending' ? theme.opacity.pressed : 1 }}>
+                        <MessageBubble
+                          message={r.message!}
+                          reactions={reactions.filter((x) => x.messageId === r.message!.id)}
+                          isMine={r.message!.senderId === user.id}
+                          continued={!!r.continued}
+                          currentUserId={user.id}
+                          onToggleReaction={(emoji) => void toggleReaction(r.message!, emoji)}
+                          onOpenPhoto={setViewingPhoto}
+                        />
+                      </View>
+                    </MessageMenu>
+                    <MessageStatus message={r.message!} receipt={r.receipt} onRetry={() => retry(r.message!)} />
+                  </View>
+                )
+              }
+            />
+          )}
 
-        {listing ? (
-          <AppText variant="caption" color="secondary" align="center" style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[2] }}>
-            {listing.status === 'active' ? "Meet somewhere public. Don't pay before you've seen the item." : 'This listing is no longer available.'}
-          </AppText>
-        ) : null}
-        {offerError ? (
-          <AppText variant="caption" align="center" style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[2] }}>
-            {offerError}
-          </AppText>
-        ) : null}
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'flex-end',
-            gap: theme.space[3],
-            paddingHorizontal: theme.space[4],
-            paddingVertical: theme.space[3],
-            borderTopWidth: theme.borderWidth.thin,
-            borderTopColor: theme.color.border.subtle,
-            backgroundColor: theme.color.background.primary,
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share a photo or meet-up spot"
-            onPress={() => setShareOpen(true)}
-            style={({ pressed }) => ({
-              width: theme.layout.minTouchTarget,
-              height: theme.layout.minTouchTarget,
-              borderRadius: theme.radius.full,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: pressed ? theme.color.action.secondary.backgroundPressed : theme.color.action.secondary.background,
-            })}
-          >
-            <Ionicons name="add" size={theme.space[7]} color={theme.color.icon.primary} />
-          </Pressable>
-          <TextInput
-            value={draft}
-            onChangeText={(t) => {
-              setDraft(t);
-              if (t.trim()) notifyTyping(id);
-            }}
-            placeholder="Message"
-            placeholderTextColor={theme.color.text.tertiary}
-            accessibilityLabel="Message"
-            multiline
-            maxLength={2000}
-            onSubmitEditing={Platform.OS === 'web' ? onSend : undefined}
-            submitBehavior={Platform.OS === 'web' ? 'submit' : 'newline'}
+          {listing ? (
+            <AppText variant="caption" color="secondary" align="center" style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[2] }}>
+              {listing.status === 'active' ? "Meet somewhere public. Don't pay before you've seen the item." : 'This listing is no longer available.'}
+            </AppText>
+          ) : null}
+          {offerError ? (
+            <AppText variant="caption" align="center" style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[2] }}>
+              {offerError}
+            </AppText>
+          ) : null}
+          <View
             style={{
-              flex: 1,
-              color: theme.color.text.primary,
-              fontSize: body.fontSize * scale,
-              lineHeight: body.lineHeight * scale,
-              maxHeight: body.lineHeight * scale * 5 + theme.space[6],
-              backgroundColor: theme.color.surface.sunken,
-              borderRadius: theme.radius.xl,
-              borderWidth: theme.borderWidth.thin,
-              borderColor: theme.color.border.default,
-              paddingHorizontal: theme.space[5],
+              flexDirection: 'row',
+              alignItems: 'flex-end',
+              gap: theme.space[3],
+              paddingHorizontal: theme.space[4],
               paddingVertical: theme.space[3],
-              ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+              borderTopWidth: theme.borderWidth.thin,
+              borderTopColor: theme.color.border.subtle,
+              backgroundColor: theme.color.background.primary,
             }}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send"
-            onPress={onSend}
-            disabled={!canSend}
-            style={({ pressed }) => ({
-              width: theme.layout.minTouchTarget,
-              height: theme.layout.minTouchTarget,
-              borderRadius: theme.radius.full,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: pressed ? theme.color.action.primary.backgroundPressed : theme.color.action.primary.background,
-              opacity: canSend ? 1 : theme.opacity.disabled,
-            })}
           >
-            <Ionicons name="arrow-up" size={theme.space[7]} color={theme.color.icon.inverse} />
-          </Pressable>
-        </View>
-        {photoError ? (
-          <AppText variant="caption" align="center" style={{ paddingBottom: theme.space[2] }}>
-            {photoError}
-          </AppText>
-        ) : null}
-        {!realtimeConnected ? (
-          <AppText variant="caption" color="tertiary" align="center" style={{ paddingBottom: theme.space[2] }}>
-            Live updates unavailable; refreshing every few seconds.
-          </AppText>
-        ) : null}
-      </KeyboardAvoidingView>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share a photo or meet-up spot"
+              onPress={() => setShareOpen(true)}
+              style={({ pressed }) => ({
+                width: theme.layout.minTouchTarget,
+                height: theme.layout.minTouchTarget,
+                borderRadius: theme.radius.full,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: pressed ? theme.color.action.secondary.backgroundPressed : theme.color.action.secondary.background,
+              })}
+            >
+              <Ionicons name="add" size={theme.space[7]} color={theme.color.icon.primary} />
+            </Pressable>
+            <TextInput
+              value={draft}
+              onChangeText={(t) => {
+                setDraft(t);
+                if (t.trim()) notifyTyping(id);
+              }}
+              placeholder="Message"
+              placeholderTextColor={theme.color.text.tertiary}
+              accessibilityLabel="Message"
+              multiline
+              maxLength={2000}
+              onSubmitEditing={Platform.OS === 'web' ? onSend : undefined}
+              submitBehavior={Platform.OS === 'web' ? 'submit' : 'newline'}
+              style={{
+                flex: 1,
+                color: theme.color.text.primary,
+                fontSize: body.fontSize * scale,
+                lineHeight: body.lineHeight * scale,
+                maxHeight: body.lineHeight * scale * 5 + theme.space[6],
+                backgroundColor: theme.color.surface.sunken,
+                borderRadius: theme.radius.xl,
+                borderWidth: theme.borderWidth.thin,
+                borderColor: theme.color.border.default,
+                paddingHorizontal: theme.space[5],
+                paddingVertical: theme.space[3],
+                ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+              }}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              onPress={onSend}
+              disabled={!canSend}
+              style={({ pressed }) => ({
+                width: theme.layout.minTouchTarget,
+                height: theme.layout.minTouchTarget,
+                borderRadius: theme.radius.full,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: pressed ? theme.color.action.primary.backgroundPressed : theme.color.action.primary.background,
+                opacity: canSend ? 1 : theme.opacity.disabled,
+              })}
+            >
+              <Ionicons name="arrow-up" size={theme.space[7]} color={theme.color.icon.inverse} />
+            </Pressable>
+          </View>
+          {photoError ? (
+            <AppText variant="caption" align="center" style={{ paddingBottom: theme.space[2] }}>
+              {photoError}
+            </AppText>
+          ) : null}
+          {!realtimeConnected ? (
+            <AppText variant="caption" color="tertiary" align="center" style={{ paddingBottom: theme.space[2] }}>
+              Live updates unavailable; refreshing every few seconds.
+            </AppText>
+          ) : null}
+        </KeyboardAvoidingView>
+      </View>
 
       <ReportSheet
         visible={reporting !== null}

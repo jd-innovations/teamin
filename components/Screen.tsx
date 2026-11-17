@@ -59,6 +59,10 @@ export const Screen = React.forwardRef<ScrollView, ScreenProps>(function Screen(
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[innerStyle, contentStyle]}
           keyboardShouldPersistTaps="handled"
+          // iOS: inset the content by the keyboard height and scroll the focused field into view,
+          // so form fields below the fold are never stuck behind the keyboard.
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
         >
           {children}
         </ScrollView>
