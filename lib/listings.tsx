@@ -54,6 +54,7 @@ export function listingErrorText(e: unknown): string {
   if (err?.code === 'P0010' || msg.includes('renew_limit')) return `This listing has been renewed ${MAX_RENEWALS} times. Post it again as a new listing.`;
   if (msg.includes('too_early_to_renew')) return `You can renew in the last ${RENEW_WINDOW_DAYS} days before it expires.`;
   if (msg.includes('invalid_transition')) return 'That listing changed in the meantime. Pull to refresh.';
+  if (msg.includes('listing_not_editable')) return "Sold and removed listings can't be edited.";
   if (msg.includes('invalid_buyer')) return 'That person has no chat about this listing.';
   return 'Could not update the listing. Check your connection and try again.';
 }
@@ -79,7 +80,18 @@ export interface CreateListingInput {
   imageUris: string[];
 }
 
+/** A photo in the listing form: existing ones have a storage path, new ones only a local uri. */
+export interface ListingPhoto {
+  uri: string;
+  path: string | null;
+}
+
+export interface UpdateListingInput extends Omit<CreateListingInput, 'imageUris'> {
+  photos: ListingPhoto[];
+}
+
 interface ListingsRepository {
+  update(id: string, input: UpdateListingInput, user: SessionUser, onProgress?: (done: number, total: number) => void): Promise<Listing>;
   loadCategories(): Promise<ListingCategory[]>;
   search(filter: ListingFilter, user: SessionUser): Promise<Listing[]>;
   get(id: string): Promise<Listing | null>;
@@ -139,9 +151,31 @@ function createMockRepository(): ListingsRepository {
         longitude: input.longitude === null ? null : Math.round(input.longitude * 100) / 100,
         createdAt: new Date().toISOString(),
         imageUrls: input.imageUris,
+        imagePaths: input.imageUris,
       };
       listings = [listing, ...listings];
       return listing;
+    },
+    async update(id, input) {
+      const l = listings.find((x) => x.id === id);
+      if (!l) throw new Error('listing_not_found');
+      const category = MOCK_CATEGORIES.find((c) => c.id === input.categoryId);
+      const next: Listing = {
+        ...l,
+        categoryId: input.categoryId,
+        categoryName: category?.name ?? l.categoryName,
+        title: input.title.trim(),
+        description: input.description.trim(),
+        priceCents: input.priceCents,
+        condition: input.condition,
+        locationText: input.locationText.trim(),
+        latitude: input.latitude === null ? null : Math.round(input.latitude * 100) / 100,
+        longitude: input.longitude === null ? null : Math.round(input.longitude * 100) / 100,
+        imageUrls: input.photos.map((p) => p.uri),
+        imagePaths: input.photos.map((p) => p.path ?? p.uri),
+      };
+      listings = listings.map((x) => (x.id === id ? next : x));
+      return next;
     },
     async changeStatus(id, action, buyerId) {
       const l = listings.find((x) => x.id === id);
@@ -239,6 +273,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
     renewCount: r.renew_count ?? 0,
     soldTo: r.sold_to ?? null,
     imageUrls: (imagePaths ?? (r.cover_path ? [r.cover_path] : [])).map(publicUrl),
+    imagePaths: imagePaths ?? (r.cover_path ? [r.cover_path] : []),
   });
 
   async function loadImagePaths(listingId: string): Promise<string[]> {
@@ -307,6 +342,54 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       if (!created) throw new Error('Listing was not saved.');
       return created;
     },
+    async update(id, input, user, onProgress) {
+      const { error } = await client
+        .from('listings')
+        .update({
+          category_id: input.categoryId,
+          title: input.title.trim(),
+          description: input.description.trim(),
+          price_cents: input.priceCents,
+          condition: input.condition,
+          location_text: input.locationText.trim(),
+          latitude: input.latitude,
+          longitude: input.longitude,
+        })
+        .eq('id', id);
+      if (error) throw error;
+
+      // Photos: drop the ones removed in the form, then append new uploads after the highest
+      // position (positions are unique per listing and rows aren't updatable, so no reordering).
+      const { data: rows, error: rowsErr } = await client.from('listing_images').select('id, storage_path, position').eq('listing_id', id);
+      if (rowsErr) throw rowsErr;
+      const current = rows as { id: string; storage_path: string; position: number }[];
+      const kept = new Set(input.photos.map((p) => p.path).filter((p): p is string => p !== null));
+      const dropped = current.filter((r) => !kept.has(r.storage_path));
+      if (dropped.length > 0) {
+        const { error: delErr } = await client.from('listing_images').delete().in('id', dropped.map((r) => r.id));
+        if (delErr) throw delErr;
+        // Best effort: the rows are gone either way, so a leftover file is only storage clutter.
+        await client.storage.from(BUCKET).remove(dropped.map((r) => r.storage_path));
+      }
+      const added = input.photos.filter((p) => p.path === null);
+      let position = current.reduce((max, r) => Math.max(max, r.position), -1) + 1;
+      for (let i = 0; i < added.length; i++) {
+        onProgress?.(i, added.length);
+        const blob = await (await fetch(added[i]!.uri)).blob();
+        const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+        const path = `${user.id}/${id}/${position}-${Date.now().toString(36)}.${ext}`;
+        const { error: upErr } = await client.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+        if (upErr) throw upErr;
+        const { error: imgErr } = await client.from('listing_images').insert({ listing_id: id, storage_path: path, position });
+        if (imgErr) throw imgErr;
+        position += 1;
+      }
+      onProgress?.(added.length, added.length);
+
+      const fresh = await this.get(id);
+      if (!fresh) throw new Error('Listing was not saved.');
+      return fresh;
+    },
     async changeStatus(id, action, buyerId) {
       const { data, error } = await client.rpc('set_listing_status', { p_listing_id: id, p_action: action, p_buyer_id: buyerId });
       if (error) throw error;
@@ -370,6 +453,7 @@ interface ListingsContextValue {
   /** Fresh fetch including all images. */
   getListing: (id: string) => Promise<Listing | null>;
   createListing: (input: CreateListingInput, onProgress?: (done: number, total: number) => void) => Promise<Listing>;
+  updateListing: (id: string, input: UpdateListingInput, onProgress?: (done: number, total: number) => void) => Promise<Listing>;
   /** Runs a seller action and returns the listing as it now stands. */
   changeStatus: (id: string, action: ListingAction, buyerId?: string | null) => Promise<Listing | null>;
   markSold: (id: string, buyerId?: string | null) => Promise<Listing | null>;
@@ -469,6 +553,15 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadMine = useCallback(() => repository.loadMine(user), [user]);
+  const updateListing = useCallback(
+    async (id: string, input: UpdateListingInput, onProgress?: (done: number, total: number) => void) => {
+      const listing = await repository.update(id, input, user, onProgress);
+      setCache((prev) => ({ ...prev, [id]: listing }));
+      setListings((prev) => prev.map((l) => (l.id === id ? listing : l)));
+      return listing;
+    },
+    [user],
+  );
   const loadBuyers = useCallback((listingId: string) => repository.loadBuyers(listingId), []);
 
   const toggleFavorite = useCallback(
@@ -507,6 +600,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       peek: (id) => cache[id],
       getListing,
       createListing,
+      updateListing,
       changeStatus,
       markSold: (id, buyerId) => changeStatus(id, 'sold', buyerId ?? null),
       remove: (id) => changeStatus(id, 'remove'),
@@ -515,7 +609,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       favoriteIds,
       toggleFavorite,
     }),
-    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, changeStatus, loadMine, loadBuyers, favoriteIds, toggleFavorite],
+    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, updateListing, changeStatus, loadMine, loadBuyers, favoriteIds, toggleFavorite],
   );
 
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;

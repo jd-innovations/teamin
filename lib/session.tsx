@@ -31,8 +31,6 @@ interface SessionContextValue {
   isSignedIn: boolean;
   /** False until the persisted session has been checked. */
   isReady: boolean;
-  /** Current access token for services outside Supabase (the socket relay). */
-  accessToken: string | null;
   signInWithApple: () => Promise<SignInResult>;
   /** Development-only email/password sign-in; hidden in production builds. */
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
@@ -182,7 +180,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       user,
       isSignedIn: supabase ? session !== null && user.id !== '' : true,
       isReady,
-      accessToken: session?.access_token ?? null,
       signInWithApple,
       signInWithPassword,
       signOut,

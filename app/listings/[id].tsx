@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen, SoldSheet } from '@/components';
@@ -28,15 +28,18 @@ export default function ListingDetailScreen() {
   const [selling, setSelling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    getListing(id).then((fresh) => {
-      if (!cancelled) setListing(fresh);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, getListing]);
+  // Re-read on focus so changes made on the edit screen show when you come back.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      getListing(id).then((fresh) => {
+        if (!cancelled) setListing(fresh);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [id, getListing]),
+  );
 
   if (listing === undefined) {
     return (
@@ -148,6 +151,7 @@ export default function ListingDetailScreen() {
             }
           }}
           onSell={() => setSelling(true)}
+          onEdit={() => router.push({ pathname: '/listings/edit/[id]', params: { id: listing.id } })}
         />
       ) : (
         <>
@@ -215,12 +219,14 @@ function SellerControls({
   error,
   onAction,
   onSell,
+  onEdit,
 }: {
   listing: Listing;
   busy: string | null;
   error: string | null;
   onAction: (action: ListingAction) => void;
   onSell: () => void;
+  onEdit: () => void;
 }) {
   const theme = useTheme();
   const left = daysLeft(listing);
@@ -263,6 +269,7 @@ function SellerControls({
           onPress={() => onAction('renew')}
         />
       ) : null}
+      {listing.status !== 'sold' && listing.status !== 'removed' ? <Button label="Edit listing" variant="secondary" onPress={onEdit} /> : null}
       {listing.status !== 'removed' ? (
         <Button label="Remove listing" variant="ghost" loading={busy === 'remove'} onPress={() => onAction('remove')} />
       ) : null}

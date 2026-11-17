@@ -35,6 +35,8 @@ export interface Listing {
   soldTo: string | null;
   /** Public image URLs, cover first. */
   imageUrls: string[];
+  /** Storage paths matching imageUrls (the mock keeps local URIs). Used when editing photos. */
+  imagePaths: string[];
 }
 
 /** Renewals allowed per listing; after that the seller posts it again. */
@@ -87,6 +89,7 @@ export const MOCK_LISTINGS: Listing[] = [
     renewCount: 0,
     soldTo: null,
     imageUrls: [],
+    imagePaths: [],
   },
   {
     id: 'l-002',
@@ -108,6 +111,7 @@ export const MOCK_LISTINGS: Listing[] = [
     renewCount: 0,
     soldTo: null,
     imageUrls: [],
+    imagePaths: [],
   },
   {
     id: 'l-003',
@@ -129,6 +133,7 @@ export const MOCK_LISTINGS: Listing[] = [
     renewCount: 0,
     soldTo: null,
     imageUrls: [],
+    imagePaths: [],
   },
   {
     id: 'l-004',
@@ -150,5 +155,6 @@ export const MOCK_LISTINGS: Listing[] = [
     renewCount: 0,
     soldTo: null,
     imageUrls: [],
+    imagePaths: [],
   },
 ];

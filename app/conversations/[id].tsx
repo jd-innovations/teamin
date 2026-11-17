@@ -171,10 +171,12 @@ export default function ConversationScreen() {
               accessibilityLabel={conversation?.groupId ? `${title}. View group` : title}
               disabled={!conversation?.groupId}
               onPress={() => conversation?.groupId && router.push({ pathname: '/groups/[id]', params: { id: conversation.groupId } })}
-              style={{ alignItems: 'center', gap: theme.space[1] }}
+              // iPhone: avatar centered above the name (iMessage style). Web headers are left-aligned,
+              // so the avatar sits beside the name there.
+              style={Platform.OS === 'web' ? { flexDirection: 'row', alignItems: 'center', gap: theme.space[3] } : { alignItems: 'center', gap: theme.space[1] }}
             >
               <Avatar name={title} uri={null} size="sm" />
-              <AppText variant="caption" numberOfLines={1}>
+              <AppText variant={Platform.OS === 'web' ? 'bodyStrong' : 'caption'} numberOfLines={1}>
                 {conversation?.groupId ? `${title} ›` : title}
               </AppText>
             </Pressable>

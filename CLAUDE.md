@@ -10,7 +10,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `app/` — expo-router file routes only. Screens compose primitives; no business logic.
 - `components/` — shared UI. Primitives (`AppText`, `Card`, `Screen`) plus feature components.
 - `theme/` — `tokens.ts` (primitive + semantic tokens), theme and font-scale contexts.
-- `lib/` — non-UI code: session, storage, later Supabase/socket clients.
+- `lib/` — non-UI code: session, storage, the Supabase client and data repositories.
 - `docs/` — PRD and implementation plan.
 
 ## Rules
@@ -141,6 +141,11 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   shows a banner. Pending offers expire on sold / removed / expired.
 - `listing_cards.sold_to` is only returned to the seller and admins; chats get the boolean
   `sold_to_buyer` from `app.conversation_listing`, never another buyer's id.
+- Editing: `app/listings/edit/[id].tsx` with the shared `components/ListingForm` (also used by create).
+  Sold and removed listings are locked by `app.listing_before_edit`. Removed photos lose their
+  `listing_images` row and storage file; new ones append after the highest position (rows aren't
+  updatable, so there is no reordering). A price change on an active/pending listing posts "Price
+  changed from X to Y" into its chats, at most once per chat per 10 minutes.
 - Browse queries active + pending only; `app/listings/mine.tsx` (My listings) has the seller's own
   listings by status with Renew. Entry points: Marketplace "My listings" row and Me.
 
