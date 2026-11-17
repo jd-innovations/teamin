@@ -274,6 +274,10 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   own `_layout.tsx` that renders `components/TabStack`, so every tab shares one header: large title on
   iOS, Messages button with unread badge top right (`HeaderMessagesButton`), and a "+" where the tab
   creates something. Add a new tab by copying a folder, not by adding a file to `(tabs)/`.
+- On iOS those header buttons are native bar button items (`unstable_headerRightItems`): "+" and Messages
+  each get their own glass background (`sharesBackground: false`) with spacing, and the unread count is the
+  native item badge. Web still renders `HeaderButton` / `HeaderMessagesButton`. Home has no navigation bar
+  (`headerShown: false`); its greeting is page text that wraps, with `HeaderMessagesButton` beside it.
 - `(tabs)/_layout.ios.tsx` is the native iOS tab bar (`expo-router/unstable-native-tabs`, Liquid Glass on
   iOS 26; the system bar fits five tabs before adding "More"). `(tabs)/_layout.tsx` is the web bar: bottom
   bar, or a left sidebar at `layout.sidebarBreakpoint` width and up (labels beside icons there, since
