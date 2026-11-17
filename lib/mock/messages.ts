@@ -15,6 +15,32 @@ export interface PhotoMeta {
   localUri?: string;
 }
 
+/** The listing a marketplace chat is about (readable by both people even after it sells). */
+export interface ConversationListing {
+  id: string;
+  title: string;
+  status: 'active' | 'sold' | 'removed';
+  priceCents: number;
+  coverPath: string | null;
+  sellerId: string;
+}
+
+export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'countered' | 'expired';
+
+export interface Offer {
+  id: string;
+  conversationId: string;
+  listingId: string;
+  buyerId: string;
+  sellerId: string;
+  createdBy: string;
+  parentId: string | null;
+  amountCents: number;
+  status: OfferStatus;
+  createdAt: string;
+  respondedAt: string | null;
+}
+
 export interface SpotMeta {
   name: string;
   latitude: number;
@@ -39,6 +65,9 @@ export interface Conversation {
   /** My own settings for this chat. */
   muted?: boolean;
   archivedAt?: string | null;
+  /** Marketplace chats: the listing, and which member is the buyer. */
+  listing?: ConversationListing | null;
+  buyerId?: string | null;
 }
 
 export interface Message {

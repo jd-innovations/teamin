@@ -52,9 +52,13 @@ caller is a member of. Served through short-lived signed URLs, from Supabase's s
 origin from the app). Re-encoding: iOS image picker re-encodes to JPEG; web re-encodes through a canvas,
 which drops EXIF (location). No native image library is added (would force a new build).
 
-**Listing conversations (stage 3).** New conversation type `listing` with `listing_id` and `buyer_id`, one
-per (listing, buyer), opened by an RPC that refuses the seller, inactive listings and blocked pairs.
-Listing status changes write a system line into each of its conversations.
+**Listing conversations (stage 3).** Decided: a `direct` conversation with `listing_id` and `buyer_id` set
+and `direct_key = 'listing:{listing_id}:{buyer_id}'`, one per (listing, buyer). Rejected: a new `listing`
+conversation type, because widening the existing type check needs a `drop constraint`, and being
+`direct` inherits the existing direct-chat block rules for free. Opened by an RPC that refuses the
+seller, inactive listings, blocked pairs and banned accounts (20 new a day). A buyer can't read a sold
+listing row, so `app.conversation_listing()` (members only) feeds the listing strip. Listing status
+changes write a system line into each of its chats and expire pending offers.
 
 **Offers (stage 3).** `offers` table, readable by the buyer and seller only, written only through RPCs:
 make (buyer, one pending per conversation), counter (the party who must respond), accept / decline (the

@@ -113,6 +113,12 @@ function createMockRepository(): ListingsRepository {
 
 const BUCKET = 'listing-images';
 
+/** Public URL for a listing photo path (the mock keeps local URIs as they are). */
+export function listingImageUrl(path: string): string {
+  if (!supabase || /^(https?|file|blob|data):/.test(path)) return path;
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 interface CardRow {
   id: string;
   seller_id: string;

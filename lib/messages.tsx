@@ -9,6 +9,7 @@ import {
   type Conversation,
   type Message,
   type MessageKind,
+  type Offer,
   type Reaction,
   type SpotMeta,
 } from '@/lib/mock/messages';
@@ -17,7 +18,7 @@ import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-export type { Conversation, Message, MessageKind, Reaction, SpotMeta };
+export type { Conversation, Message, MessageKind, Offer, Reaction, SpotMeta };
 
 /**
  * Messaging data layer.
@@ -65,6 +66,11 @@ interface MessagesRepository {
   /** Short-lived URL for a chat photo (members only). */
   photoUrl(path: string): Promise<string>;
   setState(conversationId: string, state: { muted?: boolean; archived?: boolean }): Promise<void>;
+  /** Opens (or returns) the caller's chat with the seller about a listing. */
+  openListing(listingId: string, user: SessionUser): Promise<string>;
+  loadOffers(conversationId: string): Promise<Offer[]>;
+  makeOffer(conversationId: string, amountCents: number): Promise<void>;
+  respondToOffer(offerId: string, action: 'accept' | 'decline' | 'counter' | 'withdraw', amountCents?: number): Promise<void>;
   toggleReaction(messageId: string, emoji: string, user: SessionUser, add: boolean): Promise<void>;
   deleteMessage(messageId: string, user: SessionUser): Promise<void>;
   report(messageId: string, reason: string, user: SessionUser): Promise<void>;
@@ -79,6 +85,19 @@ export function sendErrorText(e: unknown): string {
   if (code === '54000') return 'Too many messages. Wait a minute.';
   if (code === '42501') return "You can't message this person.";
   return 'Not delivered';
+}
+
+/** An offer failure in user words. */
+export function offerErrorText(e: unknown): string {
+  const err = e as { code?: string; message?: string } | null;
+  const msg = err?.message ?? '';
+  if (err?.code === '23505' || msg.includes('offer_pending')) return 'There is already an open offer in this chat.';
+  if (msg.includes('listing_unavailable')) return 'This listing is no longer available.';
+  if (msg.includes('offer_closed')) return 'This offer was already answered.';
+  if (err?.code === '54000') return 'Too many offers today. Try again tomorrow.';
+  if (msg.includes('invalid_amount')) return 'Enter an amount between $0.01 and $1,000,000.';
+  if (err?.code === '42501') return "You can't do that in this chat.";
+  return 'Something went wrong. Try again.';
 }
 
 const newClientId = (): string =>
@@ -140,6 +159,26 @@ function createMockRepository(): MessagesRepository {
     async photoUrl(path) {
       return path;
     },
+    async openListing(listingId) {
+      const id = `c-l-${listingId}`;
+      if (!conversations.some((c) => c.id === id)) {
+        conversations = [
+          { id, type: 'direct', groupId: null, title: 'Seller', lastMessageAt: null, lastMessageBody: '', lastMessageSender: '', unreadCount: 0, listing: null },
+          ...conversations,
+        ];
+      }
+      return id;
+    },
+    async loadOffers() {
+      // Mock: offers need the database.
+      return [];
+    },
+    async makeOffer() {
+      throw new Error('Offers need a Supabase project.');
+    },
+    async respondToOffer() {
+      throw new Error('Offers need a Supabase project.');
+    },
     async setState(conversationId, state) {
       conversations = conversations.map((c) =>
         c.id === conversationId
@@ -193,7 +232,37 @@ interface SummaryRow {
   last_message_kind: MessageKind | null;
   muted: boolean | null;
   archived_at: string | null;
+  buyer_id: string | null;
+  listing: { id: string; title: string; status: 'active' | 'sold' | 'removed'; price_cents: number; cover_path: string | null; seller_id: string } | null;
 }
+
+interface OfferRow {
+  id: string;
+  conversation_id: string;
+  listing_id: string;
+  buyer_id: string;
+  seller_id: string;
+  created_by: string;
+  parent_id: string | null;
+  amount_cents: number;
+  status: Offer['status'];
+  created_at: string;
+  responded_at: string | null;
+}
+
+const toOffer = (r: OfferRow): Offer => ({
+  id: r.id,
+  conversationId: r.conversation_id,
+  listingId: r.listing_id,
+  buyerId: r.buyer_id,
+  sellerId: r.seller_id,
+  createdBy: r.created_by,
+  parentId: r.parent_id,
+  amountCents: r.amount_cents,
+  status: r.status,
+  createdAt: r.created_at,
+  respondedAt: r.responded_at,
+});
 
 interface MessageRow {
   id: string;
@@ -229,6 +298,17 @@ const toConversation = (r: SummaryRow): Conversation => ({
   lastMessageKind: r.last_message_kind,
   muted: Boolean(r.muted),
   archivedAt: r.archived_at,
+  buyerId: r.buyer_id,
+  listing: r.listing
+    ? {
+        id: r.listing.id,
+        title: r.listing.title,
+        status: r.listing.status,
+        priceCents: r.listing.price_cents,
+        coverPath: r.listing.cover_path,
+        sellerId: r.listing.seller_id,
+      }
+    : null,
 });
 
 const toMessage = (r: MessageRow): Message => ({
@@ -307,6 +387,24 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       const { data, error } = await client.storage.from('chat-images').createSignedUrl(path, 60 * 60);
       if (error) throw error;
       return data.signedUrl;
+    },
+    async openListing(listingId) {
+      const { data, error } = await client.rpc('get_or_create_listing_conversation', { p_listing_id: listingId });
+      if (error) throw error;
+      return data as string;
+    },
+    async loadOffers(conversationId) {
+      const { data, error } = await client.from('offers').select('*').eq('conversation_id', conversationId).order('created_at');
+      if (error) throw error;
+      return (data as OfferRow[]).map(toOffer);
+    },
+    async makeOffer(conversationId, amountCents) {
+      const { error } = await client.rpc('make_offer', { p_conversation_id: conversationId, p_amount_cents: amountCents });
+      if (error) throw error;
+    },
+    async respondToOffer(offerId, action, amountCents) {
+      const { error } = await client.rpc('respond_to_offer', { p_offer_id: offerId, p_action: action, p_amount_cents: amountCents ?? null });
+      if (error) throw error;
     },
     async setState(conversationId, state) {
       const { error } = await client.rpc('set_conversation_state', {
@@ -408,6 +506,10 @@ interface MessagesContextValue {
   unreadTotal: number;
   /** Signed URL for a chat photo path. */
   photoUrl: (path: string) => Promise<string>;
+  offersById: Record<string, Offer[]>;
+  openListingChat: (listingId: string) => Promise<string>;
+  makeOffer: (conversationId: string, amountCents: number) => Promise<void>;
+  respondToOffer: (offer: Offer, action: 'accept' | 'decline' | 'counter' | 'withdraw', amountCents?: number) => Promise<void>;
   loadOlder: (conversationId: string) => Promise<void>;
   toggleReaction: (message: Message, emoji: string) => Promise<void>;
   deleteMessage: (message: Message) => Promise<void>;
@@ -448,6 +550,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
   const [loadedIds, setLoadedIds] = useState<Set<string>>(new Set());
   const [typingById, setTypingById] = useState<Record<string, Record<string, { name: string; at: number }>>>({});
   const [realtimeConnected, setRealtimeConnected] = useState(true);
+  const [offersById, setOffersById] = useState<Record<string, Offer[]>>({});
 
   const channels = useRef<Record<string, RealtimeChannel>>({});
   const lastTypingSent = useRef<Record<string, number>>({});
@@ -480,6 +583,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     setHasMoreById((prev) => (conversationId in prev ? prev : { ...prev, [conversationId]: page.hasMore }));
     setReadMarkersById((prev) => ({ ...prev, [conversationId]: markers }));
     setLoadedIds((prev) => new Set(prev).add(conversationId));
+  }, []);
+
+  const loadOffers = useCallback(async (conversationId: string) => {
+    const offers = await repository.loadOffers(conversationId);
+    setOffersById((prev) => ({ ...prev, [conversationId]: offers }));
   }, []);
 
   const markRead = useCallback(
@@ -560,6 +668,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
   const openConversation = useCallback(
     (conversationId: string) => {
       void loadConversation(conversationId).catch(() => undefined);
+      void loadOffers(conversationId).catch(() => undefined);
       markRead(conversationId);
       if (!supabase) return () => undefined;
       const client = supabase;
@@ -588,6 +697,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
             const message = toMessage({ ...r, deleted_at: null });
             setMessagesById((prev) => ({ ...prev, [conversationId]: mergeMessages(prev[conversationId] ?? [], [message]) }));
             if (r.sender_id !== user.id) markRead(conversationId);
+            // Offer and listing-status lines change offer state: re-read it (RLS-scoped table).
+            if (r.kind === 'offer_event' || r.kind === 'system') void loadOffers(conversationId).catch(() => undefined);
           })
           .on('broadcast', { event: 'message_deleted' }, ({ payload }) => {
             const { id } = payload as { id: string };
@@ -632,7 +743,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
         if (channel) void client.removeChannel(channel);
       };
     },
-    [loadConversation, markRead, user.id],
+    [loadConversation, loadOffers, markRead, user.id],
   );
 
   /**
@@ -754,6 +865,31 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     await repository.setState(conversationId, state);
   }, []);
 
+  const openListingChat = useCallback(
+    async (listingId: string) => {
+      const id = await repository.openListing(listingId, user);
+      await refreshConversations();
+      return id;
+    },
+    [user, refreshConversations],
+  );
+
+  const makeOffer = useCallback(
+    async (conversationId: string, amountCents: number) => {
+      await repository.makeOffer(conversationId, amountCents);
+      await Promise.all([loadOffers(conversationId), loadConversation(conversationId)]);
+    },
+    [loadOffers, loadConversation],
+  );
+
+  const respondToOffer = useCallback(
+    async (offer: Offer, action: 'accept' | 'decline' | 'counter' | 'withdraw', amountCents?: number) => {
+      await repository.respondToOffer(offer.id, action, amountCents);
+      await Promise.all([loadOffers(offer.conversationId), loadConversation(offer.conversationId)]);
+    },
+    [loadOffers, loadConversation],
+  );
+
   // Badge: unread messages in chats that are neither muted nor archived.
   const unreadTotal = useMemo(
     () => conversations.reduce((sum, c) => (c.muted || c.archivedAt ? sum : sum + c.unreadCount), 0),
@@ -859,6 +995,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       setConversationState,
       unreadTotal,
       photoUrl,
+      offersById,
+      openListingChat,
+      makeOffer,
+      respondToOffer,
       loadOlder,
       toggleReaction,
       deleteMessage,
@@ -870,7 +1010,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       conversations, isLoading, error, refreshConversations, openConversation, messagesById, reactionsById, readMarkersById,
-      hasMoreById, loadingOlderIds, loadedIds, typingById, send, sendPhoto, sendSpot, retry, setConversationState, unreadTotal, photoUrl, loadOlder, toggleReaction, deleteMessage, report,
+      hasMoreById, loadingOlderIds, loadedIds, typingById, send, sendPhoto, sendSpot, retry, setConversationState, unreadTotal, photoUrl, offersById, openListingChat, makeOffer, respondToOffer, loadOlder, toggleReaction, deleteMessage, report,
       openDirect, notifyTyping, setViewing, realtimeConnected,
     ],
   );

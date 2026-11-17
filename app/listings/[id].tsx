@@ -17,7 +17,7 @@ export default function ListingDetailScreen() {
   const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { peek, getListing, markSold, remove } = useListings();
-  const { openDirect } = useMessages();
+  const { openListingChat } = useMessages();
   const { user } = useSession();
   const { block, reportListing } = useSafety();
   const [reporting, setReporting] = useState(false);
@@ -65,7 +65,7 @@ export default function ListingDetailScreen() {
   async function contactSeller() {
     setBusy('contact');
     try {
-      const conversationId = await openDirect(listing!.sellerId);
+      const conversationId = await openListingChat(listing!.id);
       router.push({ pathname: '/conversations/[id]', params: { id: conversationId } });
     } finally {
       setBusy(null);

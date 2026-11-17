@@ -84,6 +84,20 @@ export function ConversationRow({ conversation: c, showDivider, onLongPress }: C
             {relativeTime(c.lastMessageAt)}
           </AppText>
         </View>
+        {c.listing ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+            <AppText variant="caption" color="secondary" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {c.buyerId === user.id ? 'Buying' : 'Selling'} · {c.listing.title}
+            </AppText>
+            {c.listing.status !== 'active' ? (
+              <View style={{ paddingHorizontal: theme.space[2], borderRadius: theme.radius.sm, backgroundColor: theme.color.surface.inverse }}>
+                <AppText variant="caption" color="inverse">
+                  {c.listing.status === 'sold' ? 'SOLD' : 'REMOVED'}
+                </AppText>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
           <AppText variant={unread ? 'bodyStrong' : 'bodySmall'} color={unread ? 'primary' : 'secondary'} style={{ flex: 1 }} numberOfLines={1}>
             {preview}

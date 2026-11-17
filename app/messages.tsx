@@ -5,7 +5,7 @@ import { AppText, Button, Card, CategoryChips, ConversationRow, Screen, Sheet, S
 import { useMessages, type Conversation } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
-type Filter = 'group' | 'direct' | 'archived';
+type Filter = 'group' | 'direct' | 'listing' | 'archived';
 
 /**
  * Inbox. Filter chips (All / Groups / Direct / Archived). Swipe a row left for
@@ -23,12 +23,17 @@ export default function MessagesScreen() {
     () => [
       { id: 'group', name: 'Groups' },
       { id: 'direct', name: 'Direct' },
+      { id: 'listing', name: 'Marketplace' },
       ...(archivedCount > 0 ? [{ id: 'archived', name: `Archived · ${archivedCount}` }] : []),
     ],
     [archivedCount],
   );
   const visible = conversations.filter((c) =>
-    filter === 'archived' ? !!c.archivedAt : !c.archivedAt && (filter === null || c.type === filter),
+    filter === 'archived'
+      ? !!c.archivedAt
+      : !c.archivedAt &&
+        (filter === null ||
+          (filter === 'listing' ? !!c.listing : filter === 'direct' ? c.type === 'direct' && !c.listing : c.type === filter)),
   );
 
   const toggleMute = (c: Conversation) => void setConversationState(c.id, { muted: !c.muted });
@@ -139,7 +144,9 @@ function EmptyState({ filter }: { filter: Filter | null }) {
       : filter === 'group'
         ? ['No group chats', 'Every group you join has a chat.']
         : filter === 'direct'
-          ? ['No direct messages', 'Tap a member on a roster, or message a seller from a listing.']
+          ? ['No direct messages', 'Tap a member on a roster to message them directly.']
+          : filter === 'listing'
+            ? ['No marketplace chats', 'Message a seller from any listing. Chats about your listings show up here too.']
           : ['No conversations', 'Every group you join has a chat. Tap a member on a roster to message them directly.'];
   return (
     <Card style={{ alignItems: 'center', gap: theme.space[3], marginHorizontal: theme.space[5] }}>

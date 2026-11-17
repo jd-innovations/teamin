@@ -99,6 +99,16 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   jpeg/png/webp, no update/delete policy (no overwrites). Read through 1 h signed URLs cached 50 min
   (`photoUrl` in `lib/messages.tsx`). `lib/chatPhoto.web.ts` re-encodes on a canvas to drop EXIF.
   "Take photo" needs `NSCameraUsageDescription`, so it waits for the next native build.
+- Marketplace chats: "Message seller" calls `get_or_create_listing_conversation` (a `direct` chat with
+  `listing_id`/`buyer_id`, key `listing:{listing}:{buyer}`). `conversation_summaries.listing` (jsonb,
+  via `app.conversation_listing`) feeds the listing strip and the Buying/Selling inbox line, even after
+  the listing sells. Status changes post a `system` line and expire pending offers.
+- Offers: `offers` table, read by buyer/seller (and admins), written only by `make_offer` and
+  `respond_to_offer` (accept / decline / counter by the other party, withdraw by the creator; one
+  pending per chat; 10 a day). Each transition posts an `offer_event` message; clients re-read offers
+  when one arrives. No payments: the accepted banner says to pay in person.
+- Only text / image / spot messages count toward the 30-a-minute limit; server lines never fail a
+  seller's listing update.
 - Context menu: `components/MessageMenu.tsx` is the web/default popover (right-click or long-press);
   `MessageMenu.ios.tsx` uses the native ActionSheetIOS. Same actions on both: react, copy, report
   (others' messages) or delete (own). Reporting is only reachable from that menu, per the PRD.

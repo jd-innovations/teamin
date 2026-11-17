@@ -24,7 +24,8 @@ import {
   type PickedLocation,
 } from '@/components';
 import { formatChatSeparator, formatReadReceipt } from '@/lib/format';
-import { useConversation, useMessages, type Message } from '@/lib/messages';
+import { formatPrice, listingImageUrl } from '@/lib/listings';
+import { offerErrorText, useConversation, useMessages, type Conversation, type Message, type Offer } from '@/lib/messages';
 import { useSafety, type BlockedUser } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { useFontScale, useTheme } from '@/theme';
@@ -39,8 +40,22 @@ export default function ConversationScreen() {
   const { scale } = useFontScale();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
-  const { conversations, send, sendPhoto, sendSpot, retry, setConversationState, toggleReaction, deleteMessage, report, notifyTyping, realtimeConnected } =
-    useMessages();
+  const {
+    conversations,
+    send,
+    sendPhoto,
+    sendSpot,
+    retry,
+    setConversationState,
+    toggleReaction,
+    deleteMessage,
+    report,
+    notifyTyping,
+    realtimeConnected,
+    offersById,
+    makeOffer,
+    respondToOffer,
+  } = useMessages();
   const { messages, reactions, readMarkers, isLoading, hasMore, loadingOlder, loadOlder, typing } = useConversation(id);
   const { block, reportUser } = useSafety();
   const router = useRouter();
@@ -55,6 +70,9 @@ export default function ConversationScreen() {
   const [meetupOpen, setMeetupOpen] = useState(false);
   const [viewing, setViewingPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  /** Offer sheet: make a new offer, or counter a pending one. */
+  const [offerSheet, setOfferSheet] = useState<{ mode: 'make' } | { mode: 'counter'; offer: Offer } | null>(null);
+  const [offerError, setOfferError] = useState<string | null>(null);
 
   // Direct chats: the other person, for the header and the report / block options.
   const otherUser: BlockedUser | null =
@@ -63,6 +81,23 @@ export default function ConversationScreen() {
       : null;
   const otherUserId = otherUser?.id;
   const title = conversation?.title ?? 'Conversation';
+
+  // Marketplace chats: the listing, my side of the deal, and the offers so far.
+  const listing = conversation?.listing ?? null;
+  const role = listing ? (conversation?.buyerId === user.id ? 'buyer' : 'seller') : null;
+  const offers = offersById[id] ?? [];
+  const offerById = useMemo(() => new Map(offers.map((o) => [o.id, o])), [offers]);
+  const pendingOffer = offers.find((o) => o.status === 'pending');
+  const canOffer = role === 'buyer' && listing?.status === 'active' && !pendingOffer;
+
+  async function runOffer(action: () => Promise<void>) {
+    setOfferError(null);
+    try {
+      await action();
+    } catch (e) {
+      setOfferError(offerErrorText(e));
+    }
+  }
 
   // Newest first for the inverted list, with day/gap separators and a receipt under my latest message.
   const rows = useMemo<Row[]>(() => {
@@ -159,6 +194,7 @@ export default function ConversationScreen() {
             : undefined,
         }}
       />
+      {listing ? <ListingStrip conversation={conversation!} onOpen={() => router.push({ pathname: '/listings/[id]', params: { id: listing.id } })} /> : null}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={theme.space[11] + theme.space[8]}>
         {isLoading && messages.length === 0 ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -192,6 +228,18 @@ export default function ConversationScreen() {
                 <AppText variant="caption" color="tertiary" align="center" style={{ paddingTop: theme.space[5], paddingBottom: theme.space[1] }}>
                   {r.separator}
                 </AppText>
+              ) : r.message!.kind === 'system' ? (
+                <SystemLine text={r.message!.body} />
+              ) : r.message!.kind === 'offer_event' ? (
+                <OfferLine
+                  message={r.message!}
+                  offer={offerById.get(String((r.message!.meta as { offer_id?: string } | undefined)?.offer_id ?? ''))}
+                  me={user.id}
+                  onAccept={(o) => void runOffer(() => respondToOffer(o, 'accept'))}
+                  onDecline={(o) => void runOffer(() => respondToOffer(o, 'decline'))}
+                  onWithdraw={(o) => void runOffer(() => respondToOffer(o, 'withdraw'))}
+                  onCounter={(o) => setOfferSheet({ mode: 'counter', offer: o })}
+                />
               ) : (
                 <View>
                   <MessageMenu message={r.message!} actions={actionsFor(r.message!)} onAction={(key, emoji) => void onAction(r.message!, key, emoji)}>
@@ -214,6 +262,16 @@ export default function ConversationScreen() {
           />
         )}
 
+        {listing ? (
+          <AppText variant="caption" color="secondary" align="center" style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[2] }}>
+            {listing.status === 'active' ? "Meet somewhere public. Don't pay before you've seen the item." : 'This listing is no longer available.'}
+          </AppText>
+        ) : null}
+        {offerError ? (
+          <AppText variant="caption" align="center" style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[2] }}>
+            {offerError}
+          </AppText>
+        ) : null}
         <View
           style={{
             flexDirection: 'row',
@@ -345,6 +403,16 @@ export default function ConversationScreen() {
             />
           </>
         ) : null}
+        {listing ? (
+          <Button
+            label="View listing"
+            variant="secondary"
+            onPress={() => {
+              setOptionsOpen(false);
+              router.push({ pathname: '/listings/[id]', params: { id: listing.id } });
+            }}
+          />
+        ) : null}
         {conversation?.groupId ? (
           <Button
             label="View group"
@@ -380,6 +448,15 @@ export default function ConversationScreen() {
 
       <Sheet visible={shareOpen} onClose={() => setShareOpen(false)}>
         <AppText variant="heading">Share</AppText>
+        {canOffer ? (
+          <Button
+            label="Make an offer"
+            onPress={() => {
+              setShareOpen(false);
+              setOfferSheet({ mode: 'make' });
+            }}
+          />
+        ) : null}
         <Button label="Photo library" variant="secondary" onPress={() => void pickPhoto()} />
         <Button
           label="Suggest meet-up spot"
@@ -391,6 +468,20 @@ export default function ConversationScreen() {
         />
         <Button label="Cancel" variant="ghost" onPress={() => setShareOpen(false)} />
       </Sheet>
+
+      <OfferSheet
+        visible={offerSheet !== null}
+        title={offerSheet?.mode === 'counter' ? 'Counter-offer' : 'Make an offer'}
+        initialCents={offerSheet?.mode === 'counter' ? offerSheet.offer.amountCents : (listing?.priceCents ?? 0)}
+        askingCents={listing?.priceCents ?? null}
+        onClose={() => setOfferSheet(null)}
+        onSubmit={async (cents) => {
+          const sheet = offerSheet;
+          setOfferSheet(null);
+          if (!sheet) return;
+          await runOffer(() => (sheet.mode === 'counter' ? respondToOffer(sheet.offer, 'counter', cents) : makeOffer(id, cents)));
+        }}
+      />
 
       <MeetupSheet
         visible={meetupOpen}
@@ -505,5 +596,229 @@ function TypingBubble({ names }: { names: string[] }) {
         {names.length === 1 ? names[0] : `${names.length} people`}
       </AppText>
     </View>
+  );
+}
+
+/** What the chat is about: photo, title, price and status; tap to open the listing. */
+function ListingStrip({ conversation, onOpen }: { conversation: Conversation; onOpen: () => void }) {
+  const theme = useTheme();
+  const listing = conversation.listing!;
+  const status = listing.status === 'sold' ? 'SOLD' : listing.status === 'removed' ? 'REMOVED' : null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${listing.title}, ${formatPrice(listing.priceCents)}${status ? `, ${status.toLowerCase()}` : ''}. View listing`}
+      onPress={onOpen}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[4],
+        paddingHorizontal: theme.space[5],
+        paddingVertical: theme.space[3],
+        borderBottomWidth: theme.borderWidth.thin,
+        borderBottomColor: theme.color.border.subtle,
+        backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.background.primary,
+      })}
+    >
+      <View style={{ width: theme.space[10], height: theme.space[10], borderRadius: theme.radius.md, overflow: 'hidden', backgroundColor: theme.color.surface.sunken }}>
+        {listing.coverPath ? (
+          <Image source={{ uri: listingImageUrl(listing.coverPath) }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
+        ) : null}
+      </View>
+      <View style={{ flex: 1, gap: theme.space[1] }}>
+        <AppText variant="bodyStrong" numberOfLines={1}>
+          {listing.title}
+        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+          <AppText variant="bodySmall" color="secondary">
+            {formatPrice(listing.priceCents)}
+          </AppText>
+          {status ? <Tag text={status} solid /> : null}
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
+    </Pressable>
+  );
+}
+
+function Tag({ text, solid = false }: { text: string; solid?: boolean }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        paddingHorizontal: theme.space[2],
+        paddingVertical: theme.space[1],
+        borderRadius: theme.radius.sm,
+        backgroundColor: solid ? theme.color.surface.inverse : theme.color.surface.sunken,
+      }}
+    >
+      <AppText variant="caption" color={solid ? 'inverse' : 'primary'}>
+        {text}
+      </AppText>
+    </View>
+  );
+}
+
+/** A server line ("This listing was marked sold"), centered. */
+function SystemLine({ text }: { text: string }) {
+  const theme = useTheme();
+  return (
+    <AppText variant="caption" color="secondary" align="center" style={{ paddingVertical: theme.space[3], paddingHorizontal: theme.space[6] }}>
+      {text}
+    </AppText>
+  );
+}
+
+const OFFER_STATUS: Record<Offer['status'], string> = {
+  pending: 'Waiting for a reply',
+  accepted: 'Accepted',
+  declined: 'Declined',
+  withdrawn: 'Withdrawn',
+  countered: 'Countered',
+  expired: 'Closed',
+};
+
+/**
+ * An offer line. "made" and "countered" render the offer card with its live status and the
+ * actions for whoever must respond (or Withdraw for its creator); "accepted" renders a banner;
+ * the rest are plain lines ("Declined the $20 offer").
+ */
+function OfferLine({
+  message,
+  offer,
+  me,
+  onAccept,
+  onDecline,
+  onWithdraw,
+  onCounter,
+}: {
+  message: Message;
+  offer?: Offer;
+  me: string;
+  onAccept: (o: Offer) => void;
+  onDecline: (o: Offer) => void;
+  onWithdraw: (o: Offer) => void;
+  onCounter: (o: Offer) => void;
+}) {
+  const theme = useTheme();
+  const meta = (message.meta ?? {}) as { action?: string; amount_cents?: number };
+  const amount = formatPrice(Number(meta.amount_cents ?? offer?.amountCents ?? 0));
+  const mine = message.senderId === me;
+
+  if (meta.action === 'accepted') {
+    return (
+      <View style={{ marginVertical: theme.space[3], padding: theme.space[4], borderRadius: theme.radius.lg, backgroundColor: theme.color.surface.inverse, gap: theme.space[1] }}>
+        <AppText variant="bodyStrong" color="inverse">
+          Offer accepted · {amount}
+        </AppText>
+        <AppText variant="bodySmall" color="inverse">
+          Agree on a public place to meet, then pay in person when you have the item.
+        </AppText>
+      </View>
+    );
+  }
+  if (meta.action !== 'made' && meta.action !== 'countered') {
+    return <SystemLine text={mine ? message.body : `${message.senderName.split(' ')[0]}: ${message.body}`} />;
+  }
+
+  const pending = offer?.status === 'pending';
+  const canRespond = pending && offer && offer.createdBy !== me;
+  const canWithdraw = pending && offer && offer.createdBy === me;
+  return (
+    <View
+      style={{
+        alignSelf: mine ? 'flex-end' : 'flex-start',
+        width: theme.space[11] * 4,
+        maxWidth: '85%',
+        marginVertical: theme.space[3],
+        padding: theme.space[4],
+        gap: theme.space[3],
+        borderRadius: theme.radius.lg,
+        borderWidth: theme.borderWidth.thin,
+        borderColor: theme.color.border.default,
+        backgroundColor: theme.color.surface.card,
+      }}
+    >
+      <View style={{ gap: theme.space[1] }}>
+        <AppText variant="caption" color="secondary">
+          {meta.action === 'countered' ? 'Counter-offer' : 'Offer'} from {mine ? 'you' : message.senderName.split(' ')[0]}
+        </AppText>
+        <AppText variant="title">{amount}</AppText>
+        <AppText variant="caption" color="tertiary">
+          {offer ? OFFER_STATUS[offer.status] : ''}
+        </AppText>
+      </View>
+      {canRespond ? (
+        <View style={{ gap: theme.space[2] }}>
+          <Button label="Accept" size="sm" onPress={() => onAccept(offer!)} />
+          <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+            <Button label="Counter" size="sm" variant="secondary" onPress={() => onCounter(offer!)} style={{ flex: 1 }} />
+            <Button label="Decline" size="sm" variant="ghost" onPress={() => onDecline(offer!)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : canWithdraw ? (
+        <Button label="Withdraw offer" size="sm" variant="ghost" onPress={() => onWithdraw(offer!)} />
+      ) : null}
+    </View>
+  );
+}
+
+/** Amount entry for making or countering an offer. Prices only; payment happens in person. */
+function OfferSheet({
+  visible,
+  title,
+  initialCents,
+  askingCents,
+  onClose,
+  onSubmit,
+}: {
+  visible: boolean;
+  title: string;
+  initialCents: number;
+  askingCents: number | null;
+  onClose: () => void;
+  onSubmit: (cents: number) => Promise<void>;
+}) {
+  const theme = useTheme();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [shownFor, setShownFor] = useState<number | null>(null);
+
+  // Prefill once per opening.
+  if (visible && shownFor !== initialCents) {
+    setShownFor(initialCents);
+    setText(initialCents > 0 ? (initialCents / 100).toString() : '');
+  }
+  if (!visible && shownFor !== null) setShownFor(null);
+
+  const cents = Math.round(Number(text.replace(/[^0-9.]/g, '')) * 100);
+  const valid = Number.isFinite(cents) && cents >= 1 && cents <= 100_000_000;
+
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <AppText variant="heading">{title}</AppText>
+      {askingCents !== null ? (
+        <AppText variant="bodySmall" color="secondary">
+          Asking price {formatPrice(askingCents)}. You pay in person, not in the app.
+        </AppText>
+      ) : null}
+      <TextField label="Amount (USD)" value={text} onChangeText={setText} keyboardType="decimal-pad" placeholder="20" />
+      <View style={{ gap: theme.space[2] }}>
+        <Button
+          label={valid ? `Send ${formatPrice(cents)}` : 'Send offer'}
+          disabled={!valid}
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              await onSubmit(cents);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+        <Button label="Cancel" variant="ghost" onPress={onClose} disabled={busy} />
+      </View>
+    </Sheet>
   );
 }
