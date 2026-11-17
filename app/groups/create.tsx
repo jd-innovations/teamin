@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
+import { View } from 'react-native';
 
-import { AppText, Button, Screen, TextField } from '@/components';
+import { AppText, Button, LocationPicker, resolveLocation, Screen, TextField, type PickedLocation } from '@/components';
 import { useGroups } from '@/lib/groups';
 import { useTheme } from '@/theme';
 
@@ -13,6 +14,9 @@ export default function CreateGroupScreen() {
   const [name, setName] = useState('');
   const [sport, setSport] = useState('');
   const [description, setDescription] = useState('');
+  const [locationName, setLocationName] = useState('');
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
+  const [mapRemoved, setMapRemoved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | undefined>();
@@ -26,7 +30,8 @@ export default function CreateGroupScreen() {
     setSaving(true);
     setSubmitError(undefined);
     try {
-      const group = await createGroup({ name, sport, description });
+      const coords = await resolveLocation(locationName, picked, mapRemoved);
+      const group = await createGroup({ name, sport, description, locationName, latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null });
       // Replace the modal with the new group's detail so back returns to the list.
       router.replace({ pathname: '/groups/[id]', params: { id: group.id } });
     } catch {
@@ -69,8 +74,28 @@ export default function CreateGroupScreen() {
         value={description}
         onChangeText={setDescription}
         multiline
-        style={{ marginBottom: theme.space[7] }}
+        style={{ marginBottom: theme.space[5] }}
       />
+      <TextField
+        label="Home location"
+        hint="Optional. The field, gym or park where the group usually meets."
+        placeholder="Riverside Park, Austin"
+        value={locationName}
+        onChangeText={setLocationName}
+        autoCapitalize="words"
+        style={{ marginBottom: theme.space[4] }}
+      />
+      <View style={{ marginBottom: theme.space[7] }}>
+        <LocationPicker
+          query={locationName}
+          name={locationName.trim()}
+          value={picked}
+          onChange={(value) => {
+            setPicked(value);
+            setMapRemoved(value === null);
+          }}
+        />
+      </View>
 
       {submitError ? (
         <AppText variant="bodySmall" style={{ marginBottom: theme.space[4] }}>

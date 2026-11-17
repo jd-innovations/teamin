@@ -29,6 +29,9 @@ export interface CreateListingInput {
   priceCents: number;
   condition: ListingCondition;
   locationText: string;
+  /** Approximate pickup area; the database rounds these to ~1 km. */
+  latitude: number | null;
+  longitude: number | null;
   /** Local image URIs (from the picker) in display order. */
   imageUris: string[];
 }
@@ -83,6 +86,8 @@ function createMockRepository(): ListingsRepository {
         condition: input.condition,
         status: 'active',
         locationText: input.locationText.trim(),
+        latitude: input.latitude === null ? null : Math.round(input.latitude * 100) / 100,
+        longitude: input.longitude === null ? null : Math.round(input.longitude * 100) / 100,
         createdAt: new Date().toISOString(),
         imageUrls: input.imageUris,
       };
@@ -121,6 +126,8 @@ interface CardRow {
   condition: ListingCondition;
   status: ListingStatus;
   location_text: string;
+  latitude: number | null;
+  longitude: number | null;
   created_at: string;
   cover_path: string | null;
   image_count: number;
@@ -142,6 +149,8 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
     condition: r.condition,
     status: r.status,
     locationText: r.location_text,
+    latitude: r.latitude,
+    longitude: r.longitude,
     createdAt: r.created_at,
     imageUrls: (imagePaths ?? (r.cover_path ? [r.cover_path] : [])).map(publicUrl),
   });
@@ -184,6 +193,8 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
           price_cents: input.priceCents,
           condition: input.condition,
           location_text: input.locationText.trim(),
+          latitude: input.latitude,
+          longitude: input.longitude,
         })
         .select('id')
         .single();

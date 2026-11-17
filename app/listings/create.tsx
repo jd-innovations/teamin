@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { AppText, Button, OptionList, Screen, TextField } from '@/components';
+import { AppText, Button, LocationPicker, OptionList, resolveLocation, Screen, TextField, type PickedLocation } from '@/components';
 import { CONDITION_LABEL, useListings, type ListingCondition } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
@@ -23,6 +23,8 @@ export default function CreateListingScreen() {
   const [categoryId, setCategoryId] = useState<string>('');
   const [condition, setCondition] = useState<ListingCondition>('good');
   const [locationText, setLocationText] = useState('');
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
+  const [mapRemoved, setMapRemoved] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -57,8 +59,9 @@ export default function CreateListingScreen() {
     setSaving(true);
     setSubmitError(undefined);
     try {
+      const coords = await resolveLocation(locationText, picked, mapRemoved);
       const listing = await createListing(
-        { categoryId, title, description, priceCents, condition, locationText, imageUris: photos },
+        { categoryId, title, description, priceCents, condition, locationText, latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null, imageUris: photos },
         (done, total) => setProgress(total > 0 ? `Uploading photo ${Math.min(done + 1, total)} of ${total}` : null),
       );
       router.replace({ pathname: '/listings/[id]', params: { id: listing.id } });
@@ -116,7 +119,26 @@ export default function CreateListingScreen() {
       <TextField label="Title" placeholder="Youth soccer cleats, size 4" value={title} onChangeText={setTitle} error={show('title')} style={{ marginBottom: theme.space[5] }} />
       <TextField label="Price (USD)" placeholder="25" value={price} onChangeText={setPrice} error={show('price')} keyboardType="decimal-pad" hint="Enter 0 to give it away." style={{ marginBottom: theme.space[5] }} />
       <TextField label="Description" placeholder="Brand, size, age, anything a buyer should know" value={description} onChangeText={setDescription} multiline style={{ marginBottom: theme.space[5] }} />
-      <TextField label="Pickup area" placeholder="Neighborhood or city" value={locationText} onChangeText={setLocationText} style={{ marginBottom: theme.space[7] }} />
+      <TextField
+        label="Pickup area"
+        hint="Neighborhood, city or ZIP code. Don't enter your home address."
+        placeholder="South Austin"
+        value={locationText}
+        onChangeText={setLocationText}
+        style={{ marginBottom: theme.space[4] }}
+      />
+      <View style={{ marginBottom: theme.space[7] }}>
+        <LocationPicker
+          query={locationText}
+          name={locationText.trim()}
+          value={picked}
+          approximate
+          onChange={(value) => {
+            setPicked(value);
+            setMapRemoved(value === null);
+          }}
+        />
+      </View>
 
       <SectionTitle>Condition</SectionTitle>
       <OptionList options={CONDITIONS} value={condition} onChange={setCondition} />

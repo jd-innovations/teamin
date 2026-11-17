@@ -24,6 +24,9 @@ export interface Listing {
   condition: ListingCondition;
   status: ListingStatus;
   locationText: string;
+  /** Approximate pickup area (rounded to ~1 km); null when the seller gave none. */
+  latitude: number | null;
+  longitude: number | null;
   createdAt: string;
   /** Public image URLs, cover first. */
   imageUrls: string[];
@@ -68,6 +71,8 @@ export const MOCK_LISTINGS: Listing[] = [
     condition: 'good',
     status: 'active',
     locationText: 'South Austin',
+    latitude: 30.22,
+    longitude: -97.78,
     createdAt: daysAgo(1),
     imageUrls: [],
   },
@@ -84,6 +89,8 @@ export const MOCK_LISTINGS: Listing[] = [
     condition: 'like_new',
     status: 'active',
     locationText: 'North Austin',
+    latitude: 30.4,
+    longitude: -97.72,
     createdAt: daysAgo(3),
     imageUrls: [],
   },
@@ -100,6 +107,8 @@ export const MOCK_LISTINGS: Listing[] = [
     condition: 'good',
     status: 'active',
     locationText: 'Riverside',
+    latitude: 30.24,
+    longitude: -97.73,
     createdAt: daysAgo(6),
     imageUrls: [],
   },
@@ -116,6 +125,8 @@ export const MOCK_LISTINGS: Listing[] = [
     condition: 'good',
     status: 'active',
     locationText: 'Lakeview',
+    latitude: 30.33,
+    longitude: -97.78,
     createdAt: daysAgo(10),
     imageUrls: [],
   },

@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { AppText, Button, Card, OptionList, Screen, TextField } from '@/components';
+import { AppText, Button, Card, LocationPicker, OptionList, resolveLocation, Screen, TextField, type PickedLocation } from '@/components';
 import { useEvents, type EventKind } from '@/lib/events';
 import { parseLocalDateTime, toDateKey } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
@@ -11,7 +11,8 @@ import { useTheme } from '@/theme';
 /**
  * Admin-only event creation. Date and time are plain text fields for now
  * (yyyy-mm-dd / hh:mm) so the form works identically on iOS and web; a native
- * picker can replace them without changing the data flow.
+ * picker can replace them without changing the data flow. The map position
+ * comes from looking up the address (or the place name when there is none).
  */
 export default function CreateEventScreen() {
   const theme = useTheme();
@@ -34,8 +35,8 @@ export default function CreateEventScreen() {
   const [endTime, setEndTime] = useState('');
   const [locationName, setLocationName] = useState('');
   const [address, setAddress] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
+  const [mapRemoved, setMapRemoved] = useState(false);
   const [capacity, setCapacity] = useState('');
   const [notes, setNotes] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -44,8 +45,7 @@ export default function CreateEventScreen() {
 
   const startsAt = parseLocalDateTime(date, startTime);
   const endsAt = endTime.trim() ? parseLocalDateTime(date, endTime) : null;
-  const lat = latitude.trim() ? Number(latitude) : null;
-  const lng = longitude.trim() ? Number(longitude) : null;
+  const placeQuery = address.trim() || locationName.trim();
   const cap = capacity.trim() ? Number.parseInt(capacity, 10) : null;
 
   const errors = {
@@ -55,10 +55,6 @@ export default function CreateEventScreen() {
     startTime: !startsAt ? 'Use hh:mm, 24-hour.' : undefined,
     endTime: endTime.trim() && (!endsAt || endsAt <= (startsAt ?? '')) ? 'End must be after start.' : undefined,
     location: locationName.trim().length === 0 ? 'Where is it?' : undefined,
-    coords:
-      (latitude.trim() || longitude.trim()) && (lat === null || lng === null || Number.isNaN(lat) || Number.isNaN(lng))
-        ? 'Enter both latitude and longitude as numbers, or leave both blank.'
-        : undefined,
     capacity: capacity.trim() && (cap === null || Number.isNaN(cap) || cap < 1) ? 'Capacity must be a whole number.' : undefined,
   };
   const hasErrors = Object.values(errors).some(Boolean);
@@ -70,6 +66,7 @@ export default function CreateEventScreen() {
     setSaving(true);
     setSubmitError(undefined);
     try {
+      const coords = await resolveLocation(placeQuery, picked, mapRemoved);
       const event = await createEvent({
         groupId,
         title,
@@ -78,8 +75,8 @@ export default function CreateEventScreen() {
         endsAt,
         locationName,
         address,
-        latitude: lat,
-        longitude: lng,
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
         capacity: cap,
         notes,
       });
@@ -133,14 +130,26 @@ export default function CreateEventScreen() {
 
       <SectionTitle>Location</SectionTitle>
       <TextField label="Place" placeholder="Riverside Park, Field 3" value={locationName} onChangeText={setLocationName} error={show('location')} style={{ marginBottom: theme.space[5] }} />
-      <TextField label="Address" placeholder="Optional" value={address} onChangeText={setAddress} style={{ marginBottom: theme.space[5] }} />
-      <View style={{ flexDirection: 'row', gap: theme.space[4] }}>
-        <TextField label="Latitude" placeholder="30.2445" value={latitude} onChangeText={setLatitude} keyboardType="decimal-pad" style={{ flex: 1 }} />
-        <TextField label="Longitude" placeholder="-97.7501" value={longitude} onChangeText={setLongitude} keyboardType="decimal-pad" style={{ flex: 1 }} />
+      <TextField
+        label="Address"
+        hint="Street and city. Used for the map and the forecast."
+        placeholder="2101 Jesse E. Segovia St, Austin"
+        value={address}
+        onChangeText={setAddress}
+        style={{ marginBottom: theme.space[4] }}
+      />
+      <View style={{ marginBottom: theme.space[7] }}>
+        <LocationPicker
+          query={placeQuery}
+          name={locationName.trim()}
+          address={address.trim()}
+          value={picked}
+          onChange={(value) => {
+            setPicked(value);
+            setMapRemoved(value === null);
+          }}
+        />
       </View>
-      <AppText variant="caption" color={show('coords') ? 'primary' : 'tertiary'} style={{ marginTop: theme.space[2], marginBottom: theme.space[7] }}>
-        {show('coords') ?? 'Coordinates enable the map and forecast. Address search comes later.'}
-      </AppText>
 
       {submitError ? (
         <AppText variant="bodySmall" style={{ marginBottom: theme.space[4] }}>

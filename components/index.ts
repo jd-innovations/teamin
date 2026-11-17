@@ -31,3 +31,4 @@ export { GroupActionGrid, type GroupActionGridProps, type GroupAction } from './
 export { Sheet, type SheetProps } from './Sheet';
 export { ReportSheet, type ReportSheetProps } from './ReportSheet';
 export { BlockUserSheet, type BlockUserSheetProps } from './BlockUserSheet';
+export { LocationPicker, resolveLocation, type LocationPickerProps, type PickedLocation } from './LocationPicker';

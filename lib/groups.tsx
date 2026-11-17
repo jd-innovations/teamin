@@ -21,7 +21,13 @@ export interface GroupWithMembership extends Group {
   myRole: GroupRole | null;
 }
 
-export interface CreateGroupInput {
+export interface GroupLocationInput {
+  locationName: string;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface CreateGroupInput extends GroupLocationInput {
   name: string;
   sport: string;
   description: string;
@@ -42,6 +48,8 @@ interface GroupsContextValue {
   createGroup: (input: CreateGroupInput) => Promise<Group>;
   joinByCode: (code: string) => Promise<JoinResult>;
   setCoverImage: (groupId: string, url: string) => Promise<Group>;
+  /** Group admins only (enforced by RLS). Empty name + null coordinates clears it. */
+  setLocation: (groupId: string, location: GroupLocationInput) => Promise<Group>;
 }
 
 const GroupsContext = createContext<GroupsContextValue | null>(null);
@@ -64,6 +72,7 @@ interface GroupsRepository {
   create(input: CreateGroupInput, user: SessionUser): Promise<{ group: Group; members: GroupMember[] }>;
   join(code: string, user: SessionUser): Promise<JoinResult>;
   setCoverImage(groupId: string, url: string): Promise<Group>;
+  setLocation(groupId: string, location: GroupLocationInput): Promise<Group>;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
@@ -101,6 +110,9 @@ function createMockRepository(): GroupsRepository {
         createdBy: user.id,
         createdAt: now,
         coverImageUrl: null,
+        locationName: input.locationName.trim(),
+        latitude: input.latitude,
+        longitude: input.longitude,
       };
       const admin: GroupMember = {
         groupId: group.id,
@@ -138,6 +150,13 @@ function createMockRepository(): GroupsRepository {
       groups = groups.map((g) => (g.id === groupId ? updated : g));
       return updated;
     },
+    async setLocation(groupId, location) {
+      const group = groups.find((g) => g.id === groupId);
+      if (!group) throw new Error('Group not found');
+      const updated: Group = { ...group, locationName: location.locationName.trim(), latitude: location.latitude, longitude: location.longitude };
+      groups = groups.map((g) => (g.id === groupId ? updated : g));
+      return updated;
+    },
   };
 }
 
@@ -151,6 +170,10 @@ interface GroupRow {
   created_by: string;
   created_at: string;
   cover_image_url: string | null;
+  // Absent from join_group_by_code's result, so the join path re-reads the row.
+  location_name?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 interface RosterRow {
@@ -171,6 +194,9 @@ const toGroup = (r: GroupRow): Group => ({
   createdBy: r.created_by,
   createdAt: r.created_at,
   coverImageUrl: r.cover_image_url,
+  locationName: r.location_name ?? '',
+  latitude: r.latitude ?? null,
+  longitude: r.longitude ?? null,
 });
 
 const toMember = (r: RosterRow): GroupMember => ({
@@ -206,6 +232,9 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
           name: input.name.trim(),
           sport: input.sport.trim(),
           description: input.description.trim(),
+          location_name: input.locationName.trim(),
+          latitude: input.latitude,
+          longitude: input.longitude,
           created_by: user.id,
         })
         .select('*')
@@ -224,12 +253,24 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       const row = (data as (GroupRow & { already_member: boolean })[])[0];
       if (!row) return { ok: false, reason: 'not_found' };
       if (row.already_member) return { ok: false, reason: 'already_member' };
-      const group = toGroup(row);
+      // The RPC's return type predates the location columns; now a member, read the full row.
+      const { data: full } = await client.from('groups').select('*').eq('id', row.id).maybeSingle();
+      const group = toGroup((full as GroupRow | null) ?? row);
       const members = await loadRoster([group.id]);
       return { ok: true, group, members };
     },
     async setCoverImage(groupId, url) {
       const { data, error } = await client.from('groups').update({ cover_image_url: url }).eq('id', groupId).select('*').single();
+      if (error) throw error;
+      return toGroup(data as GroupRow);
+    },
+    async setLocation(groupId, location) {
+      const { data, error } = await client
+        .from('groups')
+        .update({ location_name: location.locationName.trim(), latitude: location.latitude, longitude: location.longitude })
+        .eq('id', groupId)
+        .select('*')
+        .single();
       if (error) throw error;
       return toGroup(data as GroupRow);
     },
@@ -322,6 +363,12 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     return updated;
   }, []);
 
+  const setLocation = useCallback(async (groupId: string, location: GroupLocationInput): Promise<Group> => {
+    const updated = await repository.setLocation(groupId, location);
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? updated : g)));
+    return updated;
+  }, []);
+
   const joinByCode = useCallback(
     async (code: string): Promise<JoinResult> => {
       const result = await repository.join(code, user);
@@ -332,8 +379,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

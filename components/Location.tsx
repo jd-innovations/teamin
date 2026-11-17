@@ -12,27 +12,36 @@ export interface LocationProps {
   address: string;
   latitude: number | null;
   longitude: number | null;
+  /**
+   * Show a general area instead of an exact pin: wider view, no marker.
+   * Used for marketplace listings, whose coordinates are rounded to ~1 km.
+   */
+  approximate?: boolean;
 }
 
 /**
- * Web (and non-iOS) fallback: an embedded OpenStreetMap frame plus a link to
- * open the point in the platform's maps app. iOS uses Location.ios.tsx with
- * native MapKit; the surrounding screen is shared.
+ * Web (and non-iOS) fallback: an embedded OpenStreetMap frame plus a link
+ * that opens the place in Apple Maps (maps.apple.com works in any browser and
+ * opens the Maps app on Apple devices). iOS uses Location.ios.tsx with native
+ * MapKit; the surrounding screen is shared. An embedded Apple map on web
+ * would need a MapKit JS key.
  */
-export function Location({ name, address, latitude, longitude }: LocationProps) {
+export function Location({ name, address, latitude, longitude, approximate = false }: LocationProps) {
   const theme = useTheme();
   const hasCoords = latitude !== null && longitude !== null;
 
   const mapsUrl = hasCoords
-    ? `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`
-    : `https://www.openstreetmap.org/search?query=${encodeURIComponent(address || name)}`;
+    ? approximate
+      ? `https://maps.apple.com/?ll=${latitude},${longitude}&z=12`
+      : `https://maps.apple.com/?ll=${latitude},${longitude}&q=${encodeURIComponent(name)}`
+    : `https://maps.apple.com/?q=${encodeURIComponent(address || name)}`;
 
   return (
     <Card padded={false}>
-      {hasCoords ? <MapFrame latitude={latitude} longitude={longitude} /> : null}
+      {hasCoords ? <MapFrame latitude={latitude} longitude={longitude} approximate={approximate} /> : null}
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={`Open ${name} in maps`}
+        accessibilityLabel={`Open ${name} in Apple Maps`}
         onPress={() => void Linking.openURL(mapsUrl)}
         style={({ pressed }) => ({
           flexDirection: 'row',
@@ -57,11 +66,12 @@ export function Location({ name, address, latitude, longitude }: LocationProps) 
   );
 }
 
-function MapFrame({ latitude, longitude }: { latitude: number; longitude: number }) {
+function MapFrame({ latitude, longitude, approximate }: { latitude: number; longitude: number; approximate: boolean }) {
   const theme = useTheme();
-  const delta = 0.008;
+  const delta = approximate ? 0.03 : 0.008;
   const bbox = [longitude - delta, latitude - delta, longitude + delta, latitude + delta].join(',');
-  const src = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${latitude},${longitude}`;
+  const marker = approximate ? '' : `&marker=${latitude},${longitude}`;
+  const src = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik${marker}`;
 
   // react-native-web renders unknown DOM props on View via `dataSet`, so the
   // iframe is created with createElement to keep this file free of DOM types

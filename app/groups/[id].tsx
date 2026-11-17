@@ -5,9 +5,25 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
-import { AppText, Avatar, Button, Card, EventCard, GroupActionGrid, MemberRow, Screen, type GroupAction } from '@/components';
+import {
+  AppText,
+  Avatar,
+  Button,
+  Card,
+  EventCard,
+  GroupActionGrid,
+  Location,
+  LocationPicker,
+  MemberRow,
+  resolveLocation,
+  Screen,
+  Sheet,
+  TextField,
+  type GroupAction,
+  type PickedLocation,
+} from '@/components';
 import { useEvents } from '@/lib/events';
-import { useGroups } from '@/lib/groups';
+import { useGroups, type GroupLocationInput } from '@/lib/groups';
 import { uploadGroupCover } from '@/lib/groupPhoto';
 import { useMessages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
@@ -22,12 +38,13 @@ function coverHeightOf(theme: ReturnType<typeof useTheme>): number {
 export default function GroupDetailScreen() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGroup, getMembers, setCoverImage } = useGroups();
+  const { getGroup, getMembers, setCoverImage, setLocation } = useGroups();
   const { user } = useSession();
   const { conversations, openDirect } = useMessages();
   const { events } = useEvents();
   const router = useRouter();
 
+  const [editingLocation, setEditingLocation] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const membersOffset = useRef(0);
 
@@ -108,6 +125,28 @@ export default function GroupDetailScreen() {
           </Card>
         ) : null}
 
+        {group.locationName || isAdmin ? (
+          <View style={{ gap: theme.space[3] }}>
+            <SectionTitle>Home location</SectionTitle>
+            {group.locationName ? (
+              <Location name={group.locationName} address="" latitude={group.latitude} longitude={group.longitude} />
+            ) : (
+              <Card>
+                <AppText color="secondary">Add the field, gym or park where the group usually meets.</AppText>
+              </Card>
+            )}
+            {isAdmin ? (
+              <Button
+                label={group.locationName ? 'Change location' : 'Add location'}
+                variant="secondary"
+                size="sm"
+                onPress={() => setEditingLocation(true)}
+                style={{ alignSelf: 'flex-start' }}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
         {upcomingEvent ? (
           <View style={{ gap: theme.space[3] }}>
             <SectionTitle>Upcoming</SectionTitle>
@@ -154,7 +193,84 @@ export default function GroupDetailScreen() {
           </AppText>
         ) : null}
       </View>
+
+      {isAdmin ? (
+        <GroupLocationSheet
+          visible={editingLocation}
+          group={group}
+          onClose={() => setEditingLocation(false)}
+          onSave={async (location) => {
+            await setLocation(group.id, location);
+          }}
+        />
+      ) : null}
     </Screen>
+  );
+}
+
+/** Admin-only: set, change or clear the group's home location. */
+function GroupLocationSheet({
+  visible,
+  group,
+  onClose,
+  onSave,
+}: {
+  visible: boolean;
+  group: { locationName: string; latitude: number | null; longitude: number | null };
+  onClose: () => void;
+  onSave: (location: GroupLocationInput) => Promise<void>;
+}) {
+  const [name, setName] = useState('');
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
+  const [mapRemoved, setMapRemoved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Start from the saved location each time the sheet opens.
+  useEffect(() => {
+    if (!visible) return;
+    setName(group.locationName);
+    setPicked(
+      group.latitude !== null && group.longitude !== null
+        ? { coords: { latitude: group.latitude, longitude: group.longitude }, query: group.locationName.trim() }
+        : null,
+    );
+    setMapRemoved(false);
+    setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const coords = await resolveLocation(name, picked, mapRemoved);
+      await onSave({ locationName: name, latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null });
+      onClose();
+    } catch {
+      setError('Could not save the location. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <AppText variant="heading">Home location</AppText>
+      <TextField label="Place or address" placeholder="Riverside Park, Austin" value={name} onChangeText={setName} autoCapitalize="words" />
+      <LocationPicker
+        query={name}
+        name={name.trim()}
+        value={picked}
+        onChange={(value) => {
+          setPicked(value);
+          setMapRemoved(value === null);
+        }}
+      />
+      {error ? <AppText variant="bodySmall">{error}</AppText> : null}
+      <Button label="Save" onPress={() => void save()} loading={busy} />
+      <Button label="Cancel" variant="ghost" onPress={onClose} disabled={busy} />
+    </Sheet>
   );
 }
 

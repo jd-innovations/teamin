@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
 
-import { AppText, Avatar, BlockUserSheet, Button, Card, ReportSheet, Screen } from '@/components';
+import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen } from '@/components';
 import { CONDITION_LABEL, formatPrice, useListings, type Listing } from '@/lib/listings';
 import { useMessages } from '@/lib/messages';
 import { useSafety } from '@/lib/safety';
@@ -109,6 +109,12 @@ export default function ListingDetailScreen() {
         <Card style={{ marginBottom: theme.space[5] }}>
           <AppText>{listing.description}</AppText>
         </Card>
+      ) : null}
+
+      {listing.latitude !== null && listing.longitude !== null ? (
+        <View style={{ marginBottom: theme.space[5] }}>
+          <Location name={listing.locationText || 'Pickup area'} address="Approximate pickup area" latitude={listing.latitude} longitude={listing.longitude} approximate />
+        </View>
       ) : null}
 
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], marginBottom: theme.space[5] }}>

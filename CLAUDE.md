@@ -54,6 +54,22 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `reminders.web.ts` only persists the preference until web push exists.
 - Event date/time entry is plain text (yyyy-mm-dd, hh:mm) so it behaves the same on iOS and web.
 
+## Maps and address lookup notes
+
+- `lib/places.ts` `findPlace(text)` turns typed text into coordinates: `places.ios.ts` uses Apple's
+  geocoder through expo-location (no key, no permission); the web/default file uses OpenStreetMap
+  Nominatim (1 request/second policy, fine for a button press). Nobody types latitude/longitude.
+- `components/LocationPicker` is the "Find on map" control with a `Location` preview; forms call
+  `resolveLocation()` on submit so a place still gets coordinates if the button was never tapped.
+- Events: exact pin from the address (or place name). Groups: `groups.location_name/latitude/
+  longitude`, set at creation or by a group admin from the group screen. Listings:
+  `listings.latitude/longitude` are approximate only — a trigger rounds to 2 decimals (~1 km) and
+  `Location approximate` draws an area, never a pin, because listings are visible to everyone.
+- The "open in maps" link is Apple Maps on both surfaces (`maps://` on iOS, `maps.apple.com` on
+  web). The embedded web map stays OpenStreetMap; an embedded Apple map on web needs a MapKit JS key.
+- `join_group_by_code` still returns the old column list (changing a return type needs a drop), so
+  the join path re-reads the group row for the location fields.
+
 ## Phase 4 messaging notes
 
 - Persistence is Supabase (`conversations`, `conversation_members`, `messages`, `message_reactions`,
