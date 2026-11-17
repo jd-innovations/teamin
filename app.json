@@ -54,6 +54,12 @@
       },
       "router": {}
     },
-    "owner": "dhjesus122"
+    "owner": "dhjesus122",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/313c533e-667d-4b8b-90f5-3976775e4108"
+    }
   }
 }
