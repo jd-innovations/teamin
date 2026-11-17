@@ -207,3 +207,13 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   Listings refetch when it changes, and relay messages from blocked senders are dropped client-side,
   since the relay bypasses the views.
 - Shared sheets: `Sheet`, `ReportSheet`, `BlockUserSheet` in `components/`.
+
+## Over-the-air updates and EAS env notes
+
+- `expo-updates` is installed and `app.json` sets `runtimeVersion: { policy: "appVersion" }` plus the
+  EAS update URL. It only takes effect in builds made after 2026-11-17; the current development
+  build predates it. Ship JS-only changes with `eas update --channel preview|production`; bump
+  `version` in `app.json` whenever native code changes so old builds don't receive incompatible JS.
+- EAS environment variables `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` exist
+  for `preview` and `production` (plaintext, both public by design). `EXPO_PUBLIC_SOCKET_URL` is not
+  set yet: it needs the relay deployed first (see `docs/status.md`).
