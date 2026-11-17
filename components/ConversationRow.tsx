@@ -76,7 +76,7 @@ export function ConversationRow({ conversation: c, showDivider, onLongPress }: C
       <Avatar name={c.title} size="md" />
       <View style={{ flex: 1, gap: theme.space[1], minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space[2] }}>
-          <AppText variant={unread ? 'bodyStrong' : 'body'} style={{ flex: 1 }} numberOfLines={1}>
+          <AppText variant={unread ? 'bodyStrong' : 'body'} style={{ flex: 1 }}>
             {c.title}
           </AppText>
           {c.muted ? <Ionicons name="notifications-off-outline" size={theme.space[4]} color={theme.color.icon.secondary} /> : null}

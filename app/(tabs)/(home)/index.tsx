@@ -2,7 +2,7 @@ import { Link, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, HomeWeatherCard, Screen } from '@/components';
+import { AppText, Button, Card, EventCard, GroupCard, HeaderMessagesButton, HomeWeatherCard, Screen } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
@@ -36,7 +36,15 @@ export default function HomeScreen() {
 
   return (
     <Screen background="secondary">
-      <Stack.Screen options={{ title: `${greeting(new Date().getHours())}, ${firstName}` }} />
+      {/* No navigation bar on Home: the greeting is the page's title and wraps instead of being cut
+          off like a one-line iOS large title, with Messages beside its first line. */}
+      <Stack.Screen options={{ title: 'Home', headerShown: false }} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space[3], marginBottom: theme.space[6] }}>
+        <AppText variant="display" accessibilityRole="header" style={{ flex: 1 }}>
+          {`${greeting(new Date().getHours())}, ${firstName}`}
+        </AppText>
+        <HeaderMessagesButton />
+      </View>
 
       <View style={{ marginBottom: theme.space[7] }}>
         <HomeWeatherCard />

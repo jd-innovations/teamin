@@ -297,7 +297,7 @@ function PersonRow({ person: p, onPress }: { person: DirectoryPerson; onPress: (
       <Avatar name={p.displayName} uri={p.avatarUrl} size="md" />
       <View style={{ flex: 1, gap: theme.space[1], minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space[2] }}>
-          <AppText variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <AppText variant="bodyStrong" style={{ flexShrink: 1 }}>
             {p.displayName}
           </AppText>
           <AppText variant="caption" color="secondary">

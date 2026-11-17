@@ -71,7 +71,7 @@ function BlockedRow({ person, showDivider }: { person: BlockedUser; showDivider:
       }}
     >
       <Avatar name={person.displayName} uri={person.avatarUrl} size="sm" />
-      <AppText variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
+      <AppText variant="bodyStrong" style={{ flex: 1 }}>
         {person.displayName}
       </AppText>
       <Button

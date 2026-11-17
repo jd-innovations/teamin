@@ -165,7 +165,7 @@ function ProfileHeader() {
         </View>
       </Pressable>
       <View style={{ flex: 1, gap: theme.space[1] }}>
-        <AppText variant="title" numberOfLines={1}>
+        <AppText variant="title">
           {user.displayName}
         </AppText>
         <AppText variant="bodySmall" color="secondary" numberOfLines={1}>
