@@ -41,7 +41,7 @@ export function MenuHint() {
       }}
     >
       <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
-        {Platform.OS === 'web' ? 'Right-click a message to react, copy, report or block.' : 'Press and hold a message to react, copy, report or block.'}
+        {usesMouse() ? 'Right-click a message to react, copy, report or block.' : 'Press and hold a message to react, copy, report or block.'}
       </AppText>
       <Pressable
         accessibilityRole="button"
@@ -57,4 +57,10 @@ export function MenuHint() {
       </Pressable>
     </View>
   );
+}
+
+/** Web on a desktop pointer gets the right-click wording; phones and tablets (and iOS) get press-and-hold. */
+function usesMouse(): boolean {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(pointer: fine)').matches;
 }

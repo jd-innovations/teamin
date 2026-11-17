@@ -37,8 +37,13 @@ export function ReportSheet({ visible, title, quote, onClose, onSubmit }: Report
     try {
       await onSubmit(reason.trim());
       setDone(true);
-    } catch {
-      setError('Could not send the report. Try again.');
+    } catch (e) {
+      // 54000: the 20-reports-an-hour limit (app.assert_report_rate).
+      setError(
+        (e as { code?: string } | null)?.code === '54000'
+          ? "You've sent a lot of reports in the last hour. Try again later."
+          : 'Could not send the report. Try again.',
+      );
     } finally {
       setBusy(false);
     }
