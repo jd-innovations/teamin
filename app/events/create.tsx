@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Button, Card, LocationPicker, OptionList, resolveLocation, Screen, TextField, type PickedLocation } from '@/components';
 import { useEvents, type EventKind } from '@/lib/events';
 import { parseLocalDateTime, toDateKey } from '@/lib/format';
@@ -80,8 +81,10 @@ export default function CreateEventScreen() {
         capacity: cap,
         notes,
       });
+      haptics.success();
       router.replace({ pathname: '/events/[id]', params: { id: event.id } });
     } catch {
+      haptics.error();
       setSubmitError('Could not create the event. Check your connection and try again.');
       setSaving(false);
     }

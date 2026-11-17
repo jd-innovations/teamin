@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { darkTheme, lightTheme, useFontScale, useTheme, useThemeContext, type FontScalePreference, type ThemePreference } from '@/theme';
 
 import { AppText } from './AppText';
@@ -38,7 +39,12 @@ function ThemePreview({ value }: { value: ThemePreference }) {
 function Option({ selected, label, accessibilityLabel, onPress, children }: { selected: boolean; label: string; accessibilityLabel: string; onPress: () => void; children: React.ReactNode }) {
   const theme = useTheme();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={accessibilityLabel} onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: theme.space[2] }}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={accessibilityLabel}
+      onPress={() => {
+        if (!selected) haptics.selection();
+        onPress();
+      }}
+      style={{ flex: 1, alignItems: 'center', gap: theme.space[2] }}>
       <View
         style={{
           alignSelf: 'stretch',

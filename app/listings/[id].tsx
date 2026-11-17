@@ -4,6 +4,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen, SoldSheet } from '@/components';
 import { CONDITION_LABEL, MAX_RENEWALS, STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingAction } from '@/lib/listings';
 import { useMessages } from '@/lib/messages';
@@ -150,9 +151,11 @@ export default function ListingDetailScreen() {
             setActionError(null);
             try {
               const fresh = await changeStatus(listing.id, action);
+              haptics.success();
               if (action === 'remove') router.back();
               else if (fresh) setListing(fresh);
             } catch (e) {
+              haptics.error();
               setActionError(listingErrorText(e));
             } finally {
               setBusy(null);
@@ -209,6 +212,7 @@ export default function ListingDetailScreen() {
           onConfirm={async (buyerId) => {
             try {
               const fresh = await changeStatus(listing.id, 'sold', buyerId);
+              haptics.success();
               if (fresh) setListing(fresh);
             } catch (e) {
               throw new Error(listingErrorText(e));

@@ -324,3 +324,14 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `components/ActionMenu` is the shared action list: native action sheet on iOS (`ActionMenu.ios.tsx`),
   the bottom `Sheet` elsewhere. Chat "…" and inbox long-press use it. The iOS version shows once per
   `visible` → true and runs the option after closing.
+
+## Haptics notes
+
+- `lib/haptics.ts` is the only place that calls expo-haptics: `haptics.selection | press | tap | success |
+  warning | error`. `lib/haptics.web.ts` is a no-op. expo-haptics loads its native module as optional and
+  the wrapper swallows the rejection, so builds made before it was installed (2026-11-17) just don't buzz.
+- Where it's used: selection on chips, option lists, appearance/text-size pickers, RSVP, the date strip and
+  switches; press when a long-press opens the message or inbox menu; tap when a swipe row opens and on
+  reactions; success/error on posting/editing/status changes of listings, profile save, group/event
+  create, join by code, promo redeem, reports, accepting an offer, and form validation failures.
+- Keep it sparse: no haptics on plain navigation, scrolling, or every button press.

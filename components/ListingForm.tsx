@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { CONDITION_LABEL, useListings, type ListingCondition, type ListingPhoto } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
@@ -84,7 +85,10 @@ export function ListingForm({ initial, submitLabel, onSubmit, onCancel }: Listin
 
   async function submit() {
     setSubmitted(true);
-    if (hasErrors) return;
+    if (hasErrors) {
+      haptics.error();
+      return;
+    }
     setSaving(true);
     setSubmitError(undefined);
     try {
@@ -94,6 +98,7 @@ export function ListingForm({ initial, submitLabel, onSubmit, onCancel }: Listin
         setProgress,
       );
     } catch (e) {
+      haptics.error();
       setSubmitError(e instanceof Error && e.message ? e.message : 'Could not save. Check your connection and try again.');
       setSaving(false);
       setProgress(null);

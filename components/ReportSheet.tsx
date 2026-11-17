@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
+import { haptics } from '@/lib/haptics';
+
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Sheet } from './Sheet';
@@ -36,8 +38,10 @@ export function ReportSheet({ visible, title, quote, onClose, onSubmit }: Report
     setError(null);
     try {
       await onSubmit(reason.trim());
+      haptics.success();
       setDone(true);
     } catch (e) {
+      haptics.error();
       // 54000: the 20-reports-an-hour limit (app.assert_report_rate).
       setError(
         (e as { code?: string } | null)?.code === '54000'

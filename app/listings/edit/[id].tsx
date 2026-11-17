@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Card, ListingForm, Screen } from '@/components';
 import { listingErrorText, useListings, type Listing } from '@/lib/listings';
 import { useSession } from '@/lib/session';
@@ -72,6 +73,7 @@ export default function EditListingScreen() {
             await updateListing(listing.id, values, (done, total) =>
               onProgress(total > 0 ? `Uploading photo ${Math.min(done + 1, total)} of ${total}` : null),
             );
+            haptics.success();
             router.back();
           } catch (e) {
             throw new Error(listingErrorText(e));

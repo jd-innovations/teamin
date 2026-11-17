@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { ActionMenu, AppText, Button, Card, CategoryChips, ConversationRow, Screen, SwipeRow } from '@/components';
 import { useMessages, type Conversation } from '@/lib/messages';
 import { useTheme } from '@/theme';
@@ -71,7 +72,10 @@ export default function MessagesScreen() {
                 { label: item.archivedAt ? 'Unarchive' : 'Archive', onPress: () => toggleArchive(item), tone: 'primary' },
               ]}
             >
-              <ConversationRow conversation={item} showDivider={index < visible.length - 1} onLongPress={() => setMenuFor(item)} />
+              <ConversationRow conversation={item} showDivider={index < visible.length - 1} onLongPress={() => {
+                  haptics.press();
+                  setMenuFor(item);
+                }} />
             </SwipeRow>
           </View>
         )}

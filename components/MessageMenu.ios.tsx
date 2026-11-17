@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActionSheetIOS, Pressable } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { REACTION_CHOICES } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
@@ -15,6 +16,7 @@ export function MessageMenu({ actions, onAction, children }: MessageMenuProps) {
   const theme = useTheme();
 
   function open() {
+    haptics.press();
     const reactionLabels = REACTION_CHOICES.map((e) => `React ${e}`);
     const actionItems = actions.filter((a) => a.key !== 'react');
     const options = [...reactionLabels, ...actionItems.map((a) => a.label), 'Cancel'];

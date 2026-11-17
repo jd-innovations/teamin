@@ -2,6 +2,7 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Button, Card, ChipGrid, LocationPicker, OptionList, Screen, SettingsGroup, TextField, Toggle, resolveLocation, type PickedLocation } from '@/components';
 import { ROLE_LABEL, ROLES, SKILL_LABEL, SKILLS, SPORTS, useMyDirectoryProfile, type MyDirectoryProfile, type Skill, type Sport } from '@/lib/directory';
 import { useTheme } from '@/theme';
@@ -175,7 +176,10 @@ function ToggleRow({ label, hint, on, onToggle, last = false }: { label: string;
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
       accessibilityLabel={label}
-      onPress={onToggle}
+      onPress={() => {
+        haptics.selection();
+        onToggle();
+      }}
       style={{
         flexDirection: 'row',
         alignItems: 'center',

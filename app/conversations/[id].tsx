@@ -24,6 +24,7 @@ import {
   type MessageMenuAction,
   type PickedLocation,
 } from '@/components';
+import { haptics } from '@/lib/haptics';
 import { formatChatSeparator, formatReadReceipt } from '@/lib/format';
 import { formatPrice, listingImageUrl } from '@/lib/listings';
 import { offerErrorText, useConversation, useMessages, type Conversation, type Message, type Offer } from '@/lib/messages';
@@ -101,6 +102,7 @@ export default function ConversationScreen() {
     try {
       await action();
     } catch (e) {
+      haptics.error();
       setOfferError(offerErrorText(e));
     }
   }
@@ -156,7 +158,10 @@ export default function ConversationScreen() {
   }
 
   async function onAction(message: Message, key: MessageMenuAction['key'], emoji?: string) {
-    if (key === 'react' && emoji) await toggleReaction(message, emoji);
+    if (key === 'react' && emoji) {
+      haptics.tap();
+      await toggleReaction(message, emoji);
+    }
     if (key === 'copy') await Clipboard.setStringAsync(message.body);
     if (key === 'delete') await deleteMessage(message);
     if (key === 'report') setReporting(message);
@@ -250,7 +255,12 @@ export default function ConversationScreen() {
                     message={r.message!}
                     offer={offerById.get(String((r.message!.meta as { offer_id?: string } | undefined)?.offer_id ?? ''))}
                     me={user.id}
-                    onAccept={(o) => void runOffer(() => respondToOffer(o, 'accept'))}
+                    onAccept={(o) =>
+                    void runOffer(async () => {
+                      await respondToOffer(o, 'accept');
+                      haptics.success();
+                    })
+                  }
                     onDecline={(o) => void runOffer(() => respondToOffer(o, 'decline'))}
                     onWithdraw={(o) => void runOffer(() => respondToOffer(o, 'withdraw'))}
                     onCounter={(o) => setOfferSheet({ mode: 'counter', offer: o })}
@@ -265,7 +275,10 @@ export default function ConversationScreen() {
                           isMine={r.message!.senderId === user.id}
                           continued={!!r.continued}
                           currentUserId={user.id}
-                          onToggleReaction={(emoji) => void toggleReaction(r.message!, emoji)}
+                          onToggleReaction={(emoji) => {
+                          haptics.tap();
+                          void toggleReaction(r.message!, emoji);
+                        }}
                           onOpenPhoto={setViewingPhoto}
                         />
                       </View>

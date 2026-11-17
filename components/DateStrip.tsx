@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { toDateKey } from '@/lib/format';
 import { useTheme } from '@/theme';
 
@@ -39,7 +40,10 @@ export function DateStrip({ value, onChange, days = 14 }: DateStripProps) {
         return (
           <Pressable
             key={item.key}
-            onPress={() => onChange(item.key)}
+            onPress={() => {
+              haptics.selection();
+              onChange(item.key);
+            }}
             accessibilityRole="button"
             accessibilityState={{ selected }}
             style={({ pressed }) => ({

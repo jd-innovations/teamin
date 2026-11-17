@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -28,7 +29,10 @@ export function CategoryChips({ categories, value, onChange }: CategoryChipsProp
         return (
           <Pressable
             key={item.id ?? 'all'}
-            onPress={() => onChange(item.id)}
+            onPress={() => {
+              haptics.selection();
+              onChange(item.id);
+            }}
             accessibilityRole="button"
             accessibilityState={{ selected }}
             style={({ pressed }) => ({

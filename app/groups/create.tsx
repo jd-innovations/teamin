@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Button, LocationPicker, resolveLocation, Screen, TextField, type PickedLocation } from '@/components';
 import { useGroups } from '@/lib/groups';
 import { useTheme } from '@/theme';
@@ -33,8 +34,10 @@ export default function CreateGroupScreen() {
       const coords = await resolveLocation(locationName, picked, mapRemoved);
       const group = await createGroup({ name, sport, description, locationName, latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null });
       // Replace the modal with the new group's detail so back returns to the list.
+      haptics.success();
       router.replace({ pathname: '/groups/[id]', params: { id: group.id } });
     } catch {
+      haptics.error();
       setSubmitError('Could not create the group. Check your connection and try again.');
       setSaving(false);
     }

@@ -5,6 +5,7 @@ import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppearancePicker, AppText, Avatar, Button, Card, Screen, SettingsGroup, SettingsRow, TextSizePicker, Toggle } from '@/components';
 import { uploadAvatar } from '@/lib/profile';
 import { usePushPreference } from '@/lib/pushPreference';
@@ -64,7 +65,10 @@ export default function MeScreen() {
           accessibilityRole="switch"
           accessibilityState={{ checked: pushPref.enabled, disabled: !pushPref.isReady }}
           accessibilityLabel="Push notifications"
-          onPress={() => pushPref.setEnabled(!pushPref.enabled)}
+          onPress={() => {
+            haptics.selection();
+            pushPref.setEnabled(!pushPref.enabled);
+          }}
           disabled={!pushPref.isReady}
           style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
         >

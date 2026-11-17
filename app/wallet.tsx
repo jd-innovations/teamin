@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Button, Card, Screen, TextField, WalletEntryCard } from '@/components';
 import { normalizePromoCode, useWallet, type RedeemFailure } from '@/lib/wallet';
 import { useTheme } from '@/theme';
@@ -30,12 +31,15 @@ export default function WalletScreen() {
     try {
       const result = await redeem(code);
       if (result.ok) {
+        haptics.success();
         setFeedback({ kind: 'ok', text: `${result.entry.title} added to your wallet.` });
         setCode('');
       } else {
+        haptics.error();
         setFeedback({ kind: 'error', text: FAILURE_COPY[result.reason] });
       }
     } catch {
+      haptics.error();
       setFeedback({ kind: 'error', text: 'Could not redeem right now. Check your connection and try again.' });
     } finally {
       setBusy(false);

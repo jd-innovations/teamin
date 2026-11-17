@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -26,7 +27,10 @@ export function ChipGrid({ options, value, onChange }: ChipGridProps) {
             accessibilityRole={multi ? 'checkbox' : 'radio'}
             accessibilityState={{ checked: selected }}
             accessibilityLabel={o.label}
-            onPress={() => onChange(o.value)}
+            onPress={() => {
+              haptics.selection();
+              onChange(o.value);
+            }}
             style={{
               paddingHorizontal: theme.space[4],
               paddingVertical: theme.space[2],

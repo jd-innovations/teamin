@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { Animated, PanResponder, Platform, Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -31,6 +32,7 @@ export function SwipeRow({ actions, children }: SwipeRowProps) {
   const isOpen = useRef(false);
 
   const settle = (open: boolean) => {
+    if (open && !isOpen.current) haptics.tap();
     isOpen.current = open;
     Animated.spring(x, { toValue: open ? -width : 0, useNativeDriver: Platform.OS !== 'web', bounciness: 0 }).start();
   };

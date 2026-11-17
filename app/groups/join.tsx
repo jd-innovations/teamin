@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Button, Screen, TextField } from '@/components';
 import { normalizeJoinCode, useGroups } from '@/lib/groups';
 import { useTheme } from '@/theme';
@@ -28,6 +29,7 @@ export default function JoinGroupScreen() {
     try {
       const result = await joinByCode(normalized);
       if (!result.ok) {
+        haptics.error();
         setError(
           result.reason === 'already_member'
             ? 'You are already a member of that group.'
@@ -35,8 +37,10 @@ export default function JoinGroupScreen() {
         );
         return;
       }
+      haptics.success();
       router.replace({ pathname: '/groups/[id]', params: { id: result.group.id } });
     } catch {
+      haptics.error();
       setError('Could not join right now. Check your connection and try again.');
     } finally {
       setJoining(false);

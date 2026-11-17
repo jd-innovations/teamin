@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import type { EventResponseChoice } from '@/lib/events';
 import { useTheme } from '@/theme';
 
@@ -41,7 +42,10 @@ export function ResponsePicker({ value, onChange, disabled = false }: ResponsePi
           <Pressable
             key={opt.value}
             disabled={disabled}
-            onPress={() => onChange(opt.value)}
+            onPress={() => {
+              haptics.selection();
+              onChange(opt.value);
+            }}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected, disabled }}
             style={({ pressed }) => ({

@@ -4,6 +4,7 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { AppText, Avatar, Button, ChipGrid, Screen, TextField } from '@/components';
 import { SPORTS } from '@/lib/directory';
 import { BIO_MAX, CITY_MAX, PROFILE_SPORTS_MAX, loadMyDetails, profileErrorText, saveProfile, uploadAvatar } from '@/lib/profile';
@@ -68,14 +69,19 @@ export default function EditProfileScreen() {
 
   async function save() {
     setSubmitted(true);
-    if (nameError) return;
+    if (nameError) {
+      haptics.error();
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       await saveProfile(user.id, { displayName, city, bio, sports });
       await refreshProfile();
+      haptics.success();
       router.back();
     } catch (e) {
+      haptics.error();
       setError(profileErrorText(e));
       setSaving(false);
     }

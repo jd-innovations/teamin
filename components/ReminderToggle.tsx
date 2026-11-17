@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import { REMINDER_LEAD_MINUTES, reminders } from '@/lib/reminders';
 import { useTheme } from '@/theme';
 
@@ -64,7 +65,10 @@ export function ReminderToggle({ eventId, title, startsAt }: ReminderToggleProps
         accessibilityRole="switch"
         accessibilityState={{ checked: enabled, disabled: busy }}
         accessibilityLabel={`Remind me ${REMINDER_LEAD_MINUTES} minutes before`}
-        onPress={() => void toggle(!enabled)}
+        onPress={() => {
+          haptics.selection();
+          void toggle(!enabled);
+        }}
         disabled={busy}
         style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}
       >
