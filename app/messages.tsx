@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 
-import { AppText, Button, Card, CategoryChips, ConversationRow, Screen, Sheet, SwipeRow } from '@/components';
+import { ActionMenu, AppText, Button, Card, CategoryChips, ConversationRow, Screen, SwipeRow } from '@/components';
 import { useMessages, type Conversation } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
@@ -88,26 +88,19 @@ export default function MessagesScreen() {
         refreshControl={<RefreshControl refreshing={isLoading && conversations.length > 0} onRefresh={refreshConversations} tintColor={theme.color.icon.secondary} />}
       />
 
-      <Sheet visible={menuFor !== null} onClose={() => setMenuFor(null)}>
-        <AppText variant="heading">{menuFor?.title}</AppText>
-        <Button
-          label={menuFor?.muted ? 'Unmute notifications' : 'Mute notifications'}
-          variant="secondary"
-          onPress={() => {
-            if (menuFor) toggleMute(menuFor);
-            setMenuFor(null);
-          }}
-        />
-        <Button
-          label={menuFor?.archivedAt ? 'Move to inbox' : 'Archive'}
-          variant="secondary"
-          onPress={() => {
-            if (menuFor) toggleArchive(menuFor);
-            setMenuFor(null);
-          }}
-        />
-        <Button label="Cancel" variant="ghost" onPress={() => setMenuFor(null)} />
-      </Sheet>
+      <ActionMenu
+        visible={menuFor !== null}
+        title={menuFor?.title}
+        onClose={() => setMenuFor(null)}
+        options={
+          menuFor
+            ? [
+                { label: menuFor.muted ? 'Unmute notifications' : 'Mute notifications', onPress: () => toggleMute(menuFor) },
+                { label: menuFor.archivedAt ? 'Move to inbox' : 'Archive', onPress: () => toggleArchive(menuFor) },
+              ]
+            : []
+        }
+      />
     </Screen>
   );
 }

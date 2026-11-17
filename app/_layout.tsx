@@ -121,6 +121,8 @@ function ThemedNavigator() {
           <Stack.Screen name="directory/index" options={{ title: 'Find people' }} />
           <Stack.Screen name="directory/[id]" options={{ title: 'Profile' }} />
           <Stack.Screen name="directory/profile" options={{ title: 'Directory profile' }} />
+          <Stack.Screen name="profile/[id]" options={{ title: 'Profile' }} />
+          <Stack.Screen name="profile/edit" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
           <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
           <Stack.Screen name="settings/privacy" options={{ title: 'Privacy & Safety' }} />

@@ -26,7 +26,7 @@ export function MemberRow({ member, isCurrentUser = false, showDivider = true, o
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${member.displayName}, ${member.role}${isCurrentUser ? ', you' : ''}${onPress ? '. Send a message' : ''}`}
+      accessibilityLabel={`${member.displayName}, ${member.role}${isCurrentUser ? ', you' : ''}${onPress ? '. View profile' : ''}`}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',

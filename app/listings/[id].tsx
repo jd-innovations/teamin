@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen, SoldSheet } from '@/components';
 import { CONDITION_LABEL, MAX_RENEWALS, STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingAction } from '@/lib/listings';
@@ -122,15 +122,23 @@ export default function ListingDetailScreen() {
         </View>
       ) : null}
 
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], marginBottom: theme.space[5] }}>
-        <Avatar name={listing.sellerName} uri={listing.sellerAvatarUrl} size="md" />
-        <View style={{ flex: 1 }}>
-          <AppText variant="bodyStrong">{listing.sellerName}</AppText>
-          <AppText variant="bodySmall" color="secondary">
-            {isSeller ? 'Your listing' : 'Seller'}
-          </AppText>
-        </View>
-      </Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${listing.sellerName}, ${isSeller ? 'your listing' : 'seller'}. View profile`}
+        onPress={() => router.push({ pathname: '/profile/[id]', params: { id: listing.sellerId } })}
+        style={({ pressed }) => ({ opacity: pressed ? theme.opacity.pressed : 1, marginBottom: theme.space[5] })}
+      >
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
+          <Avatar name={listing.sellerName} uri={listing.sellerAvatarUrl} size="md" />
+          <View style={{ flex: 1 }}>
+            <AppText variant="bodyStrong">{listing.sellerName}</AppText>
+            <AppText variant="bodySmall" color="secondary">
+              {isSeller ? 'Your listing' : 'Seller'}
+            </AppText>
+          </View>
+          <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
+        </Card>
+      </Pressable>
 
       {isSeller ? (
         <SellerControls

@@ -40,6 +40,11 @@ export default function MeScreen() {
     <Screen background="secondary">
       <ProfileHeader />
 
+      <SettingsGroup label="Profile">
+        <SettingsRow icon="person-circle-outline" label="View my profile" onPress={() => router.push({ pathname: '/profile/[id]', params: { id: user.id } })} />
+        <SettingsRow icon="create-outline" label="Edit profile" onPress={() => router.push('/profile/edit')} showDivider={false} />
+      </SettingsGroup>
+
       <SettingsGroup label="Teams & rewards">
         <SettingsRow icon="people-outline" label="My teams" value={String(myGroups.length)} onPress={() => router.push('/groups')} />
         <SettingsRow icon="pricetags-outline" label="My listings" onPress={() => router.push('/listings/mine')} />

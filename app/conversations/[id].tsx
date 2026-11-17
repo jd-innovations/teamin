@@ -7,6 +7,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
 
 import {
+  ActionMenu,
   AppText,
   Avatar,
   BlockUserSheet,
@@ -394,72 +395,40 @@ export default function ConversationScreen() {
           if (conversation?.type === 'direct') router.back();
         }}
       />
-      <Sheet visible={optionsOpen} onClose={() => setOptionsOpen(false)}>
-        <AppText variant="heading">{title}</AppText>
-        {conversation ? (
-          <>
-            <Button
-              label={conversation.muted ? 'Unmute notifications' : 'Mute notifications'}
-              variant="secondary"
-              onPress={() => {
-                setOptionsOpen(false);
-                void setConversationState(id, { muted: !conversation.muted });
-              }}
-            />
-            <Button
-              label={conversation.archivedAt ? 'Move to inbox' : 'Archive'}
-              variant="secondary"
-              onPress={() => {
-                setOptionsOpen(false);
-                const archiving = !conversation.archivedAt;
-                void setConversationState(id, { archived: archiving });
-                if (archiving) router.back();
-              }}
-            />
-          </>
-        ) : null}
-        {listing ? (
-          <Button
-            label="View listing"
-            variant="secondary"
-            onPress={() => {
-              setOptionsOpen(false);
-              router.push({ pathname: '/listings/[id]', params: { id: listing.id } });
-            }}
-          />
-        ) : null}
-        {conversation?.groupId ? (
-          <Button
-            label="View group"
-            variant="secondary"
-            onPress={() => {
-              setOptionsOpen(false);
-              router.push({ pathname: '/groups/[id]', params: { id: conversation.groupId! } });
-            }}
-          />
-        ) : null}
-        {otherUser ? (
-          <>
-            <Button
-              label={`Report ${otherUser.displayName}`}
-              variant="secondary"
-              onPress={() => {
-                setOptionsOpen(false);
-                setReportingUser(true);
-              }}
-            />
-            <Button
-              label={`Block ${otherUser.displayName}`}
-              variant="destructive"
-              onPress={() => {
-                setOptionsOpen(false);
-                setBlocking(otherUser);
-              }}
-            />
-          </>
-        ) : null}
-        <Button label="Cancel" variant="ghost" onPress={() => setOptionsOpen(false)} />
-      </Sheet>
+      <ActionMenu
+        visible={optionsOpen}
+        title={title}
+        onClose={() => setOptionsOpen(false)}
+        options={[
+          ...(listing ? [{ label: 'View listing', onPress: () => router.push({ pathname: '/listings/[id]', params: { id: listing.id } }) }] : []),
+          ...(otherUser ? [{ label: 'View profile', onPress: () => router.push({ pathname: '/profile/[id]', params: { id: otherUser.id } }) }] : []),
+          ...(conversation?.groupId
+            ? [{ label: 'View group', onPress: () => router.push({ pathname: '/groups/[id]', params: { id: conversation.groupId! } }) }]
+            : []),
+          ...(conversation
+            ? [
+                {
+                  label: conversation.muted ? 'Unmute notifications' : 'Mute notifications',
+                  onPress: () => void setConversationState(id, { muted: !conversation.muted }),
+                },
+                {
+                  label: conversation.archivedAt ? 'Move to inbox' : 'Archive',
+                  onPress: () => {
+                    const archiving = !conversation.archivedAt;
+                    void setConversationState(id, { archived: archiving });
+                    if (archiving) router.back();
+                  },
+                },
+              ]
+            : []),
+          ...(otherUser
+            ? [
+                { label: `Report ${otherUser.displayName}`, onPress: () => setReportingUser(true) },
+                { label: `Block ${otherUser.displayName}`, destructive: true, onPress: () => setBlocking(otherUser) },
+              ]
+            : []),
+        ]}
+      />
 
       <Sheet visible={shareOpen} onClose={() => setShareOpen(false)}>
         <AppText variant="heading">Share</AppText>

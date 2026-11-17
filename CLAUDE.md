@@ -304,3 +304,19 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   never quote a report. Admin pages: `app/admin/directory.tsx` (view `admin_directory`, no coordinates)
   and the read-only `app/admin/offers.tsx` (view `admin_offers`). Chat mute/archive are personal
   preferences and deliberately not shown to admins.
+
+## Member profile notes
+
+- Design and access rules: `docs/profile-design.md`. `/profile/[id]` (anyone; own profile has Edit) and
+  `/profile/edit`. Entry points: chat "…" (View profile), group roster rows, the listing seller card, Me.
+- `profiles` keeps name/photo (readable by signed-in members only; anon has no access). About / city /
+  sports live in `profile_details` (owner + admins); everyone else reads through `get_profile()`, which
+  hides details on a block either way or a ban and lists only shared groups.
+- `profiles` writes are column-granted (display_name, avatar_url, plus ban fields for the dashboard) and
+  checked by `app.profile_guard()`: only admins change role/ban fields, avatar_url must be in the user's
+  own `avatars/<uid>/` folder of this project, staff-like names are refused. `banned_reason` has no
+  member SELECT grant; admins get it via `admin_users` → `app.admin_ban_reason()`. Never add a
+  `select('*')` on `profiles` from the client (it would hit the missing grant).
+- `components/ActionMenu` is the shared action list: native action sheet on iOS (`ActionMenu.ios.tsx`),
+  the bottom `Sheet` elsewhere. Chat "…" and inbox long-press use it. The iOS version shows once per
+  `visible` → true and runs the option after closing.

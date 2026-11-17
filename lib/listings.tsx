@@ -98,6 +98,7 @@ interface ListingsRepository {
   create(input: CreateListingInput, user: SessionUser, onProgress?: (done: number, total: number) => void): Promise<Listing>;
   changeStatus(id: string, action: ListingAction, buyerId: string | null): Promise<ListingStatus>;
   loadMine(user: SessionUser): Promise<Listing[]>;
+  loadBySeller(sellerId: string): Promise<Listing[]>;
   loadBuyers(listingId: string): Promise<ListingBuyer[]>;
   loadFavoriteIds(user: SessionUser): Promise<Set<string>>;
   setFavorite(listingId: string, favorited: boolean, user: SessionUser): Promise<void>;
@@ -201,6 +202,9 @@ function createMockRepository(): ListingsRepository {
     },
     async loadMine(user) {
       return listings.filter((l) => l.sellerId === user.id);
+    },
+    async loadBySeller(sellerId) {
+      return listings.filter((l) => l.sellerId === sellerId && (l.status === 'active' || l.status === 'pending'));
     },
     async loadBuyers() {
       return [];
@@ -406,6 +410,19 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       if (error) throw error;
       return (data as CardRow[]).map((r) => toListing(r));
     },
+    async loadBySeller(sellerId) {
+      // listing_cards already drops sellers the viewer blocked; the profile screen skips this
+      // call when the profile is unavailable (they blocked the viewer, or they're banned).
+      const { data, error } = await client
+        .from('listing_cards')
+        .select('*')
+        .eq('seller_id', sellerId)
+        .in('status', ['active', 'pending'])
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return (data as CardRow[]).map((r) => toListing(r));
+    },
     async loadBuyers(listingId) {
       const { data, error } = await client.from('conversations').select('buyer_id').eq('listing_id', listingId).not('buyer_id', 'is', null);
       if (error) throw error;
@@ -460,6 +477,8 @@ interface ListingsContextValue {
   remove: (id: string) => Promise<Listing | null>;
   /** Your own listings in every status except removed. */
   loadMine: () => Promise<Listing[]>;
+  /** Someone's active and pending listings, for their profile. */
+  loadBySeller: (sellerId: string) => Promise<Listing[]>;
   /** People with a chat about this listing (seller only). */
   loadBuyers: (listingId: string) => Promise<ListingBuyer[]>;
   /** Listing ids the current user has saved. */
@@ -553,6 +572,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadMine = useCallback(() => repository.loadMine(user), [user]);
+  const loadBySeller = useCallback((sellerId: string) => repository.loadBySeller(sellerId), []);
   const updateListing = useCallback(
     async (id: string, input: UpdateListingInput, onProgress?: (done: number, total: number) => void) => {
       const listing = await repository.update(id, input, user, onProgress);
@@ -605,11 +625,12 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       markSold: (id, buyerId) => changeStatus(id, 'sold', buyerId ?? null),
       remove: (id) => changeStatus(id, 'remove'),
       loadMine,
+      loadBySeller,
       loadBuyers,
       favoriteIds,
       toggleFavorite,
     }),
-    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, updateListing, changeStatus, loadMine, loadBuyers, favoriteIds, toggleFavorite],
+    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, updateListing, changeStatus, loadMine, loadBySeller, loadBuyers, favoriteIds, toggleFavorite],
   );
 
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;

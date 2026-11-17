@@ -29,6 +29,7 @@ export { Toggle, type ToggleProps } from './Toggle';
 export { WalletEntryCard, type WalletEntryCardProps } from './WalletEntryCard';
 export { GroupActionGrid, type GroupActionGridProps, type GroupAction } from './GroupActionGrid';
 export { Sheet, type SheetProps } from './Sheet';
+export { ActionMenu, type ActionMenuOption, type ActionMenuProps } from './ActionMenu';
 export { ReportSheet, type ReportSheetProps } from './ReportSheet';
 export { BlockUserSheet, type BlockUserSheetProps } from './BlockUserSheet';
 export { LocationPicker, resolveLocation, type LocationPickerProps, type PickedLocation } from './LocationPicker';

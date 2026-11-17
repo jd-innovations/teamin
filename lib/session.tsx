@@ -69,7 +69,7 @@ async function loadProfile(session: Session): Promise<SessionUser> {
   if (!row) {
     // Trigger has not run yet (or user pre-dates it): create the row client-side.
     const fallbackName = (session.user.user_metadata?.full_name as string | undefined) ?? email.split('@')[0] ?? 'New member';
-    await supabase.from('profiles').insert({ id: session.user.id, display_name: fallbackName }).select().maybeSingle();
+    await supabase.from('profiles').insert({ id: session.user.id, display_name: fallbackName });
     return { id: session.user.id, displayName: fallbackName, email, role: 'member', avatarUrl: null };
   }
   return { id: row.id, displayName: row.display_name, email, role: row.role, avatarUrl: row.avatar_url };
