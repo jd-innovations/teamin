@@ -27,6 +27,12 @@ export interface Message {
   body: string;
   createdAt: string;
   deletedAt: string | null;
+  /** Client-generated id; matches an optimistic copy to the stored row. */
+  clientId?: string | null;
+  /** Local only: an optimistic copy still sending, or one that failed (tap to retry). */
+  status?: 'sending' | 'failed';
+  /** Local only: why a send failed, in user words. */
+  error?: string;
 }
 
 export interface Reaction {

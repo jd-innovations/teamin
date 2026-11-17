@@ -76,10 +76,17 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `message_reports`, views `message_details` / `conversation_summaries`). Group chats are created by
   trigger when a group is created and membership mirrors `group_members`. DMs via
   `get_or_create_direct_conversation`.
-- Real-time is the credential-free relay in `server/` (socket.io). Clients write to Supabase first,
-  then emit to the relay for fan-out. `EXPO_PUBLIC_SOCKET_URL` unset = polling fallback in
-  `lib/messages.tsx`. Run locally with the "socket" launch config; deploy anywhere Node runs.
-  Phase 8 adds JWT verification on connect.
+- Real-time is Supabase Realtime Broadcast on private channels (see `docs/messaging-design.md`).
+  Triggers on `messages`, `message_reactions` and `conversation_members.last_read_at` call
+  `realtime.send` into `conversation:{id}` (message, message_deleted, reaction, read) and `user:{id}`
+  (inbox). Clients only broadcast `typing`. RLS on `realtime.messages` limits topics to members / the
+  user. A channel that fails to join falls back to a 5 s poll of the open chat. The old socket relay in
+  `server/` is no longer used by the app.
+- Sends are optimistic with a `client_id` (unique per sender); a retry reuses it, so it never
+  duplicates. Senders may only delete their messages: a trigger blocks body/time edits and sets
+  `created_at` to server time. 30 messages per sender per minute (SQLSTATE 54000).
+- Read receipts use `conversation_members.last_read_at` via `mark_conversation_read()` (server time).
+  `set_conversation_viewing()` is a 30 s heartbeat while a chat is open; `notify` skips those members.
 - Context menu: `components/MessageMenu.tsx` is the web/default popover (right-click or long-press);
   `MessageMenu.ios.tsx` uses the native ActionSheetIOS. Same actions on both: react, copy, report
   (others' messages) or delete (own). Reporting is only reachable from that menu, per the PRD.
@@ -149,8 +156,6 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   (same UUID as the old mock user, so seeded data stays attached).
 - Sessions persist via `lib/storage` (SecureStore chunked above 2 KB on iOS; localStorage on web).
 - `lib/settingsSync.ts` hydrates theme/font scale from `user_settings` on sign-in and upserts changes.
-- Relay (`server/`) verifies Supabase access tokens against the project JWKS when `SUPABASE_URL` is
-  set (tokens are ES256, so a shared JWT secret would not work). Unset = trusts client userId (dev).
 - Still on the user: enable the Apple provider in Supabase Auth (Services ID, key, team id), add the
   Apple capability to the iOS build, and consider enabling leaked-password protection in Auth settings.
 
@@ -204,8 +209,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   trigger fills `reported_user_id` from the listing's seller, so clients can't misattribute a listing
   report. Admin queue: `admin_content_report_queue`, second section of `app/admin/reports.tsx`.
 - `lib/safety.tsx` (`SafetyProvider`, under `SessionProvider`) holds the blocked list; Messages and
-  Listings refetch when it changes, and relay messages from blocked senders are dropped client-side,
-  since the relay bypasses the views.
+  Listings refetch when it changes, and Realtime broadcasts from blocked senders are dropped
+  client-side, since broadcasts bypass the views.
 - Shared sheets: `Sheet`, `ReportSheet`, `BlockUserSheet` in `components/`.
 
 ## Over-the-air updates and EAS env notes
@@ -215,8 +220,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   build predates it. Ship JS-only changes with `eas update --channel preview|production`; bump
   `version` in `app.json` whenever native code changes so old builds don't receive incompatible JS.
 - EAS environment variables `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` exist
-  for `preview` and `production` (plaintext, both public by design). `EXPO_PUBLIC_SOCKET_URL` is not
-  set yet: it needs the relay deployed first (see `docs/status.md`).
+  for `preview` and `production` (plaintext, both public by design). No socket URL is needed any
+  more: chat runs on Supabase Realtime.
 
 ## Navigation structure notes (modeled on the pickledeals app)
 

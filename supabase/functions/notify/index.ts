@@ -96,14 +96,19 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
     const m = msg as { conversation_id: string; sender_id: string; body: string; created_at: string; deleted_at: string | null } | null;
     if (!m || m.deleted_at || !isFresh(m.created_at)) return [];
     const [{ data: members }, { data: sender }, { data: convo }, { data: blockers }] = await Promise.all([
-      supabase.from('conversation_members').select('user_id').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
+      supabase.from('conversation_members').select('user_id, viewing_until').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
       supabase.from('profiles').select('display_name').eq('id', m.sender_id).single(),
       supabase.from('conversations').select('type, group_id, groups(name)').eq('id', m.conversation_id).single(),
       supabase.from('user_blocks').select('blocker_id').eq('blocked_id', m.sender_id),
     ]);
     // People who blocked the sender get no push for their messages.
     const blockedBy = new Set(((blockers as { blocker_id: string }[] | null) ?? []).map((b) => b.blocker_id));
-    const recipients = ((members as { user_id: string }[] | null)?.map((r) => r.user_id) ?? []).filter((uid) => !blockedBy.has(uid));
+    // Nor do members who have this chat on screen right now (set_conversation_viewing heartbeat).
+    const now = Date.now();
+    const recipients = ((members as { user_id: string; viewing_until: string | null }[] | null) ?? [])
+      .filter((r) => !r.viewing_until || new Date(r.viewing_until).getTime() <= now)
+      .map((r) => r.user_id)
+      .filter((uid) => !blockedBy.has(uid));
     const senderName = (sender as { display_name: string } | null)?.display_name ?? 'Someone';
     const groupName = (convo as { groups?: { name: string } | null } | null)?.groups?.name;
     const title = groupName ? `${senderName} in ${groupName}` : senderName;

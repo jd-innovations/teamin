@@ -32,8 +32,7 @@ yet built (needs a Mac or EAS).
 - Supabase Auth: enable the Apple provider; optionally enable leaked-password protection.
 - Decide the domain (joinnapp.com vs joinn.app): trim `associatedDomains`, fill Team ID in
   `public/.well-known/apple-app-site-association`, deploy the web export there.
-- Deploy `server/` (relay) with `SUPABASE_URL` and `ALLOWED_ORIGINS`; set
-  `EXPO_PUBLIC_SOCKET_URL` for production builds.
+- ~~Deploy `server/` (relay)~~ No longer needed (2026-11-17): chat moved to Supabase Realtime.
 - WeatherKit bridge on iOS (optional): Open-Meteo serves both surfaces today.
 - Signed-in web QA at Extra Large across every screen: layouts avoid fixed heights, but a full pass
   with a real session is still worth doing before TestFlight.

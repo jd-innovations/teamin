@@ -47,3 +47,29 @@ export function parseLocalDateTime(dateKey: string, time: string): string | null
   if (d.getMonth() !== Number(dm[2]) - 1 || Number(tm[1]) > 23 || Number(tm[2]) > 59) return null;
   return d.toISOString();
 }
+
+/** Chat separator label: "Today 4:12 PM", "Yesterday 4:12 PM", "Mon, Nov 10, 4:12 PM". */
+export function formatChatSeparator(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(d)) / 86_400_000);
+  if (days === 0) return `Today ${time}`;
+  if (days === 1) return `Yesterday ${time}`;
+  const date = d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : null),
+  });
+  return `${date}, ${time}`;
+}
+
+/** Read receipt under your latest message: "Read 6:44 PM", or "Read Mon" when older than today. */
+export function formatReadReceipt(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay
+    ? `Read ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+    : `Read ${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`;
+}

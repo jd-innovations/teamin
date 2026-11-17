@@ -1,3 +1,4 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
@@ -11,7 +12,6 @@ import {
 } from '@/lib/mock/messages';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
-import { realtime } from '@/lib/socket';
 import { supabase } from '@/lib/supabase';
 
 export type { Conversation, Message, Reaction };
@@ -19,23 +19,60 @@ export type { Conversation, Message, Reaction };
 /**
  * Messaging data layer.
  *
- * Persistence: Supabase (or the mock). Real-time: the socket relay when
- * configured; otherwise a light poll of the open conversation. Both paths
- * feed the same cache so screens never know which is active.
+ * Persistence: Supabase (or the in-memory mock). Real-time: Supabase Realtime
+ * Broadcast on private channels (docs/messaging-design.md). Database triggers
+ * publish to `conversation:{id}` (messages, deletions, reactions, read markers)
+ * and `user:{id}` (inbox refresh); clients only broadcast typing. If a channel
+ * cannot connect, the open conversation falls back to a light poll.
+ *
+ * Sends are optimistic: the message appears at once as "sending" and is
+ * matched to the stored row by its client id; failures can be retried with the
+ * same client id, so a retry never creates a duplicate.
  */
 
 export const REACTION_CHOICES = ['👍', '🙌', '❤️', '😂', '👀'] as const;
 
+const PAGE = 50;
+const POLL_MS = 5_000;
+const TYPING_EVERY_MS = 3_000;
+const TYPING_SHOW_MS = 5_000;
+const VIEWING_EVERY_MS = 30_000;
+
+interface Page {
+  messages: Message[];
+  reactions: Reaction[];
+  hasMore: boolean;
+}
+
 interface MessagesRepository {
   loadConversations(user: SessionUser): Promise<Conversation[]>;
-  loadMessages(conversationId: string): Promise<{ messages: Message[]; reactions: Reaction[] }>;
-  send(conversationId: string, body: string, user: SessionUser): Promise<Message>;
+  /** Newest page (or the page before `before`), returned oldest first. */
+  loadMessages(conversationId: string, before?: string): Promise<Page>;
+  loadReadMarkers(conversationId: string): Promise<Record<string, string>>;
+  send(conversationId: string, body: string, user: SessionUser, clientId: string): Promise<Message>;
   toggleReaction(messageId: string, emoji: string, user: SessionUser, add: boolean): Promise<void>;
   deleteMessage(messageId: string, user: SessionUser): Promise<void>;
   report(messageId: string, reason: string, user: SessionUser): Promise<void>;
-  markRead(conversationId: string, user: SessionUser): Promise<void>;
+  markRead(conversationId: string, user: SessionUser): Promise<string | null>;
+  setViewing(conversationId: string, viewing: boolean): Promise<void>;
   openDirect(otherUserId: string, user: SessionUser): Promise<string>;
 }
+
+/** A send failure in user words. */
+export function sendErrorText(e: unknown): string {
+  const code = (e as { code?: string } | null)?.code;
+  if (code === '54000') return 'Too many messages. Wait a minute.';
+  if (code === '42501') return "You can't message this person.";
+  return 'Not delivered';
+}
+
+const newClientId = (): string =>
+  typeof globalThis.crypto?.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+      });
 
 // ---------------------------------------------------------------------------
 // Mock repository
@@ -50,12 +87,16 @@ function createMockRepository(): MessagesRepository {
     async loadConversations() {
       return [...conversations];
     },
-    async loadMessages(conversationId) {
-      const ms = messages.filter((m) => m.conversationId === conversationId);
-      const ids = new Set(ms.map((m) => m.id));
-      return { messages: ms, reactions: reactions.filter((r) => ids.has(r.messageId)) };
+    async loadMessages(conversationId, before) {
+      const all = messages.filter((m) => m.conversationId === conversationId && (!before || m.createdAt < before));
+      const page = all.slice(-PAGE);
+      const ids = new Set(page.map((m) => m.id));
+      return { messages: page, reactions: reactions.filter((r) => ids.has(r.messageId)), hasMore: all.length > PAGE };
     },
-    async send(conversationId, body, user) {
+    async loadReadMarkers() {
+      return {};
+    },
+    async send(conversationId, body, user, clientId) {
       const message: Message = {
         id: `m-${Date.now().toString(36)}`,
         conversationId,
@@ -65,6 +106,7 @@ function createMockRepository(): MessagesRepository {
         body,
         createdAt: new Date().toISOString(),
         deletedAt: null,
+        clientId,
       };
       messages = [...messages, message];
       conversations = conversations.map((c) =>
@@ -84,6 +126,10 @@ function createMockRepository(): MessagesRepository {
     },
     async markRead(conversationId) {
       conversations = conversations.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c));
+      return new Date().toISOString();
+    },
+    async setViewing() {
+      // Mock: no push to suppress.
     },
     async openDirect(otherUserId) {
       const existing = conversations.find((c) => c.type === 'direct' && c.id === `c-d-${otherUserId}`);
@@ -121,6 +167,7 @@ interface MessageRow {
   body: string;
   created_at: string;
   deleted_at: string | null;
+  client_id: string | null;
 }
 
 interface ReactionRow {
@@ -147,9 +194,10 @@ const toMessage = (r: MessageRow): Message => ({
   senderId: r.sender_id,
   senderName: r.sender_name,
   senderAvatarUrl: r.sender_avatar_url,
-  body: r.body,
+  body: r.deleted_at ? '' : r.body,
   createdAt: r.created_at,
   deletedAt: r.deleted_at,
+  clientId: r.client_id,
 });
 
 function createSupabaseRepository(client: NonNullable<typeof supabase>): MessagesRepository {
@@ -159,28 +207,47 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       if (error) throw error;
       return (data as SummaryRow[]).map(toConversation);
     },
-    async loadMessages(conversationId) {
-      const { data, error } = await client
-        .from('message_details')
-        .select('*')
-        .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: true })
-        .limit(200);
+    async loadMessages(conversationId, before) {
+      let query = client.from('message_details').select('*').eq('conversation_id', conversationId);
+      if (before) query = query.lt('created_at', before);
+      const { data, error } = await query.order('created_at', { ascending: false }).limit(PAGE);
       if (error) throw error;
-      const messages = (data as MessageRow[]).map(toMessage);
+      const messages = (data as MessageRow[]).map(toMessage).reverse();
       const ids = messages.map((m) => m.id);
-      if (ids.length === 0) return { messages, reactions: [] };
+      if (ids.length === 0) return { messages, reactions: [], hasMore: false };
       const { data: rs, error: rerr } = await client.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids);
       if (rerr) throw rerr;
-      return { messages, reactions: (rs as ReactionRow[]).map((r) => ({ messageId: r.message_id, userId: r.user_id, emoji: r.emoji })) };
+      return {
+        messages,
+        reactions: (rs as ReactionRow[]).map((r) => ({ messageId: r.message_id, userId: r.user_id, emoji: r.emoji })),
+        hasMore: messages.length === PAGE,
+      };
     },
-    async send(conversationId, body, user) {
+    async loadReadMarkers(conversationId) {
+      const { data, error } = await client.from('conversation_members').select('user_id, last_read_at').eq('conversation_id', conversationId);
+      if (error) throw error;
+      return Object.fromEntries((data as { user_id: string; last_read_at: string }[]).map((r) => [r.user_id, r.last_read_at]));
+    },
+    async send(conversationId, body, user, clientId) {
       const { data, error } = await client
         .from('messages')
-        .insert({ conversation_id: conversationId, sender_id: user.id, body })
-        .select('id, conversation_id, sender_id, body, created_at, deleted_at')
+        .insert({ conversation_id: conversationId, sender_id: user.id, body, client_id: clientId })
+        .select('id, conversation_id, sender_id, body, created_at, deleted_at, client_id')
         .single();
-      if (error) throw error;
+      if (error) {
+        // Already stored by an earlier attempt whose reply was lost: fetch that row instead.
+        if (error.code === '23505') {
+          const { data: existing, error: lookupError } = await client
+            .from('message_details')
+            .select('*')
+            .eq('sender_id', user.id)
+            .eq('client_id', clientId)
+            .single();
+          if (lookupError) throw lookupError;
+          return toMessage(existing as MessageRow);
+        }
+        throw error;
+      }
       const row = data as Omit<MessageRow, 'sender_name' | 'sender_avatar_url'>;
       return toMessage({ ...row, sender_name: user.displayName, sender_avatar_url: user.avatarUrl });
     },
@@ -201,11 +268,13 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       const { error } = await client.from('message_reports').insert({ message_id: messageId, reporter_id: user.id, reason });
       if (error && error.code !== '23505') throw error;
     },
-    async markRead(conversationId, user) {
-      const { error } = await client
-        .from('conversation_members')
-        .update({ last_read_at: new Date().toISOString() })
-        .match({ conversation_id: conversationId, user_id: user.id });
+    async markRead(conversationId) {
+      const { data, error } = await client.rpc('mark_conversation_read', { p_conversation_id: conversationId });
+      if (error) throw error;
+      return (data as string | null) ?? null;
+    },
+    async setViewing(conversationId, viewing) {
+      const { error } = await client.rpc('set_conversation_viewing', { p_conversation_id: conversationId, p_viewing: viewing });
       if (error) throw error;
     },
     async openDirect(otherUserId) {
@@ -217,6 +286,35 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
 }
 
 const repository: MessagesRepository = supabase ? createSupabaseRepository(supabase) : createMockRepository();
+
+// ---------------------------------------------------------------------------
+// Cache helpers
+// ---------------------------------------------------------------------------
+
+const byTime = (a: Message, b: Message) => a.createdAt.localeCompare(b.createdAt);
+
+/** Merge by id, replacing optimistic copies by client id. Stored rows sort by time; pending ones stay last. */
+function mergeMessages(current: Message[], incoming: Message[]): Message[] {
+  const result = [...current];
+  for (const m of incoming) {
+    const byId = result.findIndex((x) => x.id === m.id);
+    if (byId >= 0) {
+      result[byId] = { ...result[byId], ...m, status: undefined, error: undefined };
+      continue;
+    }
+    const byClient = m.clientId ? result.findIndex((x) => x.clientId === m.clientId) : -1;
+    if (byClient >= 0) result[byClient] = { ...m, status: undefined, error: undefined };
+    else result.push(m);
+  }
+  const stored = result.filter((m) => !m.status).sort(byTime);
+  const pending = result.filter((m) => m.status);
+  return [...stored, ...pending];
+}
+
+function upsertReaction(list: Reaction[], r: Reaction, added: boolean): Reaction[] {
+  const rest = list.filter((x) => !(x.messageId === r.messageId && x.userId === r.userId && x.emoji === r.emoji));
+  return added ? [...rest, r] : rest;
+}
 
 // ---------------------------------------------------------------------------
 // Provider
@@ -231,33 +329,58 @@ interface MessagesContextValue {
   openConversation: (conversationId: string) => () => void;
   messagesById: Record<string, Message[]>;
   reactionsById: Record<string, Reaction[]>;
+  readMarkersById: Record<string, Record<string, string>>;
+  hasMoreById: Record<string, boolean>;
+  loadingOlderIds: Set<string>;
   loadedIds: Set<string>;
-  typingById: Record<string, Record<string, number>>;
-  send: (conversationId: string, body: string) => Promise<void>;
+  typingById: Record<string, Record<string, { name: string; at: number }>>;
+  send: (conversationId: string, body: string) => void;
+  retry: (message: Message) => void;
+  loadOlder: (conversationId: string) => Promise<void>;
   toggleReaction: (message: Message, emoji: string) => Promise<void>;
   deleteMessage: (message: Message) => Promise<void>;
   report: (message: Message, reason: string) => Promise<void>;
   openDirect: (otherUserId: string) => Promise<string>;
   notifyTyping: (conversationId: string) => void;
+  setViewing: (conversationId: string, viewing: boolean) => void;
+  /** False while the open conversation's live channel is down (it polls meanwhile). */
   realtimeConnected: boolean;
 }
 
 const MessagesContext = createContext<MessagesContextValue | null>(null);
 
-const POLL_MS = 4_000;
+interface IncomingRow {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_avatar_url: string | null;
+  body: string;
+  created_at: string;
+  client_id: string | null;
+}
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
-  const { user, accessToken } = useSession();
+  const { user, isSignedIn } = useSession();
   const { blockedIds } = useSafety();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [messagesById, setMessagesById] = useState<Record<string, Message[]>>({});
   const [reactionsById, setReactionsById] = useState<Record<string, Reaction[]>>({});
+  const [readMarkersById, setReadMarkersById] = useState<Record<string, Record<string, string>>>({});
+  const [hasMoreById, setHasMoreById] = useState<Record<string, boolean>>({});
+  const [loadingOlderIds, setLoadingOlderIds] = useState<Set<string>>(new Set());
   const [loadedIds, setLoadedIds] = useState<Set<string>>(new Set());
-  const [typingById, setTypingById] = useState<Record<string, Record<string, number>>>({});
-  const [realtimeConnected, setRealtimeConnected] = useState(realtime.connected);
-  const typingTimers = useRef<Record<string, number>>({});
+  const [typingById, setTypingById] = useState<Record<string, Record<string, { name: string; at: number }>>>({});
+  const [realtimeConnected, setRealtimeConnected] = useState(true);
+
+  const channels = useRef<Record<string, RealtimeChannel>>({});
+  const lastTypingSent = useRef<Record<string, number>>({});
+  const blockedRef = useRef(blockedIds);
+  blockedRef.current = blockedIds;
+  const messagesRef = useRef(messagesById);
+  messagesRef.current = messagesById;
 
   const refreshConversations = useCallback(async () => {
     setError(null);
@@ -265,7 +388,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       const list = await repository.loadConversations(user);
       list.sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
       setConversations(list);
-      realtime.join(list.map((c) => c.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load conversations.');
     } finally {
@@ -274,66 +396,51 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const loadConversation = useCallback(async (conversationId: string) => {
-    const { messages, reactions } = await repository.loadMessages(conversationId);
-    setMessagesById((prev) => ({ ...prev, [conversationId]: messages }));
-    setReactionsById((prev) => ({ ...prev, [conversationId]: reactions }));
+    const [page, markers] = await Promise.all([repository.loadMessages(conversationId), repository.loadReadMarkers(conversationId).catch(() => ({}))]);
+    setMessagesById((prev) => ({ ...prev, [conversationId]: mergeMessages(prev[conversationId] ?? [], page.messages) }));
+    setReactionsById((prev) => {
+      const ids = new Set(page.messages.map((m) => m.id));
+      const kept = (prev[conversationId] ?? []).filter((r) => !ids.has(r.messageId));
+      return { ...prev, [conversationId]: [...kept, ...page.reactions] };
+    });
+    setHasMoreById((prev) => (conversationId in prev ? prev : { ...prev, [conversationId]: page.hasMore }));
+    setReadMarkersById((prev) => ({ ...prev, [conversationId]: markers }));
     setLoadedIds((prev) => new Set(prev).add(conversationId));
   }, []);
 
-  const applyIncoming = useCallback((message: Message) => {
-    // Live relay messages skip the database views, so drop blocked senders here.
-    if (blockedIds.has(message.senderId)) return;
-    setMessagesById((prev) => {
-      const list = prev[message.conversationId] ?? [];
-      if (list.some((m) => m.id === message.id)) return prev;
-      return { ...prev, [message.conversationId]: [...list, message] };
-    });
-    setConversations((prev) =>
-      prev
-        .map((c) =>
-          c.id === message.conversationId
-            ? {
-                ...c,
-                lastMessageAt: message.createdAt,
-                lastMessageBody: message.body,
-                lastMessageSender: message.senderName,
-                unreadCount: message.senderId === user.id ? c.unreadCount : c.unreadCount + 1,
-              }
-            : c,
-        )
-        .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')),
-    );
-  }, [user.id, blockedIds]);
+  const markRead = useCallback(
+    (conversationId: string) => {
+      void repository
+        .markRead(conversationId, user)
+        .then(() => setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c))))
+        .catch(() => undefined);
+    },
+    [user],
+  );
 
-  // Connect the relay and subscribe to its events.
+  // Inbox topic: any message in any of my chats refreshes the list and badge.
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!user.id) return;
-    realtime.connect(user.id, accessToken);
-    const offs = [
-      realtime.on('connected', setRealtimeConnected),
-      realtime.on('message', applyIncoming),
-      realtime.on('reaction', (e) => {
-        setReactionsById((prev) => {
-          const list = (prev[e.conversationId] ?? []).filter((r) => !(r.messageId === e.messageId && r.userId === e.userId && r.emoji === e.emoji));
-          return { ...prev, [e.conversationId]: e.added ? [...list, { messageId: e.messageId, userId: e.userId, emoji: e.emoji }] : list };
-        });
-      }),
-      realtime.on('message:deleted', (e) => {
-        setMessagesById((prev) => ({
-          ...prev,
-          [e.conversationId]: (prev[e.conversationId] ?? []).map((m) => (m.id === e.messageId ? { ...m, body: '', deletedAt: new Date().toISOString() } : m)),
-        }));
-      }),
-      realtime.on('typing', (e) => {
-        if (e.userId === user.id) return;
-        setTypingById((prev) => ({ ...prev, [e.conversationId]: { ...(prev[e.conversationId] ?? {}), [e.displayName]: Date.now() } }));
-      }),
-    ];
+    if (!supabase || !isSignedIn || !user.id) return;
+    const client = supabase;
+    let channel: RealtimeChannel | null = null;
+    let cancelled = false;
+    void (async () => {
+      await client.realtime.setAuth();
+      if (cancelled) return;
+      channel = client
+        .channel(`user:${user.id}`, { config: { private: true } })
+        .on('broadcast', { event: 'inbox' }, () => {
+          if (refreshTimer.current) clearTimeout(refreshTimer.current);
+          refreshTimer.current = setTimeout(() => void refreshConversations(), 300);
+        })
+        .subscribe();
+    })();
     return () => {
-      offs.forEach((off) => off());
-      realtime.disconnect();
+      cancelled = true;
+      if (channel) void client.removeChannel(channel);
     };
-  }, [user.id, accessToken, applyIncoming]);
+  }, [user.id, isSignedIn, refreshConversations]);
 
   // Blocking or unblocking changes what the views return: refetch the inbox and open chats.
   const loadedRef = useRef(loadedIds);
@@ -362,51 +469,182 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     const t = setInterval(() => {
       setTypingById((prev) => {
         const now = Date.now();
+        let changed = false;
         const next: typeof prev = {};
         for (const [cid, users] of Object.entries(prev)) {
-          const alive = Object.fromEntries(Object.entries(users).filter(([, at]) => now - at < 4_000));
+          const alive = Object.fromEntries(Object.entries(users).filter(([, v]) => now - v.at < TYPING_SHOW_MS));
+          if (Object.keys(alive).length !== Object.keys(users).length) changed = true;
           if (Object.keys(alive).length > 0) next[cid] = alive;
         }
-        return next;
+        return changed ? next : prev;
       });
     }, 1_000);
     return () => clearInterval(t);
   }, []);
 
-  /** Called by useConversation when a chat opens: load, mark read, and poll if no relay. */
+  /** Called by useConversation when a chat opens: load, mark read, join its live channel (or poll). */
   const openConversation = useCallback(
     (conversationId: string) => {
-      void loadConversation(conversationId);
-      void repository.markRead(conversationId, user).then(() =>
-        setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c))),
-      );
-      if (realtime.enabled) return () => undefined;
-      const t = setInterval(() => void loadConversation(conversationId), POLL_MS);
-      return () => clearInterval(t);
+      void loadConversation(conversationId).catch(() => undefined);
+      markRead(conversationId);
+      if (!supabase) return () => undefined;
+      const client = supabase;
+
+      let poll: ReturnType<typeof setInterval> | null = null;
+      const startPolling = () => {
+        setRealtimeConnected(false);
+        if (!poll) poll = setInterval(() => void loadConversation(conversationId).catch(() => undefined), POLL_MS);
+      };
+      const stopPolling = () => {
+        setRealtimeConnected(true);
+        if (poll) clearInterval(poll);
+        poll = null;
+      };
+
+      let channel: RealtimeChannel | null = null;
+      let cancelled = false;
+      void (async () => {
+        await client.realtime.setAuth();
+        if (cancelled) return;
+        channel = client
+          .channel(`conversation:${conversationId}`, { config: { private: true, broadcast: { self: false } } })
+          .on('broadcast', { event: 'message' }, ({ payload }) => {
+            const r = payload as IncomingRow;
+            if (blockedRef.current.has(r.sender_id)) return;
+            const message = toMessage({ ...r, deleted_at: null });
+            setMessagesById((prev) => ({ ...prev, [conversationId]: mergeMessages(prev[conversationId] ?? [], [message]) }));
+            if (r.sender_id !== user.id) markRead(conversationId);
+          })
+          .on('broadcast', { event: 'message_deleted' }, ({ payload }) => {
+            const { id } = payload as { id: string };
+            setMessagesById((prev) => ({
+              ...prev,
+              [conversationId]: (prev[conversationId] ?? []).map((m) => (m.id === id ? { ...m, body: '', deletedAt: new Date().toISOString() } : m)),
+            }));
+          })
+          .on('broadcast', { event: 'reaction' }, ({ payload }) => {
+            const e = payload as { message_id: string; user_id: string; emoji: string; added: boolean };
+            setReactionsById((prev) => ({
+              ...prev,
+              [conversationId]: upsertReaction(prev[conversationId] ?? [], { messageId: e.message_id, userId: e.user_id, emoji: e.emoji }, e.added),
+            }));
+          })
+          .on('broadcast', { event: 'read' }, ({ payload }) => {
+            const e = payload as { user_id: string; last_read_at: string };
+            setReadMarkersById((prev) => ({ ...prev, [conversationId]: { ...(prev[conversationId] ?? {}), [e.user_id]: e.last_read_at } }));
+          })
+          .on('broadcast', { event: 'typing' }, ({ payload }) => {
+            const e = payload as { user_id?: string; name?: string };
+            if (!e.user_id || e.user_id === user.id || blockedRef.current.has(e.user_id)) return;
+            const name = typeof e.name === 'string' ? e.name.slice(0, 60) : 'Someone';
+            setTypingById((prev) => ({ ...prev, [conversationId]: { ...(prev[conversationId] ?? {}), [e.user_id!]: { name, at: Date.now() } } }));
+          })
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              stopPolling();
+              // Catch up on anything sent while the channel was connecting.
+              void loadConversation(conversationId).catch(() => undefined);
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+              if (!cancelled) startPolling();
+            }
+          });
+        channels.current[conversationId] = channel;
+      })();
+
+      return () => {
+        cancelled = true;
+        stopPolling();
+        delete channels.current[conversationId];
+        if (channel) void client.removeChannel(channel);
+      };
     },
-    [loadConversation, user],
+    [loadConversation, markRead, user.id],
+  );
+
+  const deliver = useCallback(
+    (conversationId: string, body: string, clientId: string) => {
+      repository
+        .send(conversationId, body, user, clientId)
+        .then((stored) => {
+          setMessagesById((prev) => ({ ...prev, [conversationId]: mergeMessages(prev[conversationId] ?? [], [stored]) }));
+          setConversations((prev) =>
+            prev
+              .map((c) => (c.id === conversationId ? { ...c, lastMessageAt: stored.createdAt, lastMessageBody: stored.body, lastMessageSender: user.displayName } : c))
+              .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')),
+          );
+        })
+        .catch((e: unknown) => {
+          setMessagesById((prev) => ({
+            ...prev,
+            [conversationId]: (prev[conversationId] ?? []).map((m) => (m.clientId === clientId ? { ...m, status: 'failed', error: sendErrorText(e) } : m)),
+          }));
+        });
+    },
+    [user],
   );
 
   const send = useCallback(
-    async (conversationId: string, body: string) => {
-      const message = await repository.send(conversationId, body.trim(), user);
-      applyIncoming(message);
-      realtime.sendMessage(message);
+    (conversationId: string, raw: string) => {
+      const body = raw.trim();
+      if (!body) return;
+      const clientId = newClientId();
+      const optimistic: Message = {
+        id: `local-${clientId}`,
+        conversationId,
+        senderId: user.id,
+        senderName: user.displayName,
+        senderAvatarUrl: user.avatarUrl,
+        body,
+        createdAt: new Date().toISOString(),
+        deletedAt: null,
+        clientId,
+        status: 'sending',
+      };
+      setMessagesById((prev) => ({ ...prev, [conversationId]: [...(prev[conversationId] ?? []), optimistic] }));
+      deliver(conversationId, body, clientId);
     },
-    [user, applyIncoming],
+    [user, deliver],
   );
+
+  const retry = useCallback(
+    (message: Message) => {
+      if (message.status !== 'failed' || !message.clientId) return;
+      const clientId = message.clientId;
+      setMessagesById((prev) => ({
+        ...prev,
+        [message.conversationId]: (prev[message.conversationId] ?? []).map((m) => (m.clientId === clientId ? { ...m, status: 'sending', error: undefined } : m)),
+      }));
+      deliver(message.conversationId, message.body, clientId);
+    },
+    [deliver],
+  );
+
+  const loadOlder = useCallback(async (conversationId: string) => {
+    const list = (messagesRef.current[conversationId] ?? []).filter((m) => !m.status);
+    const oldest = list[0];
+    if (!oldest) return;
+    setLoadingOlderIds((prev) => new Set(prev).add(conversationId));
+    try {
+      const page = await repository.loadMessages(conversationId, oldest.createdAt);
+      setMessagesById((prev) => ({ ...prev, [conversationId]: mergeMessages(prev[conversationId] ?? [], page.messages) }));
+      setReactionsById((prev) => ({ ...prev, [conversationId]: [...(prev[conversationId] ?? []), ...page.reactions] }));
+      setHasMoreById((prev) => ({ ...prev, [conversationId]: page.hasMore }));
+    } finally {
+      setLoadingOlderIds((prev) => {
+        const next = new Set(prev);
+        next.delete(conversationId);
+        return next;
+      });
+    }
+  }, []);
 
   const toggleReaction = useCallback(
     async (message: Message, emoji: string) => {
       const current = reactionsById[message.conversationId] ?? [];
-      const has = current.some((r) => r.messageId === message.id && r.userId === user.id && r.emoji === emoji);
-      const add = !has;
-      setReactionsById((prev) => {
-        const list = (prev[message.conversationId] ?? []).filter((r) => !(r.messageId === message.id && r.userId === user.id && r.emoji === emoji));
-        return { ...prev, [message.conversationId]: add ? [...list, { messageId: message.id, userId: user.id, emoji }] : list };
-      });
+      const add = !current.some((r) => r.messageId === message.id && r.userId === user.id && r.emoji === emoji);
+      const reaction = { messageId: message.id, userId: user.id, emoji };
+      setReactionsById((prev) => ({ ...prev, [message.conversationId]: upsertReaction(prev[message.conversationId] ?? [], reaction, add) }));
       await repository.toggleReaction(message.id, emoji, user, add);
-      realtime.sendReaction({ conversationId: message.conversationId, messageId: message.id, userId: user.id, emoji, added: add });
     },
     [reactionsById, user],
   );
@@ -419,7 +657,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         [message.conversationId]: (prev[message.conversationId] ?? []).map((m) => (m.id === message.id ? { ...m, body: '', deletedAt } : m)),
       }));
-      realtime.sendDeleted({ conversationId: message.conversationId, messageId: message.id });
     },
     [user],
   );
@@ -437,13 +674,18 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
   const notifyTyping = useCallback(
     (conversationId: string) => {
-      const last = typingTimers.current[conversationId] ?? 0;
-      if (Date.now() - last < 2_000) return;
-      typingTimers.current[conversationId] = Date.now();
-      realtime.sendTyping(conversationId, user.displayName);
+      const channel = channels.current[conversationId];
+      const now = Date.now();
+      if (!channel || now - (lastTypingSent.current[conversationId] ?? 0) < TYPING_EVERY_MS) return;
+      lastTypingSent.current[conversationId] = now;
+      void channel.send({ type: 'broadcast', event: 'typing', payload: { user_id: user.id, name: user.displayName } });
     },
-    [user.displayName],
+    [user.id, user.displayName],
   );
+
+  const setViewing = useCallback((conversationId: string, viewing: boolean) => {
+    void repository.setViewing(conversationId, viewing).catch(() => undefined);
+  }, []);
 
   const value = useMemo<MessagesContextValue>(
     () => ({
@@ -454,17 +696,27 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       openConversation,
       messagesById,
       reactionsById,
+      readMarkersById,
+      hasMoreById,
+      loadingOlderIds,
       loadedIds,
       typingById,
       send,
+      retry,
+      loadOlder,
       toggleReaction,
       deleteMessage,
       report,
       openDirect,
       notifyTyping,
+      setViewing,
       realtimeConnected,
     }),
-    [conversations, isLoading, error, refreshConversations, openConversation, messagesById, reactionsById, loadedIds, typingById, send, toggleReaction, deleteMessage, report, openDirect, notifyTyping, realtimeConnected],
+    [
+      conversations, isLoading, error, refreshConversations, openConversation, messagesById, reactionsById, readMarkersById,
+      hasMoreById, loadingOlderIds, loadedIds, typingById, send, retry, loadOlder, toggleReaction, deleteMessage, report,
+      openDirect, notifyTyping, setViewing, realtimeConnected,
+    ],
   );
 
   return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>;
@@ -476,17 +728,44 @@ export function useMessages(): MessagesContextValue {
   return ctx;
 }
 
-/** Messages + reactions for one conversation, loaded on open and kept live. */
+/**
+ * One conversation, loaded on open and kept live: messages (oldest first),
+ * reactions, read markers, who is typing, and older-history paging. While the
+ * screen is mounted and the app is in front, it tells the server the chat is
+ * on screen so pushes for it are skipped.
+ */
 export function useConversation(conversationId: string): {
   messages: Message[];
   reactions: Reaction[];
+  readMarkers: Record<string, string>;
   isLoading: boolean;
+  hasMore: boolean;
+  loadingOlder: boolean;
+  loadOlder: () => void;
   typing: string[];
 } {
-  const { openConversation, messagesById, reactionsById, loadedIds, typingById } = useMessages();
+  const { openConversation, messagesById, reactionsById, readMarkersById, hasMoreById, loadingOlderIds, loadedIds, typingById, loadOlder, setViewing } = useMessages();
   const { blockedIds } = useSafety();
 
   useEffect(() => openConversation(conversationId), [openConversation, conversationId]);
+
+  // Viewing heartbeat: on now, every 30 s while in front, off when leaving or backgrounding.
+  useEffect(() => {
+    let active = AppState.currentState === 'active';
+    if (active) setViewing(conversationId, true);
+    const timer = setInterval(() => {
+      if (active) setViewing(conversationId, true);
+    }, VIEWING_EVERY_MS);
+    const sub = AppState.addEventListener('change', (state) => {
+      active = state === 'active';
+      setViewing(conversationId, active);
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+      setViewing(conversationId, false);
+    };
+  }, [conversationId, setViewing]);
 
   // The database already hides blocked senders; this also covers the mock and the moment between a block and the refetch.
   const messages = useMemo(
@@ -494,10 +773,19 @@ export function useConversation(conversationId: string): {
     [messagesById, conversationId, blockedIds],
   );
 
+  const hasMore = hasMoreById[conversationId] ?? false;
+  const loadingOlder = loadingOlderIds.has(conversationId);
+
   return {
     messages,
     reactions: reactionsById[conversationId] ?? [],
+    readMarkers: readMarkersById[conversationId] ?? {},
     isLoading: !loadedIds.has(conversationId),
-    typing: Object.keys(typingById[conversationId] ?? {}),
+    hasMore,
+    loadingOlder,
+    loadOlder: () => {
+      if (hasMore && !loadingOlder) void loadOlder(conversationId);
+    },
+    typing: Object.values(typingById[conversationId] ?? {}).map((t) => t.name),
   };
 }
