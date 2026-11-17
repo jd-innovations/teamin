@@ -39,6 +39,7 @@ export default function GroupsScreen() {
         contentContainerStyle={{ padding: theme.space[5], flexGrow: 1 }}
         ListHeaderComponent={
           <View style={{ marginBottom: theme.space[5] }}>
+            <FindPeopleRow />
             <JoinBar />
             {sports.length > 1 ? (
               <View style={{ marginHorizontal: -theme.space[5], marginTop: theme.space[5] }}>
@@ -223,3 +224,34 @@ function EmptyState() {
   );
 }
 
+/** Entry to the directory: find players, coaches and organizers nearby. */
+function FindPeopleRow() {
+  const theme = useTheme();
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push('/directory')}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[3],
+        padding: theme.space[4],
+        marginBottom: theme.space[4],
+        borderRadius: theme.radius.lg,
+        borderWidth: theme.borderWidth.thin,
+        borderColor: theme.color.border.subtle,
+        backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.surface.card,
+      })}
+    >
+      <Ionicons name="search-outline" size={theme.space[6]} color={theme.color.icon.primary} />
+      <View style={{ flex: 1 }}>
+        <AppText variant="bodyStrong">Find players and coaches</AppText>
+        <AppText variant="bodySmall" color="secondary">
+          Search the directory by sport, skill and distance.
+        </AppText>
+      </View>
+      <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
+    </Pressable>
+  );
+}

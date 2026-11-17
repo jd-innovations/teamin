@@ -39,3 +39,5 @@ export { SettingsGroup, type SettingsGroupProps } from './SettingsGroup';
 export { AppearancePicker, TextSizePicker } from './PreferencePickers';
 export { ChatPhoto, type ChatPhotoProps } from './ChatPhoto';
 export { SwipeRow, type SwipeAction, type SwipeRowProps } from './SwipeRow';
+export { ChipGrid, type ChipGridProps } from './ChipGrid';
+export { DirectoryMap, type DirectoryMapProps } from './DirectoryMap';

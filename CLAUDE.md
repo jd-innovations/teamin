@@ -263,3 +263,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Me is a grouped-settings screen: `SettingsGroup` (caption + card), `SettingsRow`, `AppearancePicker`
   and `TextSizePicker` (previews, not radio lists).
 - Moving a screen into a tab folder changes no URL (`/groups`, `/me`, `/` stay the same).
+
+## User directory notes
+
+- Design and abuse cases: `docs/directory-design.md`. Opt-in adults only; areas rounded to ~1 km.
+- `directory_profiles` (own row only via RLS) holds role, bio, area, sports+skill and the listed / 18+
+  flags. Other people are read only through `search_directory()` (listed, 18+, not banned, not self,
+  no block either way). There is deliberately no by-id read; `app/directory/[id]` uses the row from the
+  latest search (`directoryPerson()` in `lib/directory.ts`).
+- Map: `components/DirectoryMap.ios.tsx` (MapKit, 1 km circles + initials bubble); web shows a notice and
+  keeps the list. Distance origin is the person's own directory area, else rounded device location.
+- Entry points: Groups tab ("Find players and coaches") and Me (Find people / Directory profile).
+- New direct chats are capped at 20 a day (`conversations.created_by`).

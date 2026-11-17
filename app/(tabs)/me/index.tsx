@@ -42,6 +42,8 @@ export default function MeScreen() {
 
       <SettingsGroup label="Teams & rewards">
         <SettingsRow icon="people-outline" label="My teams" value={String(myGroups.length)} onPress={() => router.push('/groups')} />
+        <SettingsRow icon="search-outline" label="Find people" onPress={() => router.push('/directory')} />
+        <SettingsRow icon="id-card-outline" label="Directory profile" onPress={() => router.push('/directory/profile')} />
         <SettingsRow
           icon="wallet-outline"
           label="Wallet"
