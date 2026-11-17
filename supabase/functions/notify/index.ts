@@ -6,6 +6,7 @@
 // through the service-role-only `notify_shared_secret` RPC. Sender, text and
 // recipients are always re-read from the database, never taken from the
 // request, and rows older than MAX_AGE_MS are ignored to limit replays.
+// Message pushes skip anyone who has blocked the sender.
 //
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -94,12 +95,15 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
       .maybeSingle();
     const m = msg as { conversation_id: string; sender_id: string; body: string; created_at: string; deleted_at: string | null } | null;
     if (!m || m.deleted_at || !isFresh(m.created_at)) return [];
-    const [{ data: members }, { data: sender }, { data: convo }] = await Promise.all([
+    const [{ data: members }, { data: sender }, { data: convo }, { data: blockers }] = await Promise.all([
       supabase.from('conversation_members').select('user_id').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
       supabase.from('profiles').select('display_name').eq('id', m.sender_id).single(),
       supabase.from('conversations').select('type, group_id, groups(name)').eq('id', m.conversation_id).single(),
+      supabase.from('user_blocks').select('blocker_id').eq('blocked_id', m.sender_id),
     ]);
-    const recipients = (members as { user_id: string }[] | null)?.map((r) => r.user_id) ?? [];
+    // People who blocked the sender get no push for their messages.
+    const blockedBy = new Set(((blockers as { blocker_id: string }[] | null) ?? []).map((b) => b.blocker_id));
+    const recipients = ((members as { user_id: string }[] | null)?.map((r) => r.user_id) ?? []).filter((uid) => !blockedBy.has(uid));
     const senderName = (sender as { display_name: string } | null)?.display_name ?? 'Someone';
     const groupName = (convo as { groups?: { name: string } | null } | null)?.groups?.name;
     const title = groupName ? `${senderName} in ${groupName}` : senderName;

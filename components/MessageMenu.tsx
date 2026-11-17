@@ -8,7 +8,7 @@ import { useTheme } from '@/theme';
 import { AppText } from './AppText';
 
 export interface MessageMenuAction {
-  key: 'react' | 'copy' | 'report' | 'delete';
+  key: 'react' | 'copy' | 'report' | 'block' | 'delete';
   label: string;
   destructive?: boolean;
 }

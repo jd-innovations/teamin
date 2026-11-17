@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   MOCK_CATEGORIES,
@@ -8,6 +8,7 @@ import {
   type ListingCondition,
   type ListingStatus,
 } from '@/lib/mock/listings';
+import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -259,6 +260,7 @@ const ListingsContext = createContext<ListingsContextValue | null>(null);
 
 export function ListingsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useSession();
+  const { blockedIds } = useSafety();
   const [categories, setCategories] = useState<ListingCategory[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
   const [filter, setFilter] = useState<ListingFilter>({ categoryId: null, query: '' });
@@ -293,6 +295,20 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     const t = setTimeout(() => void refresh(), filter.query ? 250 : 0);
     return () => clearTimeout(t);
   }, [refresh, filter.query]);
+
+  // Blocking hides a seller's listings in the database view; refetch after a change.
+  const firstBlockSync = useRef(true);
+  useEffect(() => {
+    if (firstBlockSync.current) {
+      firstBlockSync.current = false;
+      return;
+    }
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockedIds]);
+
+  // The mock repository has no views; filter on the client too.
+  const visibleListings = useMemo(() => listings.filter((l) => !blockedIds.has(l.sellerId)), [listings, blockedIds]);
 
   const getListing = useCallback(async (id: string) => {
     const fresh = await repository.get(id);
@@ -343,7 +359,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<ListingsContextValue>(
     () => ({
       categories,
-      listings,
+      listings: visibleListings,
       filter,
       setFilter,
       isLoading,
@@ -357,7 +373,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       favoriteIds,
       toggleFavorite,
     }),
-    [categories, listings, filter, isLoading, error, refresh, cache, getListing, createListing, setStatus, favoriteIds, toggleFavorite],
+    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, setStatus, favoriteIds, toggleFavorite],
   );
 
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;

@@ -303,3 +303,61 @@ export async function resolveReport(reportId: string, status: 'actioned' | 'dism
   const { error } = await client().from('message_reports').update({ status, resolved_at: new Date().toISOString(), resolved_by: resolvedBy }).eq('id', reportId);
   if (error) throw error;
 }
+
+// ---------------------------------------------------------------------------
+// Listing and user reports (content_reports)
+// ---------------------------------------------------------------------------
+
+export interface AdminContentReport {
+  reportId: string;
+  targetType: 'listing' | 'user';
+  reason: string;
+  status: 'open' | 'actioned' | 'dismissed';
+  reportedAt: string;
+  listingId: string | null;
+  listingTitle: string | null;
+  listingStatus: AdminListing['status'] | null;
+  reportedUserId: string;
+  reportedUserName: string;
+  reportedUserBannedAt: string | null;
+  reporterName: string;
+}
+
+interface ContentReportRow {
+  report_id: string;
+  target_type: AdminContentReport['targetType'];
+  reason: string;
+  status: AdminContentReport['status'];
+  reported_at: string;
+  listing_id: string | null;
+  listing_title: string | null;
+  listing_status: AdminListing['status'] | null;
+  reported_user_id: string;
+  reported_user_name: string;
+  reported_user_banned_at: string | null;
+  reporter_name: string;
+}
+
+export async function listContentReports(): Promise<AdminContentReport[]> {
+  const { data, error } = await client().from('admin_content_report_queue').select('*').order('reported_at', { ascending: false });
+  if (error) throw error;
+  return (data as ContentReportRow[]).map((r) => ({
+    reportId: r.report_id,
+    targetType: r.target_type,
+    reason: r.reason,
+    status: r.status,
+    reportedAt: r.reported_at,
+    listingId: r.listing_id,
+    listingTitle: r.listing_title,
+    listingStatus: r.listing_status,
+    reportedUserId: r.reported_user_id,
+    reportedUserName: r.reported_user_name,
+    reportedUserBannedAt: r.reported_user_banned_at,
+    reporterName: r.reporter_name,
+  }));
+}
+
+export async function resolveContentReport(reportId: string, status: 'actioned' | 'dismissed', resolvedBy: string): Promise<void> {
+  const { error } = await client().from('content_reports').update({ status, resolved_at: new Date().toISOString(), resolved_by: resolvedBy }).eq('id', reportId);
+  if (error) throw error;
+}

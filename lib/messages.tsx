@@ -9,6 +9,7 @@ import {
   type Message,
   type Reaction,
 } from '@/lib/mock/messages';
+import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { realtime } from '@/lib/socket';
 import { supabase } from '@/lib/supabase';
@@ -108,6 +109,7 @@ interface SummaryRow {
   last_message_sender: string | null;
   unread_count: number;
   other_member_names: string | null;
+  direct_other_user_id: string | null;
 }
 
 interface MessageRow {
@@ -136,6 +138,7 @@ const toConversation = (r: SummaryRow): Conversation => ({
   lastMessageBody: r.last_message_body ?? '',
   lastMessageSender: r.last_message_sender ?? '',
   unreadCount: Number(r.unread_count ?? 0),
+  otherUserId: r.direct_other_user_id,
 });
 
 const toMessage = (r: MessageRow): Message => ({
@@ -245,6 +248,7 @@ const POLL_MS = 4_000;
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
   const { user, accessToken } = useSession();
+  const { blockedIds } = useSafety();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -277,6 +281,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyIncoming = useCallback((message: Message) => {
+    // Live relay messages skip the database views, so drop blocked senders here.
+    if (blockedIds.has(message.senderId)) return;
     setMessagesById((prev) => {
       const list = prev[message.conversationId] ?? [];
       if (list.some((m) => m.id === message.id)) return prev;
@@ -297,7 +303,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
         )
         .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')),
     );
-  }, [user.id]);
+  }, [user.id, blockedIds]);
 
   // Connect the relay and subscribe to its events.
   useEffect(() => {
@@ -328,6 +334,20 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       realtime.disconnect();
     };
   }, [user.id, accessToken, applyIncoming]);
+
+  // Blocking or unblocking changes what the views return: refetch the inbox and open chats.
+  const loadedRef = useRef(loadedIds);
+  loadedRef.current = loadedIds;
+  const firstBlockSync = useRef(true);
+  useEffect(() => {
+    if (firstBlockSync.current) {
+      firstBlockSync.current = false;
+      return;
+    }
+    void refreshConversations();
+    loadedRef.current.forEach((cid) => void loadConversation(cid));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockedIds]);
 
   useEffect(() => {
     void refreshConversations();
@@ -464,11 +484,18 @@ export function useConversation(conversationId: string): {
   typing: string[];
 } {
   const { openConversation, messagesById, reactionsById, loadedIds, typingById } = useMessages();
+  const { blockedIds } = useSafety();
 
   useEffect(() => openConversation(conversationId), [openConversation, conversationId]);
 
+  // The database already hides blocked senders; this also covers the mock and the moment between a block and the refetch.
+  const messages = useMemo(
+    () => (messagesById[conversationId] ?? []).filter((m) => !blockedIds.has(m.senderId)),
+    [messagesById, conversationId, blockedIds],
+  );
+
   return {
-    messages: messagesById[conversationId] ?? [],
+    messages,
     reactions: reactionsById[conversationId] ?? [],
     isLoading: !loadedIds.has(conversationId),
     typing: Object.keys(typingById[conversationId] ?? {}),

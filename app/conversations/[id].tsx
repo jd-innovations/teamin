@@ -1,11 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { AppText, Button, MessageBubble, MessageMenu, Screen, TextField, type MessageMenuAction } from '@/components';
+import { AppText, BlockUserSheet, Button, MessageBubble, MessageMenu, ReportSheet, Screen, Sheet, type MessageMenuAction } from '@/components';
 import { useConversation, useMessages, type Message } from '@/lib/messages';
+import { useSafety, type BlockedUser } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { useFontScale, useTheme } from '@/theme';
 
@@ -16,11 +17,17 @@ export default function ConversationScreen() {
   const { user } = useSession();
   const { conversations, send, toggleReaction, deleteMessage, report, notifyTyping, realtimeConnected } = useMessages();
   const { messages, reactions, isLoading, typing } = useConversation(id);
+  const { block, reportUser } = useSafety();
+  const router = useRouter();
 
   const conversation = conversations.find((c) => c.id === id);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [reporting, setReporting] = useState<Message | null>(null);
+  const [blocking, setBlocking] = useState<BlockedUser | null>(null);
+  const [reportingUser, setReportingUser] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const listRef = useRef<FlatList<Message>>(null);
 
   useEffect(() => {
@@ -31,9 +38,13 @@ export default function ConversationScreen() {
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
+    setSendError(null);
     try {
       await send(id, body);
       setDraft('');
+    } catch (e) {
+      const blocked = (e as { message?: string }).message?.includes('user_blocked');
+      setSendError(blocked ? "You can't message this person." : 'Message not sent. Try again.');
     } finally {
       setSending(false);
     }
@@ -45,7 +56,10 @@ export default function ConversationScreen() {
       { key: 'copy', label: 'Copy' },
     ];
     if (message.senderId === user.id) base.push({ key: 'delete', label: 'Delete', destructive: true });
-    else base.push({ key: 'report', label: 'Report', destructive: true });
+    else {
+      base.push({ key: 'report', label: 'Report', destructive: true });
+      base.push({ key: 'block', label: `Block ${message.senderName}`, destructive: true });
+    }
     return base;
   }
 
@@ -54,13 +68,37 @@ export default function ConversationScreen() {
     if (key === 'copy') await Clipboard.setStringAsync(message.body);
     if (key === 'delete') await deleteMessage(message);
     if (key === 'report') setReporting(message);
+    if (key === 'block') setBlocking({ id: message.senderId, displayName: message.senderName, avatarUrl: message.senderAvatarUrl });
   }
+
+  // Direct chats: the other person, for the header's report / block options.
+  const otherUser: BlockedUser | null =
+    conversation?.type === 'direct' && conversation.otherUserId
+      ? { id: conversation.otherUserId, displayName: conversation.title, avatarUrl: null }
+      : null;
 
   const body = theme.typography.body;
 
   return (
     <Screen scroll={false} padded={false} edges={['top', 'bottom']}>
-      <Stack.Screen options={{ title: conversation?.title ?? 'Conversation' }} />
+      <Stack.Screen
+        options={{
+          title: conversation?.title ?? 'Conversation',
+          headerRight: otherUser
+            ? () => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Conversation options"
+                  hitSlop={theme.space[3]}
+                  onPress={() => setOptionsOpen(true)}
+                  style={{ minWidth: theme.layout.minTouchTarget, minHeight: theme.layout.minTouchTarget, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={theme.space[7]} color={theme.color.icon.primary} />
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={theme.space[11] + theme.space[8]}>
         {isLoading && messages.length === 0 ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -162,6 +200,11 @@ export default function ConversationScreen() {
             <Ionicons name="arrow-up" size={theme.space[7]} color={theme.color.icon.inverse} />
           </Pressable>
         </View>
+        {sendError ? (
+          <AppText variant="caption" align="center" style={{ paddingBottom: theme.space[2] }}>
+            {sendError}
+          </AppText>
+        ) : null}
         {!realtimeConnected ? (
           <AppText variant="caption" color="tertiary" align="center" style={{ paddingBottom: theme.space[2] }}>
             Live updates unavailable; refreshing periodically.
@@ -169,69 +212,48 @@ export default function ConversationScreen() {
         ) : null}
       </KeyboardAvoidingView>
 
-      <ReportSheet message={reporting} onClose={() => setReporting(null)} onSubmit={report} />
-    </Screen>
-  );
-}
-
-function ReportSheet({ message, onClose, onSubmit }: { message: Message | null; onClose: () => void; onSubmit: (m: Message, reason: string) => Promise<void> }) {
-  const theme = useTheme();
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-
-  useEffect(() => {
-    if (message) {
-      setReason('');
-      setDone(false);
-    }
-  }, [message]);
-
-  async function submit() {
-    if (!message || reason.trim().length < 3) return;
-    setBusy(true);
-    try {
-      await onSubmit(message, reason.trim());
-      setDone(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal visible={message !== null} transparent animationType="none" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: theme.color.overlay, justifyContent: 'flex-end' }}>
-        <Pressable
-          onPress={() => undefined}
-          style={{
-            backgroundColor: theme.color.surface.elevated,
-            borderTopLeftRadius: theme.radius.xl,
-            borderTopRightRadius: theme.radius.xl,
-            padding: theme.space[6],
-            gap: theme.space[4],
-            width: '100%',
-            maxWidth: theme.layout.contentMaxWidth,
-            alignSelf: 'center',
+      <ReportSheet
+        visible={reporting !== null}
+        title="Report message"
+        quote={reporting?.body}
+        onClose={() => setReporting(null)}
+        onSubmit={(reason) => report(reporting!, reason)}
+      />
+      <ReportSheet
+        visible={reportingUser}
+        title={`Report ${otherUser?.displayName ?? 'user'}`}
+        onClose={() => setReportingUser(false)}
+        onSubmit={(reason) => reportUser(otherUser!.id, reason)}
+      />
+      <BlockUserSheet
+        name={blocking?.displayName ?? null}
+        onClose={() => setBlocking(null)}
+        onConfirm={async () => {
+          await block(blocking!);
+          // A blocked direct chat disappears from the inbox; leave it.
+          if (conversation?.type === 'direct') router.back();
+        }}
+      />
+      <Sheet visible={optionsOpen} onClose={() => setOptionsOpen(false)}>
+        <AppText variant="heading">{otherUser?.displayName}</AppText>
+        <Button
+          label="Report"
+          variant="secondary"
+          onPress={() => {
+            setOptionsOpen(false);
+            setReportingUser(true);
           }}
-        >
-          <AppText variant="heading">Report message</AppText>
-          {done ? (
-            <>
-              <AppText color="secondary">Thanks. A moderator will review it.</AppText>
-              <Button label="Done" onPress={onClose} />
-            </>
-          ) : (
-            <>
-              <AppText variant="bodySmall" color="secondary" numberOfLines={3}>
-                “{message?.body}”
-              </AppText>
-              <TextField label="What is wrong with it?" placeholder="Harassment, spam, off-topic..." value={reason} onChangeText={setReason} multiline autoFocus />
-              <Button label="Send report" onPress={() => void submit()} loading={busy} disabled={reason.trim().length < 3} />
-              <Button label="Cancel" variant="ghost" onPress={onClose} disabled={busy} />
-            </>
-          )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+        />
+        <Button
+          label="Block"
+          variant="destructive"
+          onPress={() => {
+            setOptionsOpen(false);
+            setBlocking(otherUser);
+          }}
+        />
+        <Button label="Cancel" variant="ghost" onPress={() => setOptionsOpen(false)} />
+      </Sheet>
+    </Screen>
   );
 }

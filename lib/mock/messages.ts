@@ -14,6 +14,8 @@ export interface Conversation {
   lastMessageBody: string;
   lastMessageSender: string;
   unreadCount: number;
+  /** Direct conversations only: the other participant. */
+  otherUserId?: string | null;
 }
 
 export interface Message {

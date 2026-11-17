@@ -173,3 +173,21 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   in quick succession during this debugging session, which looked exactly like a missing row until a
   fresh query showed the write had actually landed correctly all along. Worth a repeat query before
   concluding a write failed, if checks happen in fast succession.
+
+## Safety: blocking and reporting notes
+
+- `user_blocks` (blocker → blocked, private to the blocker via RLS). The views `message_details`,
+  `conversation_summaries` and `listing_cards` drop a blocked person's messages, direct chats and
+  listings for the blocker. `app.is_block_between()` (either direction) stops
+  `get_or_create_direct_conversation` and, via a BEFORE INSERT trigger, sending into a direct chat.
+  Group chats stay shared; the blocked person can still post there. `notify` skips push recipients
+  who blocked the sender. `my_blocks` view backs the Blocked users list on Privacy & Safety.
+- Any change to those three views must keep the block filters (and `direct_other_user_id`, added at
+  the end of `conversation_summaries`). `create or replace view` only allows appending columns.
+- `content_reports` holds listing and user reports (message reports stay in `message_reports`). A
+  trigger fills `reported_user_id` from the listing's seller, so clients can't misattribute a listing
+  report. Admin queue: `admin_content_report_queue`, second section of `app/admin/reports.tsx`.
+- `lib/safety.tsx` (`SafetyProvider`, under `SessionProvider`) holds the blocked list; Messages and
+  Listings refetch when it changes, and relay messages from blocked senders are dropped client-side,
+  since the relay bypasses the views.
+- Shared sheets: `Sheet`, `ReportSheet`, `BlockUserSheet` in `components/`.

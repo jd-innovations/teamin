@@ -18,13 +18,13 @@ export function MessageMenu({ actions, onAction, children }: MessageMenuProps) {
     const reactionLabels = REACTION_CHOICES.map((e) => `React ${e}`);
     const actionItems = actions.filter((a) => a.key !== 'react');
     const options = [...reactionLabels, ...actionItems.map((a) => a.label), 'Cancel'];
-    const destructiveIndex = actionItems.findIndex((a) => a.destructive);
+    const destructiveIndexes = actionItems.flatMap((a, i) => (a.destructive ? [reactionLabels.length + i] : []));
 
     ActionSheetIOS.showActionSheetWithOptions(
       {
         options,
         cancelButtonIndex: options.length - 1,
-        destructiveButtonIndex: destructiveIndex >= 0 ? reactionLabels.length + destructiveIndex : undefined,
+        destructiveButtonIndex: destructiveIndexes.length > 0 ? destructiveIndexes : undefined,
         userInterfaceStyle: theme.scheme,
       },
       (index) => {

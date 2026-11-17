@@ -15,6 +15,7 @@ import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
 import { ListingsProvider } from '@/lib/listings';
 import { MessagesProvider } from '@/lib/messages';
+import { SafetyProvider } from '@/lib/safety';
 import { SessionProvider } from '@/lib/session';
 import { WalletProvider } from '@/lib/wallet';
 import { FontScaleProvider, ThemeProvider, useFontScale, useThemeContext } from '@/theme';
@@ -30,17 +31,19 @@ export default function RootLayout() {
         <FontScaleProvider>
           <PushPreferenceProvider>
             <SessionProvider>
-              <GroupsProvider>
-                <EventsProvider>
-                  <MessagesProvider>
-                    <ListingsProvider>
-                      <WalletProvider>
-                        <ThemedNavigator />
-                      </WalletProvider>
-                    </ListingsProvider>
-                  </MessagesProvider>
-                </EventsProvider>
-              </GroupsProvider>
+              <SafetyProvider>
+                <GroupsProvider>
+                  <EventsProvider>
+                    <MessagesProvider>
+                      <ListingsProvider>
+                        <WalletProvider>
+                          <ThemedNavigator />
+                        </WalletProvider>
+                      </ListingsProvider>
+                    </MessagesProvider>
+                  </EventsProvider>
+                </GroupsProvider>
+              </SafetyProvider>
             </SessionProvider>
           </PushPreferenceProvider>
         </FontScaleProvider>

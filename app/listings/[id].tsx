@@ -4,9 +4,10 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
 
-import { AppText, Avatar, Button, Card, Screen } from '@/components';
+import { AppText, Avatar, BlockUserSheet, Button, Card, ReportSheet, Screen } from '@/components';
 import { CONDITION_LABEL, formatPrice, useListings, type Listing } from '@/lib/listings';
 import { useMessages } from '@/lib/messages';
+import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
 
@@ -18,6 +19,9 @@ export default function ListingDetailScreen() {
   const { peek, getListing, markSold, remove } = useListings();
   const { openDirect } = useMessages();
   const { user } = useSession();
+  const { block, reportListing } = useSafety();
+  const [reporting, setReporting] = useState(false);
+  const [blocking, setBlocking] = useState(false);
 
   const [listing, setListing] = useState<Listing | null | undefined>(peek(id));
   const [busy, setBusy] = useState<'contact' | 'sold' | 'remove' | null>(null);
@@ -158,6 +162,25 @@ export default function ListingDetailScreen() {
           <AppText variant="caption" color="tertiary" align="center" style={{ marginTop: theme.space[3] }}>
             Team Joined does not handle payment. Arrange pickup and payment with the seller directly.
           </AppText>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: theme.space[2], marginTop: theme.space[5] }}>
+            <Button label="Report listing" variant="ghost" size="sm" onPress={() => setReporting(true)} />
+            <Button label="Block seller" variant="ghost" size="sm" onPress={() => setBlocking(true)} />
+          </View>
+          <ReportSheet
+            visible={reporting}
+            title="Report listing"
+            quote={listing.title}
+            onClose={() => setReporting(false)}
+            onSubmit={(reason) => reportListing(listing.id, reason)}
+          />
+          <BlockUserSheet
+            name={blocking ? listing.sellerName : null}
+            onClose={() => setBlocking(false)}
+            onConfirm={async () => {
+              await block({ id: listing.sellerId, displayName: listing.sellerName, avatarUrl: listing.sellerAvatarUrl });
+              router.back();
+            }}
+          />
         </>
       )}
     </Screen>
