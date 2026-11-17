@@ -1,8 +1,10 @@
-import { Link } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import type { Conversation } from '@/lib/messages';
+import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -11,6 +13,8 @@ import { Avatar } from './Avatar';
 export interface ConversationRowProps {
   conversation: Conversation;
   showDivider: boolean;
+  /** Long-press (or right-click on web): mute / archive options. */
+  onLongPress?: () => void;
 }
 
 function relativeTime(iso: string | null): string {
@@ -26,64 +30,73 @@ function relativeTime(iso: string | null): string {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** Inbox row: avatar, title, last message preview, unread badge. */
-export function ConversationRow({ conversation, showDivider }: ConversationRowProps) {
+/**
+ * Inbox row: avatar, title, time, and the latest message ("You: …" for your
+ * own, "Sam: …" in groups). Unread chats are bold with a dot; muted chats show
+ * a muted bell. Navigates with router.push (a Link-wrapped Pressable does not
+ * reliably forward function-form styles).
+ */
+export function ConversationRow({ conversation: c, showDivider, onLongPress }: ConversationRowProps) {
   const theme = useTheme();
-  const unread = conversation.unreadCount > 0;
-  const preview = conversation.lastMessageBody
-    ? `${conversation.lastMessageSender ? conversation.lastMessageSender.split(' ')[0] + ': ' : ''}${conversation.lastMessageBody}`
-    : 'No messages yet';
+  const router = useRouter();
+  const { user } = useSession();
+  const unread = c.unreadCount > 0 && !c.muted;
+
+  const mine = c.lastMessageSenderId ? c.lastMessageSenderId === user.id : false;
+  const who = mine ? 'You' : c.type === 'group' && c.lastMessageSender ? c.lastMessageSender.split(' ')[0] : '';
+  const preview = c.lastMessageBody ? `${who ? `${who}: ` : ''}${c.lastMessageBody}` : 'No messages yet';
 
   return (
-    <Link href={{ pathname: '/conversations/[id]', params: { id: conversation.id } }} asChild>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${conversation.title}${unread ? `, ${conversation.unreadCount} unread` : ''}. ${preview}`}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: theme.space[4],
-          paddingHorizontal: theme.space[5],
-          paddingVertical: theme.space[4],
-          backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.action.ghost.background,
-          borderBottomWidth: showDivider ? theme.borderWidth.thin : 0,
-          borderBottomColor: theme.color.border.subtle,
-        })}
-      >
-        <Avatar name={conversation.title} size="md" />
-        <View style={{ flex: 1, gap: theme.space[1] }}>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space[3] }}>
-            <AppText variant={unread ? 'bodyStrong' : 'body'} style={{ flex: 1 }} numberOfLines={1}>
-              {conversation.title}
-            </AppText>
-            <AppText variant="caption" color="tertiary">
-              {relativeTime(conversation.lastMessageAt)}
-            </AppText>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-            <AppText variant="bodySmall" color={unread ? 'primary' : 'secondary'} style={{ flex: 1 }} numberOfLines={1}>
-              {preview}
-            </AppText>
-            {unread ? (
-              <View
-                style={{
-                  minWidth: theme.space[6],
-                  height: theme.space[6],
-                  paddingHorizontal: theme.space[2],
-                  borderRadius: theme.radius.full,
-                  backgroundColor: theme.color.surface.inverse,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <AppText variant="caption" color="inverse">
-                  {conversation.unreadCount}
-                </AppText>
-              </View>
-            ) : null}
-          </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${c.title}${c.muted ? ', muted' : ''}${c.unreadCount > 0 ? `, ${c.unreadCount} unread` : ''}. ${preview}`}
+      accessibilityHint={onLongPress ? 'Long press for mute and archive' : undefined}
+      onPress={() => router.push({ pathname: '/conversations/[id]', params: { id: c.id } })}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      {...(onLongPress && Platform.OS === 'web'
+        ? {
+            onContextMenu: (e: { preventDefault: () => void }) => {
+              e.preventDefault();
+              onLongPress();
+            },
+          }
+        : null)}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[4],
+        paddingHorizontal: theme.space[5],
+        paddingVertical: theme.space[4],
+        backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.surface.card,
+        borderBottomWidth: showDivider ? theme.borderWidth.thin : 0,
+        borderBottomColor: theme.color.border.subtle,
+      })}
+    >
+      <Avatar name={c.title} size="md" />
+      <View style={{ flex: 1, gap: theme.space[1], minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space[2] }}>
+          <AppText variant={unread ? 'bodyStrong' : 'body'} style={{ flex: 1 }} numberOfLines={1}>
+            {c.title}
+          </AppText>
+          {c.muted ? <Ionicons name="notifications-off-outline" size={theme.space[4]} color={theme.color.icon.secondary} /> : null}
+          <AppText variant="caption" color="tertiary">
+            {relativeTime(c.lastMessageAt)}
+          </AppText>
         </View>
-      </Pressable>
-    </Link>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+          <AppText variant={unread ? 'bodyStrong' : 'bodySmall'} color={unread ? 'primary' : 'secondary'} style={{ flex: 1 }} numberOfLines={1}>
+            {preview}
+          </AppText>
+          {unread ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              style={{ width: theme.space[3], height: theme.space[3], borderRadius: theme.radius.full, backgroundColor: theme.color.text.primary }}
+            />
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
   );
 }

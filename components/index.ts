@@ -37,3 +37,5 @@ export { HeaderMessagesButton } from './HeaderMessagesButton';
 export { TabStack, type TabStackProps } from './TabStack';
 export { SettingsGroup, type SettingsGroupProps } from './SettingsGroup';
 export { AppearancePicker, TextSizePicker } from './PreferencePickers';
+export { ChatPhoto, type ChatPhotoProps } from './ChatPhoto';
+export { SwipeRow, type SwipeAction, type SwipeRowProps } from './SwipeRow';

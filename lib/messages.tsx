@@ -8,13 +8,16 @@ import {
   MOCK_REACTIONS,
   type Conversation,
   type Message,
+  type MessageKind,
   type Reaction,
+  type SpotMeta,
 } from '@/lib/mock/messages';
+import { preparePhoto } from '@/lib/chatPhoto';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-export type { Conversation, Message, Reaction };
+export type { Conversation, Message, MessageKind, Reaction, SpotMeta };
 
 /**
  * Messaging data layer.
@@ -44,12 +47,24 @@ interface Page {
   hasMore: boolean;
 }
 
+/** What a person can send: text, a photo (already uploaded) or a meet-up spot. */
+interface Draft {
+  kind: 'text' | 'image' | 'spot';
+  body: string;
+  meta: Record<string, unknown>;
+}
+
 interface MessagesRepository {
   loadConversations(user: SessionUser): Promise<Conversation[]>;
   /** Newest page (or the page before `before`), returned oldest first. */
   loadMessages(conversationId: string, before?: string): Promise<Page>;
   loadReadMarkers(conversationId: string): Promise<Record<string, string>>;
-  send(conversationId: string, body: string, user: SessionUser, clientId: string): Promise<Message>;
+  send(conversationId: string, draft: Draft, user: SessionUser, clientId: string): Promise<Message>;
+  /** Uploads a picked photo into the chat's private folder; returns its storage path. */
+  uploadPhoto(conversationId: string, uri: string, width: number, height: number): Promise<{ path: string; width: number; height: number }>;
+  /** Short-lived URL for a chat photo (members only). */
+  photoUrl(path: string): Promise<string>;
+  setState(conversationId: string, state: { muted?: boolean; archived?: boolean }): Promise<void>;
   toggleReaction(messageId: string, emoji: string, user: SessionUser, add: boolean): Promise<void>;
   deleteMessage(messageId: string, user: SessionUser): Promise<void>;
   report(messageId: string, reason: string, user: SessionUser): Promise<void>;
@@ -96,7 +111,9 @@ function createMockRepository(): MessagesRepository {
     async loadReadMarkers() {
       return {};
     },
-    async send(conversationId, body, user, clientId) {
+    async send(conversationId, draft, user, clientId) {
+      const body =
+        draft.kind === 'image' ? 'Photo' : draft.kind === 'spot' ? `Meet-up spot: ${String((draft.meta as { name?: string }).name ?? '')}` : draft.body;
       const message: Message = {
         id: `m-${Date.now().toString(36)}`,
         conversationId,
@@ -107,12 +124,28 @@ function createMockRepository(): MessagesRepository {
         createdAt: new Date().toISOString(),
         deletedAt: null,
         clientId,
+        kind: draft.kind,
+        meta: draft.meta,
       };
       messages = [...messages, message];
       conversations = conversations.map((c) =>
         c.id === conversationId ? { ...c, lastMessageAt: message.createdAt, lastMessageBody: body, lastMessageSender: user.displayName } : c,
       );
       return message;
+    },
+    async uploadPhoto(_conversationId, uri, width, height) {
+      // Mock: keep the local file; there is no storage.
+      return { path: uri, width, height };
+    },
+    async photoUrl(path) {
+      return path;
+    },
+    async setState(conversationId, state) {
+      conversations = conversations.map((c) =>
+        c.id === conversationId
+          ? { ...c, muted: state.muted ?? c.muted, archivedAt: state.archived === undefined ? c.archivedAt : state.archived ? new Date().toISOString() : null }
+          : c,
+      );
     },
     async toggleReaction(messageId, emoji, user, add) {
       reactions = reactions.filter((r) => !(r.messageId === messageId && r.userId === user.id && r.emoji === emoji));
@@ -156,6 +189,10 @@ interface SummaryRow {
   unread_count: number;
   other_member_names: string | null;
   direct_other_user_id: string | null;
+  last_message_sender_id: string | null;
+  last_message_kind: MessageKind | null;
+  muted: boolean | null;
+  archived_at: string | null;
 }
 
 interface MessageRow {
@@ -168,6 +205,8 @@ interface MessageRow {
   created_at: string;
   deleted_at: string | null;
   client_id: string | null;
+  kind: MessageKind | null;
+  meta: Record<string, unknown> | null;
 }
 
 interface ReactionRow {
@@ -186,6 +225,10 @@ const toConversation = (r: SummaryRow): Conversation => ({
   lastMessageSender: r.last_message_sender ?? '',
   unreadCount: Number(r.unread_count ?? 0),
   otherUserId: r.direct_other_user_id,
+  lastMessageSenderId: r.last_message_sender_id,
+  lastMessageKind: r.last_message_kind,
+  muted: Boolean(r.muted),
+  archivedAt: r.archived_at,
 });
 
 const toMessage = (r: MessageRow): Message => ({
@@ -198,6 +241,8 @@ const toMessage = (r: MessageRow): Message => ({
   createdAt: r.created_at,
   deletedAt: r.deleted_at,
   clientId: r.client_id,
+  kind: r.kind ?? 'text',
+  meta: r.deleted_at ? {} : (r.meta ?? {}),
 });
 
 function createSupabaseRepository(client: NonNullable<typeof supabase>): MessagesRepository {
@@ -228,11 +273,11 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       if (error) throw error;
       return Object.fromEntries((data as { user_id: string; last_read_at: string }[]).map((r) => [r.user_id, r.last_read_at]));
     },
-    async send(conversationId, body, user, clientId) {
+    async send(conversationId, draft, user, clientId) {
       const { data, error } = await client
         .from('messages')
-        .insert({ conversation_id: conversationId, sender_id: user.id, body, client_id: clientId })
-        .select('id, conversation_id, sender_id, body, created_at, deleted_at, client_id')
+        .insert({ conversation_id: conversationId, sender_id: user.id, body: draft.body || draft.kind, client_id: clientId, kind: draft.kind, meta: draft.meta })
+        .select('id, conversation_id, sender_id, body, created_at, deleted_at, client_id, kind, meta')
         .single();
       if (error) {
         // Already stored by an earlier attempt whose reply was lost: fetch that row instead.
@@ -250,6 +295,26 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       }
       const row = data as Omit<MessageRow, 'sender_name' | 'sender_avatar_url'>;
       return toMessage({ ...row, sender_name: user.displayName, sender_avatar_url: user.avatarUrl });
+    },
+    async uploadPhoto(conversationId, uri, width, height) {
+      const photo = await preparePhoto(uri, width, height);
+      const path = `${conversationId}/${newClientId()}.${photo.ext}`;
+      const { error } = await client.storage.from('chat-images').upload(path, photo.body, { contentType: photo.contentType, upsert: false });
+      if (error) throw error;
+      return { path, width: photo.width, height: photo.height };
+    },
+    async photoUrl(path) {
+      const { data, error } = await client.storage.from('chat-images').createSignedUrl(path, 60 * 60);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+    async setState(conversationId, state) {
+      const { error } = await client.rpc('set_conversation_state', {
+        p_conversation_id: conversationId,
+        p_muted: state.muted ?? null,
+        p_archived: state.archived ?? null,
+      });
+      if (error) throw error;
     },
     async toggleReaction(messageId, emoji, user, add) {
       if (add) {
@@ -335,7 +400,14 @@ interface MessagesContextValue {
   loadedIds: Set<string>;
   typingById: Record<string, Record<string, { name: string; at: number }>>;
   send: (conversationId: string, body: string) => void;
+  sendPhoto: (conversationId: string, photo: { uri: string; width: number; height: number }) => void;
+  sendSpot: (conversationId: string, spot: SpotMeta) => void;
   retry: (message: Message) => void;
+  setConversationState: (conversationId: string, state: { muted?: boolean; archived?: boolean }) => Promise<void>;
+  /** Unread messages outside muted and archived chats (header badge). */
+  unreadTotal: number;
+  /** Signed URL for a chat photo path. */
+  photoUrl: (path: string) => Promise<string>;
   loadOlder: (conversationId: string) => Promise<void>;
   toggleReaction: (message: Message, emoji: string) => Promise<void>;
   deleteMessage: (message: Message) => Promise<void>;
@@ -358,6 +430,8 @@ interface IncomingRow {
   body: string;
   created_at: string;
   client_id: string | null;
+  kind: MessageKind | null;
+  meta: Record<string, unknown> | null;
 }
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
@@ -561,32 +635,54 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     [loadConversation, markRead, user.id],
   );
 
+  /**
+   * Stores a pending message. Photos upload first (once: a retry after a failed insert reuses the
+   * uploaded path). The optimistic copy is matched to the stored row by client id.
+   */
   const deliver = useCallback(
-    (conversationId: string, body: string, clientId: string) => {
-      repository
-        .send(conversationId, body, user, clientId)
-        .then((stored) => {
-          setMessagesById((prev) => ({ ...prev, [conversationId]: mergeMessages(prev[conversationId] ?? [], [stored]) }));
-          setConversations((prev) =>
-            prev
-              .map((c) => (c.id === conversationId ? { ...c, lastMessageAt: stored.createdAt, lastMessageBody: stored.body, lastMessageSender: user.displayName } : c))
-              .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')),
-          );
-        })
-        .catch((e: unknown) => {
+    async (conversationId: string, clientId: string) => {
+      const pending = messagesRef.current[conversationId]?.find((m) => m.clientId === clientId);
+      if (!pending) return;
+      const markFailed = (e: unknown) =>
+        setMessagesById((prev) => ({
+          ...prev,
+          [conversationId]: (prev[conversationId] ?? []).map((m) => (m.clientId === clientId ? { ...m, status: 'failed', error: sendErrorText(e) } : m)),
+        }));
+      try {
+        const kind = (pending.kind ?? 'text') as Draft['kind'];
+        let meta = pending.meta ?? {};
+        if (kind === 'image' && !meta.path) {
+          const local = meta as { localUri?: string; width?: number; height?: number };
+          const uploaded = await repository.uploadPhoto(conversationId, local.localUri ?? '', local.width ?? 1, local.height ?? 1);
+          meta = { ...meta, ...uploaded };
           setMessagesById((prev) => ({
             ...prev,
-            [conversationId]: (prev[conversationId] ?? []).map((m) => (m.clientId === clientId ? { ...m, status: 'failed', error: sendErrorText(e) } : m)),
+            [conversationId]: (prev[conversationId] ?? []).map((m) => (m.clientId === clientId ? { ...m, meta } : m)),
           }));
-        });
+        }
+        const { localUri: _localUri, ...serverMeta } = meta as Record<string, unknown> & { localUri?: string };
+        const stored = await repository.send(conversationId, { kind, body: pending.body, meta: serverMeta }, user, clientId);
+        // Keep the local preview so the photo doesn't flash while its signed URL loads.
+        const merged = kind === 'image' ? { ...stored, meta: { ...stored.meta, localUri: (meta as { localUri?: string }).localUri } } : stored;
+        setMessagesById((prev) => ({ ...prev, [conversationId]: mergeMessages(prev[conversationId] ?? [], [merged]) }));
+        setConversations((prev) =>
+          prev
+            .map((c) =>
+              c.id === conversationId
+                ? { ...c, lastMessageAt: stored.createdAt, lastMessageBody: stored.body, lastMessageSender: user.displayName, lastMessageSenderId: user.id, lastMessageKind: kind }
+                : c,
+            )
+            .sort((x, y) => (y.lastMessageAt ?? '').localeCompare(x.lastMessageAt ?? '')),
+        );
+      } catch (e) {
+        markFailed(e);
+      }
     },
     [user],
   );
 
-  const send = useCallback(
-    (conversationId: string, raw: string) => {
-      const body = raw.trim();
-      if (!body) return;
+  const enqueue = useCallback(
+    (conversationId: string, kind: Draft['kind'], body: string, meta: Record<string, unknown>) => {
       const clientId = newClientId();
       const optimistic: Message = {
         id: `local-${clientId}`,
@@ -598,25 +694,70 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
         deletedAt: null,
         clientId,
+        kind,
+        meta,
         status: 'sending',
       };
-      setMessagesById((prev) => ({ ...prev, [conversationId]: [...(prev[conversationId] ?? []), optimistic] }));
-      deliver(conversationId, body, clientId);
+      // Update the ref too, so deliver() sees the pending copy before React re-renders.
+      const next = { ...messagesRef.current, [conversationId]: [...(messagesRef.current[conversationId] ?? []), optimistic] };
+      messagesRef.current = next;
+      setMessagesById(next);
+      void deliver(conversationId, clientId);
     },
     [user, deliver],
+  );
+
+  const send = useCallback(
+    (conversationId: string, raw: string) => {
+      const body = raw.trim();
+      if (body) enqueue(conversationId, 'text', body, {});
+    },
+    [enqueue],
+  );
+
+  const sendPhoto = useCallback(
+    (conversationId: string, photo: { uri: string; width: number; height: number }) =>
+      enqueue(conversationId, 'image', 'Photo', { localUri: photo.uri, width: photo.width, height: photo.height }),
+    [enqueue],
+  );
+
+  const sendSpot = useCallback(
+    (conversationId: string, spot: SpotMeta) => enqueue(conversationId, 'spot', `Meet-up spot: ${spot.name}`, { ...spot }),
+    [enqueue],
   );
 
   const retry = useCallback(
     (message: Message) => {
       if (message.status !== 'failed' || !message.clientId) return;
       const clientId = message.clientId;
-      setMessagesById((prev) => ({
-        ...prev,
-        [message.conversationId]: (prev[message.conversationId] ?? []).map((m) => (m.clientId === clientId ? { ...m, status: 'sending', error: undefined } : m)),
-      }));
-      deliver(message.conversationId, message.body, clientId);
+      const next = {
+        ...messagesRef.current,
+        [message.conversationId]: (messagesRef.current[message.conversationId] ?? []).map((m) =>
+          m.clientId === clientId ? { ...m, status: 'sending' as const, error: undefined } : m,
+        ),
+      };
+      messagesRef.current = next;
+      setMessagesById(next);
+      void deliver(message.conversationId, clientId);
     },
     [deliver],
+  );
+
+  const setConversationState = useCallback(async (conversationId: string, state: { muted?: boolean; archived?: boolean }) => {
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === conversationId
+          ? { ...c, muted: state.muted ?? c.muted, archivedAt: state.archived === undefined ? c.archivedAt : state.archived ? new Date().toISOString() : null }
+          : c,
+      ),
+    );
+    await repository.setState(conversationId, state);
+  }, []);
+
+  // Badge: unread messages in chats that are neither muted nor archived.
+  const unreadTotal = useMemo(
+    () => conversations.reduce((sum, c) => (c.muted || c.archivedAt ? sum : sum + c.unreadCount), 0),
+    [conversations],
   );
 
   const loadOlder = useCallback(async (conversationId: string) => {
@@ -683,6 +824,16 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     [user.id, user.displayName],
   );
 
+  // Signed photo URLs last an hour; reuse them for 50 minutes.
+  const photoUrls = useRef(new Map<string, { url: string; until: number }>());
+  const photoUrl = useCallback(async (path: string) => {
+    const hit = photoUrls.current.get(path);
+    if (hit && hit.until > Date.now()) return hit.url;
+    const url = await repository.photoUrl(path);
+    photoUrls.current.set(path, { url, until: Date.now() + 50 * 60_000 });
+    return url;
+  }, []);
+
   const setViewing = useCallback((conversationId: string, viewing: boolean) => {
     void repository.setViewing(conversationId, viewing).catch(() => undefined);
   }, []);
@@ -702,7 +853,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
       loadedIds,
       typingById,
       send,
+      sendPhoto,
+      sendSpot,
       retry,
+      setConversationState,
+      unreadTotal,
+      photoUrl,
       loadOlder,
       toggleReaction,
       deleteMessage,
@@ -714,7 +870,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       conversations, isLoading, error, refreshConversations, openConversation, messagesById, reactionsById, readMarkersById,
-      hasMoreById, loadingOlderIds, loadedIds, typingById, send, retry, loadOlder, toggleReaction, deleteMessage, report,
+      hasMoreById, loadingOlderIds, loadedIds, typingById, send, sendPhoto, sendSpot, retry, setConversationState, unreadTotal, photoUrl, loadOlder, toggleReaction, deleteMessage, report,
       openDirect, notifyTyping, setViewing, realtimeConnected,
     ],
   );

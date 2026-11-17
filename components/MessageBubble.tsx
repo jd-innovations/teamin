@@ -7,6 +7,8 @@ import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { Avatar } from './Avatar';
+import { ChatPhoto } from './ChatPhoto';
+import { Location } from './Location';
 
 export interface MessageBubbleProps {
   message: Message;
@@ -16,6 +18,8 @@ export interface MessageBubbleProps {
   continued: boolean;
   currentUserId: string;
   onToggleReaction: (emoji: string) => void;
+  /** Tap on a photo: open it full screen. */
+  onOpenPhoto?: (uri: string) => void;
 }
 
 /**
@@ -23,7 +27,7 @@ export interface MessageBubbleProps {
  * align left on the card surface. Reactions render as chips under the bubble.
  * Layout uses no fixed heights so Extra Large text wraps freely.
  */
-export function MessageBubble({ message, reactions, isMine, continued, currentUserId, onToggleReaction }: MessageBubbleProps) {
+export function MessageBubble({ message, reactions, isMine, continued, currentUserId, onToggleReaction, onOpenPhoto }: MessageBubbleProps) {
   const theme = useTheme();
   const deleted = message.deletedAt !== null;
 
@@ -54,27 +58,49 @@ export function MessageBubble({ message, reactions, isMine, continued, currentUs
             {message.senderName}
           </AppText>
         ) : null}
-        <View
-          accessibilityLabel={`${message.senderName}, ${formatEventTime(message.createdAt)}: ${deleted ? 'message deleted' : message.body}`}
-          style={{
-            backgroundColor: isMine ? theme.color.surface.inverse : theme.color.surface.card,
-            borderWidth: isMine ? 0 : theme.borderWidth.thin,
-            borderColor: theme.color.border.subtle,
-            borderRadius: theme.radius.lg,
-            borderBottomRightRadius: isMine ? theme.radius.sm : theme.radius.lg,
-            borderBottomLeftRadius: isMine ? theme.radius.lg : theme.radius.sm,
-            paddingHorizontal: theme.space[4],
-            paddingVertical: theme.space[3],
-          }}
-        >
-          {deleted ? (
-            <AppText color={isMine ? 'inverse' : 'tertiary'} style={{ fontStyle: 'italic' }}>
-              Message deleted
+        {!deleted && message.kind === 'image' ? (
+          <ChatPhoto
+            path={(message.meta as { path?: string } | undefined)?.path}
+            localUri={(message.meta as { localUri?: string } | undefined)?.localUri}
+            width={(message.meta as { width?: number } | undefined)?.width}
+            height={(message.meta as { height?: number } | undefined)?.height}
+            onPress={onOpenPhoto}
+          />
+        ) : !deleted && message.kind === 'spot' ? (
+          <View style={{ width: theme.space[11] * 4, maxWidth: '100%', gap: theme.space[1] }}>
+            <AppText variant="caption" color="tertiary">
+              Suggested meet-up spot
             </AppText>
-          ) : (
-            <AppText color={isMine ? 'inverse' : 'primary'}>{message.body}</AppText>
-          )}
-        </View>
+            <Location
+              name={String((message.meta as { name?: string } | undefined)?.name ?? '')}
+              address=""
+              latitude={Number((message.meta as { latitude?: number } | undefined)?.latitude ?? 0)}
+              longitude={Number((message.meta as { longitude?: number } | undefined)?.longitude ?? 0)}
+            />
+          </View>
+        ) : (
+          <View
+            accessibilityLabel={`${message.senderName}, ${formatEventTime(message.createdAt)}: ${deleted ? 'message deleted' : message.body}`}
+            style={{
+              backgroundColor: isMine ? theme.color.surface.inverse : theme.color.surface.card,
+              borderWidth: isMine ? 0 : theme.borderWidth.thin,
+              borderColor: theme.color.border.subtle,
+              borderRadius: theme.radius.lg,
+              borderBottomRightRadius: isMine ? theme.radius.sm : theme.radius.lg,
+              borderBottomLeftRadius: isMine ? theme.radius.lg : theme.radius.sm,
+              paddingHorizontal: theme.space[4],
+              paddingVertical: theme.space[3],
+            }}
+          >
+            {deleted ? (
+              <AppText color={isMine ? 'inverse' : 'tertiary'} style={{ fontStyle: 'italic' }}>
+                Message deleted
+              </AppText>
+            ) : (
+              <AppText color={isMine ? 'inverse' : 'primary'}>{message.body}</AppText>
+            )}
+          </View>
+        )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2], marginTop: theme.space[1], alignItems: 'center' }}>
           {[...grouped.entries()].map(([emoji, { count, mine }]) => (
             <Pressable

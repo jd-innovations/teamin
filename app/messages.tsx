@@ -1,36 +1,108 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 
-import { AppText, Button, Card, ConversationRow, Screen } from '@/components';
-import { useMessages } from '@/lib/messages';
+import { AppText, Button, Card, CategoryChips, ConversationRow, Screen, Sheet, SwipeRow } from '@/components';
+import { useMessages, type Conversation } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
+type Filter = 'group' | 'direct' | 'archived';
+
+/**
+ * Inbox. Filter chips (All / Groups / Direct / Archived). Swipe a row left for
+ * Mute and Archive, or long-press it (right-click on web) for the same.
+ * Archived chats come back on their own when a new message arrives.
+ */
 export default function MessagesScreen() {
   const theme = useTheme();
-  const { conversations, isLoading, error, refreshConversations } = useMessages();
+  const { conversations, isLoading, error, refreshConversations, setConversationState } = useMessages();
+  const [filter, setFilter] = useState<Filter | null>(null);
+  const [menuFor, setMenuFor] = useState<Conversation | null>(null);
+
+  const archivedCount = conversations.filter((c) => c.archivedAt).length;
+  const chips = useMemo(
+    () => [
+      { id: 'group', name: 'Groups' },
+      { id: 'direct', name: 'Direct' },
+      ...(archivedCount > 0 ? [{ id: 'archived', name: `Archived · ${archivedCount}` }] : []),
+    ],
+    [archivedCount],
+  );
+  const visible = conversations.filter((c) =>
+    filter === 'archived' ? !!c.archivedAt : !c.archivedAt && (filter === null || c.type === filter),
+  );
+
+  const toggleMute = (c: Conversation) => void setConversationState(c.id, { muted: !c.muted });
+  const toggleArchive = (c: Conversation) => void setConversationState(c.id, { archived: !c.archivedAt });
 
   return (
     <Screen background="secondary" scroll={false} padded={false}>
       <FlatList
-        data={conversations}
+        contentInsetAdjustmentBehavior="automatic"
+        data={visible}
         keyExtractor={(c) => c.id}
-        renderItem={({ item, index }) => <ConversationRow conversation={item} showDivider={index < conversations.length - 1} />}
-        style={{ flex: 1 }}
-        contentContainerStyle={
-          conversations.length > 0
-            ? {
-                margin: theme.space[5],
-                backgroundColor: theme.color.surface.card,
-                borderRadius: theme.radius.lg,
-                borderWidth: theme.borderWidth.thin,
-                borderColor: theme.color.border.subtle,
-                overflow: 'hidden',
-              }
-            : { padding: theme.space[5], flexGrow: 1 }
+        ListHeaderComponent={
+          <View style={{ paddingVertical: theme.space[3] }}>
+            <CategoryChips categories={chips} value={filter} onChange={(v) => setFilter(v as Filter | null)} />
+          </View>
         }
-        ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refreshConversations} /> : <EmptyState />}
+        renderItem={({ item, index }) => (
+          <View
+            style={{
+              marginHorizontal: theme.space[5],
+              borderLeftWidth: theme.borderWidth.thin,
+              borderRightWidth: theme.borderWidth.thin,
+              borderColor: theme.color.border.subtle,
+              ...(index === 0
+                ? { borderTopWidth: theme.borderWidth.thin, borderTopLeftRadius: theme.radius.lg, borderTopRightRadius: theme.radius.lg, overflow: 'hidden' as const }
+                : null),
+              ...(index === visible.length - 1
+                ? { borderBottomWidth: theme.borderWidth.thin, borderBottomLeftRadius: theme.radius.lg, borderBottomRightRadius: theme.radius.lg, overflow: 'hidden' as const }
+                : null),
+            }}
+          >
+            <SwipeRow
+              actions={[
+                { label: item.muted ? 'Unmute' : 'Mute', onPress: () => toggleMute(item) },
+                { label: item.archivedAt ? 'Unarchive' : 'Archive', onPress: () => toggleArchive(item), tone: 'primary' },
+              ]}
+            >
+              <ConversationRow conversation={item} showDivider={index < visible.length - 1} onLongPress={() => setMenuFor(item)} />
+            </SwipeRow>
+          </View>
+        )}
+        contentContainerStyle={{ paddingBottom: theme.space[8], flexGrow: 1 }}
+        ListEmptyComponent={
+          isLoading ? (
+            <Loading />
+          ) : error ? (
+            <ErrorState message={error} onRetry={refreshConversations} />
+          ) : (
+            <EmptyState filter={filter} />
+          )
+        }
         refreshControl={<RefreshControl refreshing={isLoading && conversations.length > 0} onRefresh={refreshConversations} tintColor={theme.color.icon.secondary} />}
       />
+
+      <Sheet visible={menuFor !== null} onClose={() => setMenuFor(null)}>
+        <AppText variant="heading">{menuFor?.title}</AppText>
+        <Button
+          label={menuFor?.muted ? 'Unmute notifications' : 'Mute notifications'}
+          variant="secondary"
+          onPress={() => {
+            if (menuFor) toggleMute(menuFor);
+            setMenuFor(null);
+          }}
+        />
+        <Button
+          label={menuFor?.archivedAt ? 'Move to inbox' : 'Archive'}
+          variant="secondary"
+          onPress={() => {
+            if (menuFor) toggleArchive(menuFor);
+            setMenuFor(null);
+          }}
+        />
+        <Button label="Cancel" variant="ghost" onPress={() => setMenuFor(null)} />
+      </Sheet>
     </Screen>
   );
 }
@@ -47,7 +119,7 @@ function Loading() {
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   const theme = useTheme();
   return (
-    <Card style={{ alignItems: 'center', gap: theme.space[4] }}>
+    <Card style={{ alignItems: 'center', gap: theme.space[4], marginHorizontal: theme.space[5] }}>
       <AppText variant="heading" align="center">
         Could not load messages
       </AppText>
@@ -59,15 +131,23 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
-function EmptyState() {
+function EmptyState({ filter }: { filter: Filter | null }) {
   const theme = useTheme();
+  const [title, body] =
+    filter === 'archived'
+      ? ['Nothing archived', 'Archived chats come back when there is a new message.']
+      : filter === 'group'
+        ? ['No group chats', 'Every group you join has a chat.']
+        : filter === 'direct'
+          ? ['No direct messages', 'Tap a member on a roster, or message a seller from a listing.']
+          : ['No conversations', 'Every group you join has a chat. Tap a member on a roster to message them directly.'];
   return (
-    <Card style={{ alignItems: 'center', gap: theme.space[3] }}>
+    <Card style={{ alignItems: 'center', gap: theme.space[3], marginHorizontal: theme.space[5] }}>
       <AppText variant="heading" align="center">
-        No conversations
+        {title}
       </AppText>
       <AppText color="secondary" align="center">
-        Every group you join has a chat. Tap a member on a roster to message them directly.
+        {body}
       </AppText>
     </Card>
   );

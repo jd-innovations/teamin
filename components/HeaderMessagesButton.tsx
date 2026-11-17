@@ -14,8 +14,8 @@ import { AppText } from './AppText';
  */
 export function HeaderMessagesButton() {
   const theme = useTheme();
-  const { conversations } = useMessages();
-  const unread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
+  // Muted and archived chats don't count toward the badge.
+  const { unreadTotal: unread } = useMessages();
 
   return (
     <Link href="/messages" asChild>

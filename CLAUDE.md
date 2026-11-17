@@ -87,6 +87,18 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `created_at` to server time. 30 messages per sender per minute (SQLSTATE 54000).
 - Read receipts use `conversation_members.last_read_at` via `mark_conversation_read()` (server time).
   `set_conversation_viewing()` is a 30 s heartbeat while a chat is open; `notify` skips those members.
+- Mute / archive are per member (`conversation_members.muted`, `archived_at`) via
+  `set_conversation_state()`. A new message clears `archived_at` for recipients. `notify` skips muted
+  members; the header badge (`unreadTotal`) leaves muted and archived chats out. Inbox rows swipe left
+  for Mute / Archive (`components/SwipeRow`, PanResponder, no native gesture library) and long-press
+  for the same.
+- `messages.kind` = text | image | spot | system | offer_event with `meta jsonb`. Clients insert only
+  text, image, spot; `app.message_validate()` rebuilds meta from validated fields and sets the body for
+  photos ("Photo") and spots ("Meet-up spot: <name>"), so previews and pushes need no special casing.
+- Chat photos: private bucket `chat-images/{conversation_id}/{uuid}.jpg`, members only, 8 MB,
+  jpeg/png/webp, no update/delete policy (no overwrites). Read through 1 h signed URLs cached 50 min
+  (`photoUrl` in `lib/messages.tsx`). `lib/chatPhoto.web.ts` re-encodes on a canvas to drop EXIF.
+  "Take photo" needs `NSCameraUsageDescription`, so it waits for the next native build.
 - Context menu: `components/MessageMenu.tsx` is the web/default popover (right-click or long-press);
   `MessageMenu.ios.tsx` uses the native ActionSheetIOS. Same actions on both: react, copy, report
   (others' messages) or delete (own). Reporting is only reachable from that menu, per the PRD.

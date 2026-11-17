@@ -4,6 +4,23 @@ import { MOCK_USER } from '@/lib/session';
 
 export type ConversationType = 'group' | 'direct';
 
+/** text, photo and meet-up spot come from people; system and offer_event lines from the server. */
+export type MessageKind = 'text' | 'image' | 'spot' | 'system' | 'offer_event';
+
+export interface PhotoMeta {
+  path?: string;
+  width?: number;
+  height?: number;
+  /** Local only: the picked file, shown while the upload runs (and for retry). */
+  localUri?: string;
+}
+
+export interface SpotMeta {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
 export interface Conversation {
   id: string;
   type: ConversationType;
@@ -16,6 +33,12 @@ export interface Conversation {
   unreadCount: number;
   /** Direct conversations only: the other participant. */
   otherUserId?: string | null;
+  /** Who sent the latest message, and what kind it was (for "You:" and "Photo" previews). */
+  lastMessageSenderId?: string | null;
+  lastMessageKind?: MessageKind | null;
+  /** My own settings for this chat. */
+  muted?: boolean;
+  archivedAt?: string | null;
 }
 
 export interface Message {
@@ -29,6 +52,9 @@ export interface Message {
   deletedAt: string | null;
   /** Client-generated id; matches an optimistic copy to the stored row. */
   clientId?: string | null;
+  kind?: MessageKind;
+  /** PhotoMeta for image, SpotMeta for spot; server-validated. */
+  meta?: Record<string, unknown>;
   /** Local only: an optimistic copy still sending, or one that failed (tap to retry). */
   status?: 'sending' | 'failed';
   /** Local only: why a send failed, in user words. */

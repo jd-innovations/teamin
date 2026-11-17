@@ -6,7 +6,7 @@
 // through the service-role-only `notify_shared_secret` RPC. Sender, text and
 // recipients are always re-read from the database, never taken from the
 // request, and rows older than MAX_AGE_MS are ignored to limit replays.
-// Message pushes skip anyone who has blocked the sender.
+// Message pushes skip anyone who has blocked the sender, muted the chat, or has it open.
 //
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -96,17 +96,17 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
     const m = msg as { conversation_id: string; sender_id: string; body: string; created_at: string; deleted_at: string | null } | null;
     if (!m || m.deleted_at || !isFresh(m.created_at)) return [];
     const [{ data: members }, { data: sender }, { data: convo }, { data: blockers }] = await Promise.all([
-      supabase.from('conversation_members').select('user_id, viewing_until').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
+      supabase.from('conversation_members').select('user_id, viewing_until, muted').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
       supabase.from('profiles').select('display_name').eq('id', m.sender_id).single(),
       supabase.from('conversations').select('type, group_id, groups(name)').eq('id', m.conversation_id).single(),
       supabase.from('user_blocks').select('blocker_id').eq('blocked_id', m.sender_id),
     ]);
     // People who blocked the sender get no push for their messages.
     const blockedBy = new Set(((blockers as { blocker_id: string }[] | null) ?? []).map((b) => b.blocker_id));
-    // Nor do members who have this chat on screen right now (set_conversation_viewing heartbeat).
+    // Nor do members who muted the chat or have it on screen right now (viewing heartbeat).
     const now = Date.now();
-    const recipients = ((members as { user_id: string; viewing_until: string | null }[] | null) ?? [])
-      .filter((r) => !r.viewing_until || new Date(r.viewing_until).getTime() <= now)
+    const recipients = ((members as { user_id: string; viewing_until: string | null; muted: boolean }[] | null) ?? [])
+      .filter((r) => !r.muted && (!r.viewing_until || new Date(r.viewing_until).getTime() <= now))
       .map((r) => r.user_id)
       .filter((uid) => !blockedBy.has(uid));
     const senderName = (sender as { display_name: string } | null)?.display_name ?? 'Someone';

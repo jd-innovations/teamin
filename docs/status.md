@@ -41,3 +41,11 @@ yet built (needs a Mac or EAS).
 
 Supabase project `team-joined` has a dev user matching the former mock user:
 `jordan@example.com` / `devpassword123` (admin). The email/password form only appears in `__DEV__`.
+
+## Next native build
+
+JS-only work keeps shipping to the current dev client. These wait for the next EAS build:
+
+- Expo package updates (expo-font + 10 Expo packages flagged by expo-doctor).
+- `expo-updates` (installed 2026-11-17) takes effect, so later JS changes can ship over the air.
+- Camera in chat ("Take photo"): add the expo-image-picker plugin with an `NSCameraUsageDescription`.
