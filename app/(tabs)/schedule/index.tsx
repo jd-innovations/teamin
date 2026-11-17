@@ -33,15 +33,15 @@ export default function ScheduleScreen() {
 
   return (
     <Screen background="secondary" scroll={false} padded={false}>
-      <View style={{ paddingBottom: theme.space[3] }}>
-        <DateStrip value={date} onChange={setDate} />
-      </View>
-      <View style={{ paddingBottom: theme.space[3] }}>
-        <CategoryChips categories={KIND_FILTERS} value={kind} onChange={setKind} />
-      </View>
-
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={
+          // Inside the list so the whole screen scrolls as one (lets the large title collapse).
+          <View style={{ marginHorizontal: -theme.space[5], paddingBottom: theme.space[3], gap: theme.space[3] }}>
+            <DateStrip value={date} onChange={setDate} />
+            <CategoryChips categories={KIND_FILTERS} value={kind} onChange={setKind} />
+          </View>
+        }
         data={dayEvents}
         keyExtractor={(e) => e.id}
         renderItem={({ item }) => <AgendaEventCard event={item} groupName={groupNames.get(item.groupId) ?? 'Group'} />}
