@@ -1,18 +1,24 @@
 // Team Joined `notify` edge function.
 //
-// Called by database triggers (app.notify) with { event, payload }. Resolves
-// recipients and their Expo push tokens with the service role, then sends
-// through Expo's push API. iOS only at launch; web tokens are ignored.
+// Called only by database triggers (app.notify) with { event, payload }, where
+// payload carries row ids and nothing else. Every request must carry the shared
+// secret from Vault in `x-notify-secret`; the function reads the same secret
+// through the service-role-only `notify_shared_secret` RPC. Sender, text and
+// recipients are always re-read from the database, never taken from the
+// request, and rows older than MAX_AGE_MS are ignored to limit replays.
 //
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+const MAX_AGE_MS = 5 * 60 * 1000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type Event =
-  | { event: 'message'; payload: { message_id: string; conversation_id: string; sender_id: string; body: string } }
+  | { event: 'message'; payload: { id: string } }
   | { event: 'group_join'; payload: { group_id: string; user_id: string } }
-  | { event: 'wallet_redemption'; payload: { redemption_id: string; code_id: string; user_id: string } };
+  | { event: 'wallet_redemption'; payload: { id: string } };
 
 interface PushMessage {
   to: string;
@@ -26,12 +32,54 @@ const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPAB
   auth: { persistSession: false },
 });
 
+let cachedSecret: string | null = null;
+
+async function sharedSecret(): Promise<string | null> {
+  if (cachedSecret) return cachedSecret;
+  const { data, error } = await supabase.rpc('notify_shared_secret');
+  if (error || typeof data !== 'string' || data.length < 32) return null;
+  cachedSecret = data;
+  return cachedSecret;
+}
+
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
+  const va = new Uint8Array(ha);
+  const vb = new Uint8Array(hb);
+  let diff = 0;
+  for (let i = 0; i < va.length; i++) diff |= va[i] ^ vb[i];
+  return diff === 0;
+}
+
+function parseEvent(raw: unknown): Event | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { event, payload } = raw as { event?: unknown; payload?: Record<string, unknown> };
+  if (!payload || typeof payload !== 'object') return null;
+  const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+  if ((event === 'message' || event === 'wallet_redemption') && isId(payload.id)) {
+    return { event, payload: { id: payload.id } };
+  }
+  if (event === 'group_join' && isId(payload.group_id) && isId(payload.user_id)) {
+    return { event, payload: { group_id: payload.group_id, user_id: payload.user_id } };
+  }
+  return null;
+}
+
+const isFresh = (ts: string | null | undefined) => !!ts && Date.now() - new Date(ts).getTime() <= MAX_AGE_MS;
+
+/** Expo tokens for these users, skipping web tokens and anyone who turned push off. */
 async function tokensFor(userIds: string[]): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
   if (userIds.length === 0) return map;
-  const { data, error } = await supabase.from('push_tokens').select('user_id, token').in('user_id', userIds).neq('platform', 'web');
+  const [{ data: tokens, error }, { data: optedOut }] = await Promise.all([
+    supabase.from('push_tokens').select('user_id, token').in('user_id', userIds).neq('platform', 'web'),
+    supabase.from('user_settings').select('user_id').in('user_id', userIds).eq('push_enabled', false),
+  ]);
   if (error) throw error;
-  for (const row of data as { user_id: string; token: string }[]) {
+  const off = new Set(((optedOut as { user_id: string }[] | null) ?? []).map((r) => r.user_id));
+  for (const row of tokens as { user_id: string; token: string }[]) {
+    if (off.has(row.user_id)) continue;
     map.set(row.user_id, [...(map.get(row.user_id) ?? []), row.token]);
   }
   return map;
@@ -39,38 +87,69 @@ async function tokensFor(userIds: string[]): Promise<Map<string, string[]>> {
 
 async function buildMessages(input: Event): Promise<PushMessage[]> {
   if (input.event === 'message') {
-    const { conversation_id, sender_id, body } = input.payload;
+    const { data: msg } = await supabase
+      .from('messages')
+      .select('conversation_id, sender_id, body, created_at, deleted_at')
+      .eq('id', input.payload.id)
+      .maybeSingle();
+    const m = msg as { conversation_id: string; sender_id: string; body: string; created_at: string; deleted_at: string | null } | null;
+    if (!m || m.deleted_at || !isFresh(m.created_at)) return [];
     const [{ data: members }, { data: sender }, { data: convo }] = await Promise.all([
-      supabase.from('conversation_members').select('user_id').eq('conversation_id', conversation_id).neq('user_id', sender_id),
-      supabase.from('profiles').select('display_name').eq('id', sender_id).single(),
-      supabase.from('conversations').select('type, group_id, groups(name)').eq('id', conversation_id).single(),
+      supabase.from('conversation_members').select('user_id').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
+      supabase.from('profiles').select('display_name').eq('id', m.sender_id).single(),
+      supabase.from('conversations').select('type, group_id, groups(name)').eq('id', m.conversation_id).single(),
     ]);
-    const recipients = (members as { user_id: string }[] | null)?.map((m) => m.user_id) ?? [];
+    const recipients = (members as { user_id: string }[] | null)?.map((r) => r.user_id) ?? [];
     const senderName = (sender as { display_name: string } | null)?.display_name ?? 'Someone';
     const groupName = (convo as { groups?: { name: string } | null } | null)?.groups?.name;
     const title = groupName ? `${senderName} in ${groupName}` : senderName;
+    const body = m.body.length > 140 ? `${m.body.slice(0, 139)}…` : m.body;
     const tokens = await tokensFor(recipients);
-    return recipients.flatMap((uid) => (tokens.get(uid) ?? []).map((to) => ({ to, title, body, data: { url: `/conversations/${conversation_id}` }, sound: 'default' as const })));
+    return recipients.flatMap((uid) =>
+      (tokens.get(uid) ?? []).map((to) => ({ to, title, body, data: { url: `/conversations/${m.conversation_id}` }, sound: 'default' as const })),
+    );
   }
 
   if (input.event === 'group_join') {
     const { group_id, user_id } = input.payload;
+    const { data: row } = await supabase
+      .from('group_members')
+      .select('role, joined_at')
+      .eq('group_id', group_id)
+      .eq('user_id', user_id)
+      .maybeSingle();
+    const r = row as { role: string; joined_at: string } | null;
+    if (!r || r.role !== 'member' || !isFresh(r.joined_at)) return [];
     const [{ data: admins }, { data: joiner }, { data: group }] = await Promise.all([
       supabase.from('group_members').select('user_id').eq('group_id', group_id).eq('role', 'admin').neq('user_id', user_id),
       supabase.from('profiles').select('display_name').eq('id', user_id).single(),
       supabase.from('groups').select('name').eq('id', group_id).single(),
     ]);
-    const recipients = (admins as { user_id: string }[] | null)?.map((m) => m.user_id) ?? [];
+    const recipients = (admins as { user_id: string }[] | null)?.map((a) => a.user_id) ?? [];
     const tokens = await tokensFor(recipients);
     const body = `${(joiner as { display_name: string } | null)?.display_name ?? 'Someone'} joined ${(group as { name: string } | null)?.name ?? 'your group'}`;
     return recipients.flatMap((uid) => (tokens.get(uid) ?? []).map((to) => ({ to, title: 'New member', body, data: { url: `/groups/${group_id}` } })));
   }
 
   if (input.event === 'wallet_redemption') {
-    const { code_id, user_id } = input.payload;
-    const [{ data: code }, tokens] = await Promise.all([supabase.from('promo_codes').select('title, discount_text').eq('id', code_id).single(), tokensFor([user_id])]);
+    const { data: row } = await supabase
+      .from('wallet_redemptions')
+      .select('code_id, user_id, redeemed_at')
+      .eq('id', input.payload.id)
+      .maybeSingle();
+    const r = row as { code_id: string; user_id: string; redeemed_at: string } | null;
+    if (!r || !isFresh(r.redeemed_at)) return [];
+    const [{ data: code }, tokens] = await Promise.all([
+      supabase.from('promo_codes').select('title, discount_text').eq('id', r.code_id).single(),
+      tokensFor([r.user_id]),
+    ]);
     const c = code as { title: string; discount_text: string } | null;
-    return (tokens.get(user_id) ?? []).map((to) => ({ to, title: 'Code redeemed', body: `${c?.title ?? 'Your code'} (${c?.discount_text ?? ''}) is in your wallet.`, data: { url: '/wallet' } }));
+    return (tokens.get(r.user_id) ?? []).map((to) => ({
+      to,
+      title: 'Code redeemed',
+      body: `${c?.title ?? 'Your code'} (${c?.discount_text ?? ''}) is in your wallet.`,
+      data: { url: '/wallet' },
+    }));
   }
 
   return [];
@@ -79,12 +158,19 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
-  let input: Event;
-  try {
-    input = (await req.json()) as Event;
-  } catch {
-    return new Response('Bad request', { status: 400 });
+  const expected = await sharedSecret();
+  const given = req.headers.get('x-notify-secret') ?? '';
+  if (!expected || !(await timingSafeEqual(given, expected))) {
+    return new Response('Unauthorized', { status: 401 });
   }
+
+  let input: Event | null;
+  try {
+    input = parseEvent(await req.json());
+  } catch {
+    input = null;
+  }
+  if (!input) return new Response('Bad request', { status: 400 });
 
   try {
     const messages = await buildMessages(input);

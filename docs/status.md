@@ -25,13 +25,10 @@ yet built (needs a Mac or EAS).
   build installed on a registered iPhone and running against the local dev server.
 - ~~Upload an APNs key to EAS~~ Done 2026-11-13: the iPhone registered a push token and received a
   test push through Expo's push API (receipt "ok").
-- Apple sign-in on device: **blocked on Apple's side** (paused 2026-11-15). The native sheet fails
-  with "Sign Up Not Completed" before any request reaches Supabase. Verified correct: build
-  entitlement `com.apple.developer.applesignin` (team ZSH27U747N), App ID capability as primary,
-  fresh provisioning profiles, agreements accepted, Supabase Apple provider + client ID, device
-  (Sign in with Apple works in other apps). Tried: capability off/on + rebuild. Next options: read the
-  device log (libimobiledevice) for Apple's real error, or Apple Developer Support. Developer
-  sign-in works meanwhile.
+- ~~Apple sign-in on device~~ Done 2026-11-16: native Sign in with Apple creates the Supabase user
+  and profile. Apple's "Sign Up Not Completed" sheet cleared on its own after the nonce build; the
+  last blocker was a typo in the Supabase Apple provider's Client IDs (bundle id missing its final
+  "d"), which Supabase reported as "Unacceptable audience in id_token".
 - Supabase Auth: enable the Apple provider; optionally enable leaked-password protection.
 - Decide the domain (joinnapp.com vs joinn.app): trim `associatedDomains`, fill Team ID in
   `public/.well-known/apple-app-site-association`, deploy the web export there.

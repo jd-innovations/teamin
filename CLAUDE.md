@@ -110,8 +110,12 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   runs with the service role, resolves recipients, and calls Expo's push API. Verified end to end:
   `net._http_response` shows the function's `{"sent":n}` reply. Redeploy with the Supabase MCP or
   `supabase functions deploy notify`.
-- The anon key in `app.notify()` is only there to pass the function's JWT check; it is public anyway.
-  Phase 8 could switch to a dedicated webhook secret header.
+- `notify` trusts only the `x-notify-secret` header: a random secret in Vault (`notify_secret`),
+  sent by `app.notify()` and read by the function through the service-role-only RPC
+  `notify_shared_secret()`. Triggers send row ids only; the function re-reads the row (sender, text,
+  recipients), skips rows older than 5 minutes or deleted, and honors `user_settings.push_enabled`.
+  The anon key in `app.notify()` only passes the platform JWT gate. The function caches the secret per
+  warm instance, so after rotating it in Vault, redeploy the function.
 - Notification taps carry `data.url` and are routed in `app/_layout.tsx`. Local event reminders
   (Phase 3) stay on-device; they carry `eventId` and route the same way.
 - Universal Links: `ios.associatedDomains` lists both candidate domains; `public/.well-known/
