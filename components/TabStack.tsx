@@ -1,7 +1,8 @@
-import { Stack, type Href } from 'expo-router';
+import { Stack, useRouter, type Href } from 'expo-router';
 import React from 'react';
 import { Platform, View } from 'react-native';
 
+import { useMessages } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
 import { HeaderButton } from './HeaderButton';
@@ -17,9 +18,17 @@ export interface TabStackProps {
  * The stack every tab lives in, so all five tabs share one header: a large
  * title on iOS, Messages top right with its unread badge, and a "+" where the
  * tab creates something. Detail screens push on the root stack above the tabs.
+ *
+ * iOS uses native bar button items, each with its own glass background and a gap
+ * between them, so "+" and Messages are separate targets (a single custom view
+ * puts both in one capsule, close enough to mis-tap). The unread count is the
+ * native item badge. Web keeps the React buttons.
  */
 export function TabStack({ title, add }: TabStackProps) {
   const theme = useTheme();
+  const router = useRouter();
+  // Muted and archived chats don't count toward the badge.
+  const { unreadTotal: unread } = useMessages();
 
   return (
     <Stack
@@ -40,6 +49,41 @@ export function TabStack({ title, add }: TabStackProps) {
         name="index"
         options={{
           title,
+          ...(Platform.OS === 'ios'
+            ? {
+                unstable_headerRightItems: () => [
+                  ...(add
+                    ? [
+                        {
+                          type: 'button' as const,
+                          label: add.label,
+                          accessibilityLabel: add.label,
+                          icon: { type: 'sfSymbol' as const, name: 'plus' as const },
+                          sharesBackground: false,
+                          onPress: () => router.push(add.href),
+                        },
+                        { type: 'spacing' as const, spacing: theme.space[3] },
+                      ]
+                    : []),
+                  {
+                    type: 'button' as const,
+                    label: 'Messages',
+                    accessibilityLabel: unread > 0 ? `Messages, ${unread} unread` : 'Messages',
+                    icon: { type: 'sfSymbol' as const, name: 'bubble.left' as const },
+                    sharesBackground: false,
+                    onPress: () => router.push('/messages'),
+                    ...(unread > 0
+                      ? {
+                          badge: {
+                            value: unread > 9 ? '9+' : String(unread),
+                            style: { color: theme.color.text.inverse, backgroundColor: theme.color.surface.inverse },
+                          },
+                        }
+                      : null),
+                  },
+                ],
+              }
+            : null),
           headerRight: () => (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               {add ? <HeaderButton icon="add" href={add.href} accessibilityLabel={add.label} /> : null}
