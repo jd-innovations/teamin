@@ -94,7 +94,14 @@ const EMPTY_PROFILE: MyDirectoryProfile = {
   sports: [],
 };
 
+/** Set when a moderator hid your entry from search. */
+export interface DirectoryModeration {
+  hiddenAt: string;
+  reason: string;
+}
+
 interface Repository {
+  loadModeration(userId: string): Promise<DirectoryModeration | null>;
   loadMine(userId: string): Promise<MyDirectoryProfile>;
   saveMine(userId: string, profile: MyDirectoryProfile): Promise<MyDirectoryProfile>;
   search(filter: DirectoryFilter, origin: Origin | null, limit: number): Promise<DirectoryPerson[]>;
@@ -119,6 +126,9 @@ function haversineKm(a: Origin, b: Origin): number {
 function createMockRepository(): Repository {
   let mine = { ...EMPTY_PROFILE };
   return {
+    async loadModeration() {
+      return null;
+    },
     async loadMine() {
       return mine;
     },
@@ -184,6 +194,12 @@ const toMine = (r: MineRow | null): MyDirectoryProfile =>
 function createSupabaseRepository(client: NonNullable<typeof supabase>): Repository {
   const columns = 'listed, adult_confirmed_at, role, bio, area_name, latitude, longitude, sports';
   return {
+    async loadModeration(userId) {
+      const { data, error } = await client.from('directory_moderation').select('hidden_at, reason').eq('user_id', userId).maybeSingle();
+      if (error) throw error;
+      const row = data as { hidden_at: string | null; reason: string } | null;
+      return row?.hidden_at ? { hiddenAt: row.hidden_at, reason: row.reason } : null;
+    },
     async loadMine(userId) {
       const { data, error } = await client.from('directory_profiles').select(columns).eq('user_id', userId).maybeSingle();
       if (error) throw error;
@@ -258,11 +274,13 @@ export function formatMiles(km: number): string {
 /** Your own directory entry: load once, save explicitly. */
 export function useMyDirectoryProfile(): {
   profile: MyDirectoryProfile | null;
+  moderation: DirectoryModeration | null;
   error: string | null;
   save: (next: MyDirectoryProfile) => Promise<void>;
 } {
   const { user } = useSession();
   const [profile, setProfile] = useState<MyDirectoryProfile | null>(null);
+  const [moderation, setModeration] = useState<DirectoryModeration | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -271,6 +289,10 @@ export function useMyDirectoryProfile(): {
       .loadMine(user.id)
       .then((p) => active && setProfile(p))
       .catch(() => active && setError('Could not load your directory profile.'));
+    repository
+      .loadModeration(user.id)
+      .then((m) => active && setModeration(m))
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -284,5 +306,5 @@ export function useMyDirectoryProfile(): {
     [user.id],
   );
 
-  return { profile, error, save };
+  return { profile, moderation, error, save };
 }

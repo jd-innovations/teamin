@@ -29,6 +29,14 @@ sport, skill, role and distance; message from a profile.
   per person (`conversations.created_by`); existing chats always reopen. Block and report are on the
   profile screen.
 
+## Moderation
+
+- Admins can hide a person from search without banning them (`directory_moderation`, written only by
+  `admin_set_directory_hidden()`). It lives outside `directory_profiles`, so the owner can't clear it by
+  editing, unlisting or recreating their entry. The owner sees that they were hidden and the reason;
+  reasons are written for them and never quote a report.
+- The admin view shows entries without coordinates; admins don't need anyone's area on a map.
+
 ## Abuse twins
 
 - Browse the directory → scrape everyone's area: only opted-in adults, ~1 km areas, signed-in only.

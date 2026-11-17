@@ -361,3 +361,129 @@ export async function resolveContentReport(reportId: string, status: 'actioned' 
   const { error } = await client().from('content_reports').update({ status, resolved_at: new Date().toISOString(), resolved_by: resolvedBy }).eq('id', reportId);
   if (error) throw error;
 }
+
+// ---------------------------------------------------------------------------
+// Directory moderation
+// ---------------------------------------------------------------------------
+
+export interface AdminDirectoryEntry {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  bannedAt: string | null;
+  listed: boolean;
+  adultConfirmed: boolean;
+  role: string;
+  bio: string;
+  areaName: string;
+  sports: { sport: string; skill: string }[];
+  updatedAt: string;
+  hiddenAt: string | null;
+  hiddenReason: string;
+  openReports: number;
+}
+
+interface DirectoryRow {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  banned_at: string | null;
+  listed: boolean;
+  adult_confirmed_at: string | null;
+  role: string;
+  bio: string;
+  area_name: string;
+  sports: { sport: string; skill: string }[] | null;
+  updated_at: string;
+  hidden_at: string | null;
+  hidden_reason: string;
+  open_reports: number;
+}
+
+export async function listDirectoryEntries(): Promise<AdminDirectoryEntry[]> {
+  const { data, error } = await client().from('admin_directory').select('*').order('updated_at', { ascending: false }).limit(500);
+  if (error) throw error;
+  return (data as DirectoryRow[]).map((r) => ({
+    userId: r.user_id,
+    displayName: r.display_name,
+    avatarUrl: r.avatar_url,
+    bannedAt: r.banned_at,
+    listed: r.listed,
+    adultConfirmed: r.adult_confirmed_at !== null,
+    role: r.role,
+    bio: r.bio,
+    areaName: r.area_name,
+    sports: r.sports ?? [],
+    updatedAt: r.updated_at,
+    hiddenAt: r.hidden_at,
+    hiddenReason: r.hidden_reason,
+    openReports: Number(r.open_reports ?? 0),
+  }));
+}
+
+/** Hide or unhide someone in directory search. They keep their account and can still see their entry. */
+export async function setDirectoryHidden(userId: string, hidden: boolean, reason = ''): Promise<void> {
+  const { error } = await client().rpc('admin_set_directory_hidden', { p_user_id: userId, p_hidden: hidden, p_reason: reason });
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Marketplace offers (read-only)
+// ---------------------------------------------------------------------------
+
+export type AdminOfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'countered' | 'expired';
+
+export interface AdminOffer {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  listingStatus: AdminListing['status'];
+  buyerId: string;
+  buyerName: string;
+  sellerId: string;
+  sellerName: string;
+  madeBy: 'buyer' | 'seller';
+  amountCents: number;
+  askingCents: number;
+  status: AdminOfferStatus;
+  createdAt: string;
+  respondedAt: string | null;
+}
+
+interface OfferRow {
+  id: string;
+  listing_id: string;
+  listing_title: string;
+  listing_status: AdminListing['status'];
+  buyer_id: string;
+  buyer_name: string;
+  seller_id: string;
+  seller_name: string;
+  made_by: 'buyer' | 'seller';
+  amount_cents: number;
+  asking_cents: number;
+  status: AdminOfferStatus;
+  created_at: string;
+  responded_at: string | null;
+}
+
+export async function listOffers(): Promise<AdminOffer[]> {
+  const { data, error } = await client().from('admin_offers').select('*').order('created_at', { ascending: false }).limit(300);
+  if (error) throw error;
+  return (data as OfferRow[]).map((r) => ({
+    id: r.id,
+    listingId: r.listing_id,
+    listingTitle: r.listing_title,
+    listingStatus: r.listing_status,
+    buyerId: r.buyer_id,
+    buyerName: r.buyer_name,
+    sellerId: r.seller_id,
+    sellerName: r.seller_name,
+    madeBy: r.made_by,
+    amountCents: r.amount_cents,
+    askingCents: r.asking_cents,
+    status: r.status,
+    createdAt: r.created_at,
+    respondedAt: r.responded_at,
+  }));
+}

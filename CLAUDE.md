@@ -275,3 +275,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   keeps the list. Distance origin is the person's own directory area, else rounded device location.
 - Entry points: Groups tab ("Find players and coaches") and Me (Find people / Directory profile).
 - New direct chats are capped at 20 a day (`conversations.created_by`).
+- Moderation: `directory_moderation` (separate table, so editing or recreating an entry can't clear a
+  hide) is written only by `admin_set_directory_hidden()`; `search_directory` skips hidden people. The
+  owner reads their own row and sees a "Hidden by a moderator" card with the reason, so reasons must
+  never quote a report. Admin pages: `app/admin/directory.tsx` (view `admin_directory`, no coordinates)
+  and the read-only `app/admin/offers.tsx` (view `admin_offers`). Chat mute/archive are personal
+  preferences and deliberately not shown to admins.

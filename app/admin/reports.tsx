@@ -9,6 +9,7 @@ import {
   removeMessage,
   resolveContentReport,
   resolveReport,
+  setDirectoryHidden,
   setListingStatus,
   type AdminContentReport,
   type AdminReport,
@@ -197,6 +198,21 @@ function ContentReportRow({ report, onChanged }: { report: AdminContentReport; o
               onPress={() =>
                 void run('remove', async () => {
                   await setListingStatus(report.listingId!, 'removed');
+                  await resolveContentReport(report.reportId, 'actioned', user.id);
+                })
+              }
+            />
+          ) : null}
+          {!isListing && !report.reportedUserBannedAt ? (
+            <Button
+              label="Hide from directory"
+              variant="secondary"
+              size="sm"
+              loading={busy === 'hide'}
+              onPress={() =>
+                void run('hide', async () => {
+                  // The hidden person sees this reason, so never echo the reporter's words.
+                  await setDirectoryHidden(report.reportedUserId, true, 'Reported by members and reviewed by a moderator');
                   await resolveContentReport(report.reportId, 'actioned', user.id);
                 })
               }

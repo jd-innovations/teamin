@@ -15,7 +15,7 @@ const MAX_SPORTS = 8;
 export default function DirectoryProfileEditScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { profile, error: loadError, save } = useMyDirectoryProfile();
+  const { profile, moderation, error: loadError, save } = useMyDirectoryProfile();
   const [draft, setDraft] = useState<MyDirectoryProfile | null>(null);
   const [picked, setPicked] = useState<PickedLocation | null>(null);
   const [mapRemoved, setMapRemoved] = useState(false);
@@ -70,6 +70,16 @@ export default function DirectoryProfileEditScreen() {
   return (
     <Screen background="secondary">
       <Stack.Screen options={{ title: 'Directory profile' }} />
+
+      {moderation ? (
+        <Card variant="sunken" style={{ marginBottom: theme.space[6], gap: theme.space[1] }}>
+          <AppText variant="bodyStrong">Hidden by a moderator</AppText>
+          <AppText variant="bodySmall" color="secondary">
+            {moderation.reason ? `${moderation.reason}. ` : ''}Other people can't find you in the directory right now, even if listing is on. Your
+            account, chats and groups are not affected.
+          </AppText>
+        </Card>
+      ) : null}
 
       <SettingsGroup label="Visibility">
         <ToggleRow

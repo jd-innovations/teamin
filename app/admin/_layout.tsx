@@ -7,12 +7,17 @@ import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useTheme } from '@/theme';
 
-const NAV: { href: '/admin' | '/admin/codes' | '/admin/users' | '/admin/groups' | '/admin/listings' | '/admin/reports'; label: string }[] = [
+const NAV: {
+  href: '/admin' | '/admin/codes' | '/admin/users' | '/admin/groups' | '/admin/listings' | '/admin/offers' | '/admin/directory' | '/admin/reports';
+  label: string;
+}[] = [
   { href: '/admin', label: 'Overview' },
   { href: '/admin/codes', label: 'Promo codes' },
   { href: '/admin/users', label: 'Users' },
   { href: '/admin/groups', label: 'Groups' },
   { href: '/admin/listings', label: 'Marketplace' },
+  { href: '/admin/offers', label: 'Offers' },
+  { href: '/admin/directory', label: 'Directory' },
   { href: '/admin/reports', label: 'Reports' },
 ];
 
