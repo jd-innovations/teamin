@@ -1,65 +1,46 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { View } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 
-import { HeaderButton } from '@/components';
 import { useTheme } from '@/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-const TABS: {
-  name: string;
-  title: string;
-  icon: IconName;
-  iconActive: IconName;
-  addHref?: '/groups/create' | '/events/create' | '/listings/create';
-  addLabel?: string;
-  /** Me already surfaces Wallet and Settings itself, so it gets no header actions of its own. */
-  hideHeaderActions?: boolean;
-  /** Home builds its own greeting/icon row in-screen instead of a native header. */
-  hideHeader?: boolean;
-}[] = [
-  { name: 'index', title: 'Home', icon: 'home-outline', iconActive: 'home', hideHeader: true },
-  { name: 'groups', title: 'Groups', icon: 'people-outline', iconActive: 'people', addHref: '/groups/create', addLabel: 'Create group' },
-  { name: 'schedule', title: 'Schedule', icon: 'calendar-outline', iconActive: 'calendar', addHref: '/events/create', addLabel: 'New event' },
-  { name: 'messages', title: 'Messages', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
-  // Marketplace's "add" action is a floating Sell button on the screen itself, not a header icon.
+const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
+  { name: '(home)', title: 'Home', icon: 'home-outline', iconActive: 'home' },
+  { name: 'groups', title: 'Groups', icon: 'people-outline', iconActive: 'people' },
+  { name: 'schedule', title: 'Schedule', icon: 'calendar-outline', iconActive: 'calendar' },
   { name: 'marketplace', title: 'Marketplace', icon: 'storefront-outline', iconActive: 'storefront' },
-  { name: 'me', title: 'Me', icon: 'person-circle-outline', iconActive: 'person-circle', hideHeaderActions: true },
+  { name: 'me', title: 'Me', icon: 'person-circle-outline', iconActive: 'person-circle' },
 ];
 
 /**
- * Home, the four core areas, and Me. Bottom tab bar on every platform,
- * icon-above-label. Wallet and Settings are reachable from every tab's
- * header except Me, which folds both of those in as sections on the page
- * itself.
+ * Web and default tab bar (iOS uses _layout.ios.tsx with the native bar).
+ * Bottom bar on narrow windows, a left sidebar on wide web windows. Each tab
+ * is its own stack (see TabStack) that supplies the header, so the tab
+ * navigator shows none.
  */
 export default function TabsLayout() {
   const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const sidebar = Platform.OS === 'web' && width >= theme.layout.sidebarBreakpoint;
 
   return (
     <Tabs
       screenOptions={{
-        tabBarPosition: 'bottom',
+        headerShown: false,
+        tabBarPosition: sidebar ? 'left' : 'bottom',
         tabBarActiveTintColor: theme.color.nav.itemActive,
         tabBarInactiveTintColor: theme.color.nav.itemInactive,
         tabBarStyle: {
           backgroundColor: theme.color.nav.background,
           borderTopColor: theme.color.nav.border,
           borderBottomColor: theme.color.nav.border,
+          borderRightColor: theme.color.nav.border,
         },
-        tabBarLabelPosition: 'below-icon',
-        headerStyle: { backgroundColor: theme.color.nav.background },
-        headerTintColor: theme.color.text.primary,
-        headerShadowVisible: false,
+        tabBarLabelPosition: sidebar ? 'beside-icon' : 'below-icon',
         sceneStyle: { backgroundColor: theme.color.background.primary },
-        headerRight: () => (
-          <View style={{ flexDirection: 'row', paddingRight: theme.space[3] }}>
-            <HeaderButton icon="wallet-outline" href="/wallet" accessibilityLabel="Wallet" />
-            <HeaderButton icon="settings-outline" href="/settings" accessibilityLabel="Settings" />
-          </View>
-        ),
       }}
     >
       {TABS.map((tab) => (
@@ -68,26 +49,7 @@ export default function TabsLayout() {
           name={tab.name}
           options={{
             title: tab.title,
-            tabBarIcon: ({ color, size, focused }) => (
-              <Ionicons name={focused ? tab.iconActive : tab.icon} size={size} color={color} />
-            ),
-            ...(tab.hideHeader ? { headerShown: false } : null),
-            // Tabs with a create action get a leading "+"; Wallet/Settings stay on every
-            // tab except Me (which already contains both); everything else uses the
-            // screenOptions default (Wallet + Settings only).
-            ...(tab.hideHeaderActions
-              ? { headerRight: () => null }
-              : tab.addHref
-                ? {
-                    headerRight: () => (
-                      <View style={{ flexDirection: 'row', paddingRight: theme.space[3] }}>
-                        <HeaderButton icon="add" href={tab.addHref!} accessibilityLabel={tab.addLabel ?? 'Add'} />
-                        <HeaderButton icon="wallet-outline" href="/wallet" accessibilityLabel="Wallet" />
-                        <HeaderButton icon="settings-outline" href="/settings" accessibilityLabel="Settings" />
-                      </View>
-                    ),
-                  }
-                : null),
+            tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? tab.iconActive : tab.icon} size={size} color={color} />,
           }}
         />
       ))}

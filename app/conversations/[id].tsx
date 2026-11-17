@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { AppText, BlockUserSheet, Button, MessageBubble, MessageMenu, ReportSheet, Screen, Sheet, type MessageMenuAction } from '@/components';
+import { AppText, BlockUserSheet, Button, MenuHint, MessageBubble, MessageMenu, ReportSheet, Screen, Sheet, type MessageMenuAction } from '@/components';
 import { useConversation, useMessages, type Message } from '@/lib/messages';
 import { useSafety, type BlockedUser } from '@/lib/safety';
 import { useSession } from '@/lib/session';
@@ -127,6 +127,7 @@ export default function ConversationScreen() {
                 </MessageMenu>
               );
             }}
+            ListHeaderComponent={messages.length > 0 ? <MenuHint /> : null}
             ListEmptyComponent={
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.space[8] }}>
                 <AppText color="secondary" align="center">

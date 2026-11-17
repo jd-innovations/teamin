@@ -41,6 +41,7 @@ export default function ScheduleScreen() {
       </View>
 
       <FlatList
+        contentInsetAdjustmentBehavior="automatic"
         data={dayEvents}
         keyExtractor={(e) => e.id}
         renderItem={({ item }) => <AgendaEventCard event={item} groupName={groupNames.get(item.groupId) ?? 'Group'} />}

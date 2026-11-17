@@ -1,31 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import Constants from 'expo-constants';
 import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
-import { AppText, Avatar, Button, Card, OptionList, Screen, SettingsRow, Toggle, WalletEntryCard, type Option } from '@/components';
+import { AppearancePicker, AppText, Avatar, Button, Card, Screen, SettingsGroup, SettingsRow, TextSizePicker, Toggle } from '@/components';
 import { uploadAvatar } from '@/lib/profile';
 import { usePushPreference } from '@/lib/pushPreference';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useWallet } from '@/lib/wallet';
-import { useFontScale, useTheme, useThemeContext, type FontScalePreference, type ThemePreference } from '@/theme';
+import { useTheme } from '@/theme';
 
-const THEME_OPTIONS: Option<ThemePreference>[] = [
-  { value: 'system', label: 'System', description: 'Follow the device appearance' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-];
-
-const FONT_OPTIONS: Option<FontScalePreference>[] = [
-  { value: 'default', label: 'Default', description: 'Uses your device text size' },
-  { value: 'large', label: 'Large' },
-  { value: 'extraLarge', label: 'Extra Large' },
-];
-
-const WALLET_PREVIEW_COUNT = 3;
+const APP_VERSION = Constants.expoConfig?.version ?? '';
 
 /**
  * Profile + settings hub. Consolidates what used to be the standalone
@@ -44,8 +33,6 @@ export default function MeScreen() {
   const { user, signOut } = useSession();
   const { myGroups } = useGroups();
   const { entries: walletEntries } = useWallet();
-  const { preference: themePref, setPreference: setThemePref } = useThemeContext();
-  const { preference: fontPref, setPreference: setFontPref } = useFontScale();
   const pushPref = usePushPreference();
   const router = useRouter();
 
@@ -53,49 +40,44 @@ export default function MeScreen() {
     <Screen background="secondary">
       <ProfileHeader />
 
-      <Card style={{ flexDirection: 'row', marginBottom: theme.space[7] }}>
-        <Stat value={myGroups.length} label="Teams" />
-        <View style={{ width: theme.borderWidth.thin, backgroundColor: theme.color.border.default }} />
-        <Stat value={walletEntries.length} label="Codes redeemed" />
-      </Card>
+      <SettingsGroup label="Teams & rewards">
+        <SettingsRow icon="people-outline" label="My teams" value={String(myGroups.length)} onPress={() => router.push('/groups')} />
+        <SettingsRow
+          icon="wallet-outline"
+          label="Wallet"
+          value={walletEntries.length === 0 ? undefined : `${walletEntries.length} redeemed`}
+          onPress={() => router.push('/wallet')}
+          showDivider={false}
+        />
+      </SettingsGroup>
 
-      <WalletPreview entries={walletEntries} />
-
-      <SectionTitle>Appearance</SectionTitle>
-      <OptionList options={THEME_OPTIONS} value={themePref} onChange={setThemePref} />
-
-      <SectionTitle style={{ marginTop: theme.space[7] }}>Text size</SectionTitle>
-      <OptionList options={FONT_OPTIONS} value={fontPref} onChange={setFontPref} />
-      <AppText variant="bodySmall" color="tertiary" style={{ marginTop: theme.space[3], marginBottom: theme.space[7] }}>
-        Large and Extra Large scale on top of your device text size.
-      </AppText>
-
-      <SectionTitle>Notifications</SectionTitle>
-      <Card style={{ marginBottom: theme.space[7] }}>
+      <SettingsGroup label="Settings">
         <Pressable
           accessibilityRole="switch"
           accessibilityState={{ checked: pushPref.enabled, disabled: !pushPref.isReady }}
           accessibilityLabel="Push notifications"
           onPress={() => pushPref.setEnabled(!pushPref.enabled)}
           disabled={!pushPref.isReady}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
         >
-          <Ionicons name={pushPref.enabled ? 'notifications' : 'notifications-outline'} size={theme.space[7]} color={theme.color.icon.primary} />
+          <Ionicons name={pushPref.enabled ? 'notifications' : 'notifications-outline'} size={theme.space[6]} color={theme.color.icon.secondary} />
           <View style={{ flex: 1 }}>
-            <AppText variant="bodyStrong">Push notifications</AppText>
-            <AppText variant="bodySmall" color="secondary">
+            <AppText>Push notifications</AppText>
+            <AppText variant="caption" color="secondary">
               {Platform.OS === 'web' ? 'Saved for when notifications reach the web app.' : 'New messages, group joins, and wallet redemptions.'}
             </AppText>
           </View>
           <Toggle on={pushPref.enabled} />
         </Pressable>
-      </Card>
+        <AppearancePicker />
+        <TextSizePicker />
+      </SettingsGroup>
 
-      <SectionTitle>More</SectionTitle>
-      <Card padded={false} style={{ marginBottom: theme.space[7] }}>
+      <SettingsGroup label="About">
         <SettingsRow icon="shield-checkmark-outline" label="Privacy & Safety" onPress={() => router.push('/settings/privacy')} />
-        <SettingsRow icon="help-circle-outline" label="Help & Support" onPress={() => router.push('/settings/help')} showDivider={false} />
-      </Card>
+        <SettingsRow icon="help-circle-outline" label="Help & Support" onPress={() => router.push('/settings/help')} />
+        <SettingsRow icon="information-circle-outline" label="Version" value={APP_VERSION} showDivider={false} />
+      </SettingsGroup>
 
       {user.role === 'admin' && Platform.OS === 'web' ? (
         <Link href="/admin" asChild>
@@ -140,7 +122,7 @@ function ProfileHeader() {
   }
 
   return (
-    <View style={{ alignItems: 'center', marginBottom: theme.space[6] }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], marginBottom: theme.space[7] }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Change profile photo"
@@ -174,63 +156,16 @@ function ProfileHeader() {
           ) : null}
         </View>
       </Pressable>
-      <AppText variant="title" style={{ marginTop: theme.space[4] }}>
-        {user.displayName}
-      </AppText>
-      <AppText variant="bodySmall" color="secondary">
-        {user.email}
-      </AppText>
-      {error ? (
-        <AppText variant="caption" style={{ marginTop: theme.space[2] }}>
-          {error}
+      <View style={{ flex: 1, gap: theme.space[1] }}>
+        <AppText variant="title" numberOfLines={1}>
+          {user.displayName}
         </AppText>
-      ) : null}
-    </View>
-  );
-}
-
-function Stat({ value, label }: { value: number; label: string }) {
-  const theme = useTheme();
-  return (
-    <View style={{ flex: 1, alignItems: 'center', paddingVertical: theme.space[2] }}>
-      <AppText variant="title">{value}</AppText>
-      <AppText variant="bodySmall" color="secondary">
-        {label}
-      </AppText>
-    </View>
-  );
-}
-
-function WalletPreview({ entries }: { entries: ReturnType<typeof useWallet>['entries'] }) {
-  const theme = useTheme();
-  const preview = entries.slice(0, WALLET_PREVIEW_COUNT);
-  // Wide enough to read comfortably, derived from the space scale rather than a raw pixel guess.
-  const cardWidth = theme.space[11] * 4;
-
-  return (
-    <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: theme.space[3] }}>
-        <AppText variant="heading">Wallet</AppText>
-        <Link href="/wallet" asChild>
-          <Pressable accessibilityRole="link" hitSlop={theme.space[3]} style={{ minHeight: theme.layout.minTouchTarget, justifyContent: 'center' }}>
-            <AppText variant="label">View all</AppText>
-          </Pressable>
-        </Link>
+        <AppText variant="bodySmall" color="secondary" numberOfLines={1}>
+          {user.email}
+        </AppText>
+        {error ? <AppText variant="caption">{error}</AppText> : null}
       </View>
-      {preview.length === 0 ? (
-        <Card style={{ marginBottom: theme.space[7] }}>
-          <AppText color="secondary">No codes redeemed yet. Redeem one from the Wallet screen.</AppText>
-        </Card>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space[3], paddingBottom: theme.space[7] }}>
-          {preview.map((entry) => (
-            <View key={entry.redemptionId} style={{ width: cardWidth }}>
-              <WalletEntryCard entry={entry} />
-            </View>
-          ))}
-        </ScrollView>
-      )}
-    </>
+    </View>
   );
 }
 

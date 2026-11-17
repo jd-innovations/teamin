@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Link } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, TextInput, View, type ViewStyle, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, RefreshControl, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { AppText, Button, Card, CategoryChips, ListingCard, Screen } from '@/components';
 import { useListings } from '@/lib/listings';
@@ -58,6 +57,7 @@ export default function MarketplaceScreen() {
       </View>
 
       <FlatList
+        contentInsetAdjustmentBehavior="automatic"
         key={columns}
         data={listings}
         numColumns={columns}
@@ -67,66 +67,11 @@ export default function MarketplaceScreen() {
             <ListingCard listing={item} isFavorited={favoriteIds.has(item.id)} onToggleFavorite={() => void toggleFavorite(item.id)} />
           </View>
         )}
-        contentContainerStyle={{ paddingHorizontal: theme.space[3], paddingBottom: theme.space[10] + theme.space[6], flexGrow: 1 }}
+        contentContainerStyle={{ paddingHorizontal: theme.space[3], paddingBottom: theme.space[6], flexGrow: 1 }}
         ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refresh} /> : <EmptyState hasFilter={Boolean(filter.query || filter.categoryId)} />}
         refreshControl={<RefreshControl refreshing={isLoading && listings.length > 0} onRefresh={refresh} tintColor={theme.color.icon.secondary} />}
       />
-      <SellFab />
     </Screen>
-  );
-}
-
-/** Floating action button so "sell something" stays reachable while scrolling the grid. */
-function SellFab() {
-  const theme = useTheme();
-  return (
-    // The positioning lives on this plain View, not on the Pressable a Link wraps via
-    // asChild — Link's prop cloning does not reliably carry a function-form `style`
-    // (including position) through onto the rendered element.
-    //
-    // On web, Screen's non-scrolling mode does not clip content to the viewport (the
-    // whole page grows and the browser scrolls, rather than the list scrolling inside a
-    // fixed-height box), so "absolute" would anchor to the full scrollable content
-    // height, not the visible screen — hence "fixed" on web specifically.
-    <View
-      style={{
-        position: Platform.OS === 'web' ? ('fixed' as ViewStyle['position']) : 'absolute',
-        right: theme.space[5],
-        bottom: theme.space[5],
-      }}
-    >
-      <Link href="/listings/create" asChild>
-        {/* children-as-function, not a style function: a Link-wrapped Pressable does not
-            reliably forward a function-form `style` prop (confirmed — width and position
-            both silently failed to apply that way), but the children render-prop is the
-            pattern already proven reliable everywhere else (GroupCard, EventCard, ...). */}
-        <Pressable accessibilityRole="button" accessibilityLabel="Sell an item">
-          {({ pressed }) => (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: theme.space[2],
-                paddingHorizontal: theme.space[6],
-                minHeight: theme.layout.minTouchTarget + theme.space[2],
-                borderRadius: theme.radius.full,
-                backgroundColor: pressed ? theme.color.action.primary.backgroundPressed : theme.color.action.primary.background,
-                // Separation from the grid comes from a border, not a shadow — there is no
-                // elevation/shadow scale in the token system yet, and this is the only floating
-                // element in the app so far, not worth inventing raw shadow numbers for.
-                borderWidth: theme.borderWidth.thick,
-                borderColor: theme.color.background.primary,
-              }}
-            >
-              <Ionicons name="add" size={theme.space[6]} color={theme.color.icon.inverse} />
-              <AppText variant="bodyStrong" color="inverse">
-                Sell
-              </AppText>
-            </View>
-          )}
-        </Pressable>
-      </Link>
-    </View>
   );
 }
 

@@ -217,3 +217,22 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - EAS environment variables `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` exist
   for `preview` and `production` (plaintext, both public by design). `EXPO_PUBLIC_SOCKET_URL` is not
   set yet: it needs the relay deployed first (see `docs/status.md`).
+
+## Navigation structure notes (modeled on the pickledeals app)
+
+- Five tabs: Home (`app/(tabs)/(home)`), Groups, Schedule, Marketplace, Me. Each tab is a folder with its
+  own `_layout.tsx` that renders `components/TabStack`, so every tab shares one header: large title on
+  iOS, Messages button with unread badge top right (`HeaderMessagesButton`), and a "+" where the tab
+  creates something. Add a new tab by copying a folder, not by adding a file to `(tabs)/`.
+- `(tabs)/_layout.ios.tsx` is the native iOS tab bar (`expo-router/unstable-native-tabs`, Liquid Glass on
+  iOS 26; the system bar fits five tabs before adding "More"). `(tabs)/_layout.tsx` is the web bar: bottom
+  bar, or a left sidebar at `layout.sidebarBreakpoint` width and up (labels beside icons there, since
+  below-icon labels only work for top/bottom bars).
+- `/messages` is a root-stack screen (`app/messages.tsx`), not a tab. Detail screens push on the root
+  stack above the tabs.
+- iOS: do not set a solid `headerStyle` background on a large-title stack (react-native-screens#3100);
+  `TabStack` only sets it on web. `Screen` sets `contentInsetAdjustmentBehavior="automatic"` so the
+  large title collapses on scroll; tab lists set it too.
+- Me is a grouped-settings screen: `SettingsGroup` (caption + card), `SettingsRow`, `AppearancePicker`
+  and `TextSizePicker` (previews, not radio lists).
+- Moving a screen into a tab folder changes no URL (`/groups`, `/me`, `/` stay the same).

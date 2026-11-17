@@ -55,6 +55,8 @@ export const Screen = React.forwardRef<ScrollView, ScreenProps>(function Screen(
         <ScrollView
           ref={ref}
           style={{ flex: 1 }}
+          // Lets the iOS large title collapse as the content scrolls.
+          contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[innerStyle, contentStyle]}
           keyboardShouldPersistTaps="handled"
         >

@@ -4,4 +4,5 @@
  */
 export { ThemeProvider, useTheme, useThemeContext, type ThemePreference } from './ThemeContext';
 export { FontScaleProvider, useFontScale, type FontScalePreference } from './FontScaleContext';
+export { darkTheme, lightTheme } from './tokens';
 export type { Theme, SemanticColors, ColorScheme, TypographyRole } from './tokens';

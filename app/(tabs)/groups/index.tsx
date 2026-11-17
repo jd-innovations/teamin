@@ -31,6 +31,7 @@ export default function GroupsScreen() {
   return (
     <Screen background="secondary" scroll={false} padded={false}>
       <FlatList
+        contentInsetAdjustmentBehavior="automatic"
         data={visibleGroups}
         keyExtractor={(g) => g.id}
         renderItem={({ item }) => <GroupCard group={item} unreadCount={unreadByGroup.get(item.id) ?? 0} />}

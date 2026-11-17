@@ -109,6 +109,8 @@ export const layout = {
   contentMaxWidth: 720,
   /** Minimum touch target per Apple HIG. */
   minTouchTarget: 44,
+  /** Web viewport width from which the tab bar moves from the bottom to a left sidebar. */
+  sidebarBreakpoint: 1024,
 } as const;
 
 /**

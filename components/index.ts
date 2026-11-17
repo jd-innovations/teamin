@@ -32,3 +32,8 @@ export { Sheet, type SheetProps } from './Sheet';
 export { ReportSheet, type ReportSheetProps } from './ReportSheet';
 export { BlockUserSheet, type BlockUserSheetProps } from './BlockUserSheet';
 export { LocationPicker, resolveLocation, type LocationPickerProps, type PickedLocation } from './LocationPicker';
+export { MenuHint } from './MenuHint';
+export { HeaderMessagesButton } from './HeaderMessagesButton';
+export { TabStack, type TabStackProps } from './TabStack';
+export { SettingsGroup, type SettingsGroupProps } from './SettingsGroup';
+export { AppearancePicker, TextSizePicker } from './PreferencePickers';

@@ -107,6 +107,7 @@ function ThemedNavigator() {
           headerStyle: { backgroundColor: theme.color.nav.background },
           headerTintColor: theme.color.text.primary,
           headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: theme.color.background.primary },
         }}
       >
@@ -116,6 +117,7 @@ function ThemedNavigator() {
         </Stack.Protected>
         <Stack.Protected guard={isSignedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="messages" options={{ title: 'Messages' }} />
           <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
           <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
           <Stack.Screen name="settings/privacy" options={{ title: 'Privacy & Safety' }} />
