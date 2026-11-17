@@ -4,7 +4,7 @@ import { Link } from 'expo-router';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
-import { CONDITION_LABEL, formatPrice, type Listing } from '@/lib/listings';
+import { CONDITION_LABEL, STATUS_LABEL, formatPrice, type Listing } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -23,13 +23,14 @@ export interface ListingCardProps {
 export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: ListingCardProps) {
   const theme = useTheme();
   const cover = listing.imageUrls[0];
-  const sold = listing.status === 'sold';
+  // Browse shows active and pending; anything else gets a tag (e.g. on My listings).
+  const tag = listing.status === 'active' ? null : STATUS_LABEL[listing.status].toUpperCase();
 
   return (
     <Link href={{ pathname: '/listings/[id]', params: { id: listing.id } }} asChild>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${listing.title}, ${formatPrice(listing.priceCents)}, ${listing.categoryName}${sold ? ', sold' : ''}`}
+        accessibilityLabel={`${listing.title}, ${formatPrice(listing.priceCents)}, ${listing.categoryName}${tag ? `, ${tag.toLowerCase()}` : ''}`}
       >
         {({ pressed }) => (
           <Card padded={false} style={{ opacity: pressed ? theme.opacity.pressed : 1 }}>
@@ -39,7 +40,7 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
               ) : (
                 <Ionicons name="image-outline" size={theme.space[9]} color={theme.color.icon.disabled} />
               )}
-              {sold ? (
+              {tag ? (
                 <View
                   style={{
                     position: 'absolute',
@@ -52,7 +53,7 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
                   }}
                 >
                   <AppText variant="caption" color="inverse">
-                    SOLD
+                    {tag}
                   </AppText>
                 </View>
               ) : (

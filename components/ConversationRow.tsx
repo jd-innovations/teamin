@@ -92,7 +92,7 @@ export function ConversationRow({ conversation: c, showDivider, onLongPress }: C
             {c.listing.status !== 'active' ? (
               <View style={{ paddingHorizontal: theme.space[2], borderRadius: theme.radius.sm, backgroundColor: theme.color.surface.inverse }}>
                 <AppText variant="caption" color="inverse">
-                  {c.listing.status === 'sold' ? 'SOLD' : 'REMOVED'}
+                  {c.listing.status.toUpperCase()}
                 </AppText>
               </View>
             ) : null}

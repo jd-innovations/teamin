@@ -194,7 +194,9 @@ export default function ConversationScreen() {
             : undefined,
         }}
       />
-      {listing ? <ListingStrip conversation={conversation!} onOpen={() => router.push({ pathname: '/listings/[id]', params: { id: listing.id } })} /> : null}
+      {listing ? (
+        <ListingStrip conversation={conversation!} isSeller={role === 'seller'} onOpen={() => router.push({ pathname: '/listings/[id]', params: { id: listing.id } })} />
+      ) : null}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={theme.space[11] + theme.space[8]}>
         {isLoading && messages.length === 0 ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -229,7 +231,7 @@ export default function ConversationScreen() {
                   {r.separator}
                 </AppText>
               ) : r.message!.kind === 'system' ? (
-                <SystemLine text={r.message!.body} />
+                <SystemLine text={systemLineText(r.message!, user.id)} />
               ) : r.message!.kind === 'offer_event' ? (
                 <OfferLine
                   message={r.message!}
@@ -600,11 +602,45 @@ function TypingBubble({ names }: { names: string[] }) {
 }
 
 /** What the chat is about: photo, title, price and status; tap to open the listing. */
-function ListingStrip({ conversation, onOpen }: { conversation: Conversation; onOpen: () => void }) {
+/** Listing status lines are worded per reader: the buyer it sold to sees "You bought this item". */
+function systemLineText(message: Message, me: string): string {
+  const meta = (message.meta ?? {}) as { status?: string; to_buyer?: boolean };
+  if (meta.status === 'sold' && meta.to_buyer && message.senderId !== me) return 'You bought this item';
+  return message.body;
+}
+
+const STRIP_TAG: Record<NonNullable<Conversation['listing']>['status'], string | null> = {
+  active: null,
+  pending: 'PENDING',
+  sold: 'SOLD',
+  expired: 'EXPIRED',
+  removed: 'REMOVED',
+};
+
+/** Under the strip once a listing is no longer for sale. The chat itself stays open. */
+function bannerText(listing: NonNullable<Conversation['listing']>, isSeller: boolean): string | null {
+  switch (listing.status) {
+    case 'pending':
+      return isSeller ? null : 'Pending: the seller is holding this for someone. You can still message.';
+    case 'sold':
+      if (isSeller) return 'You marked this sold. You can keep chatting here.';
+      return listing.soldToBuyer ? 'You bought this item. Use this chat to arrange pickup.' : 'This item sold. You can still message the seller.';
+    case 'expired':
+      return isSeller ? 'This listing expired. Open it to renew.' : 'This listing expired. You can still message the seller.';
+    case 'removed':
+      return 'This listing is no longer available.';
+    default:
+      return null;
+  }
+}
+
+function ListingStrip({ conversation, isSeller, onOpen }: { conversation: Conversation; isSeller: boolean; onOpen: () => void }) {
   const theme = useTheme();
   const listing = conversation.listing!;
-  const status = listing.status === 'sold' ? 'SOLD' : listing.status === 'removed' ? 'REMOVED' : null;
+  const status = STRIP_TAG[listing.status];
+  const banner = bannerText(listing, isSeller);
   return (
+    <View>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${listing.title}, ${formatPrice(listing.priceCents)}${status ? `, ${status.toLowerCase()}` : ''}. View listing`}
@@ -633,11 +669,28 @@ function ListingStrip({ conversation, onOpen }: { conversation: Conversation; on
           <AppText variant="bodySmall" color="secondary">
             {formatPrice(listing.priceCents)}
           </AppText>
-          {status ? <Tag text={status} solid /> : null}
+          {status ? <Tag text={status} solid={listing.status !== 'pending'} /> : null}
         </View>
       </View>
       <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
     </Pressable>
+    {banner ? (
+      <View
+        accessibilityRole="text"
+        style={{
+          paddingHorizontal: theme.space[5],
+          paddingVertical: theme.space[3],
+          borderBottomWidth: theme.borderWidth.thin,
+          borderBottomColor: theme.color.border.subtle,
+          backgroundColor: theme.color.surface.sunken,
+        }}
+      >
+        <AppText variant="bodySmall" color="secondary">
+          {banner}
+        </AppText>
+      </View>
+    ) : null}
+    </View>
   );
 }
 

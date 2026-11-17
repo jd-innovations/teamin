@@ -7,6 +7,7 @@
 // recipients are always re-read from the database, never taken from the
 // request, and rows older than MAX_AGE_MS are ignored to limit replays.
 // Message pushes skip anyone who has blocked the sender, muted the chat, or has it open.
+// listing_expiring (from the hourly lifecycle job) reminds the seller 7 days before expiry.
 //
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -19,7 +20,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Event =
   | { event: 'message'; payload: { id: string } }
   | { event: 'group_join'; payload: { group_id: string; user_id: string } }
-  | { event: 'wallet_redemption'; payload: { id: string } };
+  | { event: 'wallet_redemption'; payload: { id: string } }
+  | { event: 'listing_expiring'; payload: { id: string } };
 
 interface PushMessage {
   to: string;
@@ -58,7 +60,7 @@ function parseEvent(raw: unknown): Event | null {
   const { event, payload } = raw as { event?: unknown; payload?: Record<string, unknown> };
   if (!payload || typeof payload !== 'object') return null;
   const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
-  if ((event === 'message' || event === 'wallet_redemption') && isId(payload.id)) {
+  if ((event === 'message' || event === 'wallet_redemption' || event === 'listing_expiring') && isId(payload.id)) {
     return { event, payload: { id: payload.id } };
   }
   if (event === 'group_join' && isId(payload.group_id) && isId(payload.user_id)) {
@@ -158,6 +160,25 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
       title: 'Code redeemed',
       body: `${c?.title ?? 'Your code'} (${c?.discount_text ?? ''}) is in your wallet.`,
       data: { url: '/wallet' },
+    }));
+  }
+
+  if (input.event === 'listing_expiring') {
+    const { data: row } = await supabase
+      .from('listings')
+      .select('seller_id, title, status, expires_at, expiry_reminded_at')
+      .eq('id', input.payload.id)
+      .maybeSingle();
+    const l = row as { seller_id: string; title: string; status: string; expires_at: string; expiry_reminded_at: string | null } | null;
+    if (!l || (l.status !== 'active' && l.status !== 'pending') || !isFresh(l.expiry_reminded_at)) return [];
+    const days = Math.max(1, Math.ceil((new Date(l.expires_at).getTime() - Date.now()) / 86_400_000));
+    const title = l.title.length > 60 ? `${l.title.slice(0, 59)}…` : l.title;
+    const tokens = await tokensFor([l.seller_id]);
+    return (tokens.get(l.seller_id) ?? []).map((to) => ({
+      to,
+      title: 'Still selling?',
+      body: `${title} expires in ${days} day${days === 1 ? '' : 's'}. Renew it or mark it sold.`,
+      data: { url: `/listings/${input.payload.id}` },
     }));
   }
 

@@ -4,8 +4,8 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
 
-import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen } from '@/components';
-import { CONDITION_LABEL, formatPrice, useListings, type Listing } from '@/lib/listings';
+import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen, SoldSheet } from '@/components';
+import { CONDITION_LABEL, MAX_RENEWALS, STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingAction } from '@/lib/listings';
 import { useMessages } from '@/lib/messages';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
@@ -16,7 +16,7 @@ export default function ListingDetailScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { peek, getListing, markSold, remove } = useListings();
+  const { peek, getListing, changeStatus, loadBuyers } = useListings();
   const { openListingChat } = useMessages();
   const { user } = useSession();
   const { block, reportListing } = useSafety();
@@ -24,7 +24,9 @@ export default function ListingDetailScreen() {
   const [blocking, setBlocking] = useState(false);
 
   const [listing, setListing] = useState<Listing | null | undefined>(peek(id));
-  const [busy, setBusy] = useState<'contact' | 'sold' | 'remove' | null>(null);
+  const [busy, setBusy] = useState<'contact' | ListingAction | null>(null);
+  const [selling, setSelling] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +104,7 @@ export default function ListingDetailScreen() {
       <AppText variant="bodySmall" color="secondary" style={{ marginBottom: theme.space[5] }}>
         {CONDITION_LABEL[listing.condition]} · {listing.categoryName}
         {listing.locationText ? ` · ${listing.locationText}` : ''}
-        {listing.status !== 'active' ? ` · ${listing.status === 'sold' ? 'Sold' : 'Removed'}` : ''}
+        {listing.status !== 'active' ? ` · ${STATUS_LABEL[listing.status]}` : ''}
       </AppText>
 
       {listing.description ? (
@@ -128,43 +130,40 @@ export default function ListingDetailScreen() {
       </Card>
 
       {isSeller ? (
-        <View style={{ gap: theme.space[3] }}>
-          {listing.status === 'active' ? (
-            <Button
-              label="Mark as sold"
-              variant="secondary"
-              loading={busy === 'sold'}
-              onPress={async () => {
-                setBusy('sold');
-                try {
-                  await markSold(listing.id);
-                  setListing({ ...listing, status: 'sold' });
-                } finally {
-                  setBusy(null);
-                }
-              }}
-            />
-          ) : null}
-          {listing.status !== 'removed' ? (
-            <Button
-              label="Remove listing"
-              variant="ghost"
-              loading={busy === 'remove'}
-              onPress={async () => {
-                setBusy('remove');
-                try {
-                  await remove(listing.id);
-                  router.back();
-                } finally {
-                  setBusy(null);
-                }
-              }}
-            />
-          ) : null}
-        </View>
+        <SellerControls
+          listing={listing}
+          busy={busy}
+          error={actionError}
+          onAction={async (action) => {
+            setBusy(action);
+            setActionError(null);
+            try {
+              const fresh = await changeStatus(listing.id, action);
+              if (action === 'remove') router.back();
+              else if (fresh) setListing(fresh);
+            } catch (e) {
+              setActionError(listingErrorText(e));
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onSell={() => setSelling(true)}
+        />
       ) : (
         <>
-          <Button label="Message seller" onPress={() => void contactSeller()} loading={busy === 'contact'} disabled={listing.status !== 'active'} />
+          {listing.status === 'pending' ? (
+            <Card variant="sunken" style={{ marginBottom: theme.space[4] }}>
+              <AppText variant="bodySmall" color="secondary">
+                Pending: the seller is holding this for someone. You can still message in case it falls through.
+              </AppText>
+            </Card>
+          ) : null}
+          <Button
+            label="Message seller"
+            onPress={() => void contactSeller()}
+            loading={busy === 'contact'}
+            disabled={listing.status !== 'active' && listing.status !== 'pending'}
+          />
           <AppText variant="caption" color="tertiary" align="center" style={{ marginTop: theme.space[3] }}>
             Team Joined does not handle payment. Arrange pickup and payment with the seller directly.
           </AppText>
@@ -189,6 +188,85 @@ export default function ListingDetailScreen() {
           />
         </>
       )}
+
+      {isSeller ? (
+        <SoldSheet
+          visible={selling}
+          onClose={() => setSelling(false)}
+          loadBuyers={() => loadBuyers(listing.id)}
+          onConfirm={async (buyerId) => {
+            try {
+              const fresh = await changeStatus(listing.id, 'sold', buyerId);
+              if (fresh) setListing(fresh);
+            } catch (e) {
+              throw new Error(listingErrorText(e));
+            }
+          }}
+        />
+      ) : null}
     </Screen>
+  );
+}
+
+/** What the seller can do in each status, plus where the listing stands. */
+function SellerControls({
+  listing,
+  busy,
+  error,
+  onAction,
+  onSell,
+}: {
+  listing: Listing;
+  busy: string | null;
+  error: string | null;
+  onAction: (action: ListingAction) => void;
+  onSell: () => void;
+}) {
+  const theme = useTheme();
+  const left = daysLeft(listing);
+  const renewable = canRenew(listing);
+  const live = listing.status === 'active' || listing.status === 'pending';
+
+  const note =
+    listing.status === 'sold'
+      ? 'Sold. It no longer shows in the marketplace.'
+      : listing.status === 'expired'
+        ? 'Expired. Renew it to show it in the marketplace for another 30 days.'
+        : listing.status === 'removed'
+          ? 'Removed. It no longer shows in the marketplace.'
+          : `${listing.status === 'pending' ? 'Pending. Still visible, marked as pending. ' : ''}${
+              left <= 0 ? 'Expires today.' : `Expires in ${left} day${left === 1 ? '' : 's'}.`
+            }`;
+
+  return (
+    <View style={{ gap: theme.space[3] }}>
+      <Card variant="sunken" style={{ gap: theme.space[1] }}>
+        <AppText variant="bodyStrong">{STATUS_LABEL[listing.status]}</AppText>
+        <AppText variant="bodySmall" color="secondary">
+          {note}
+          {listing.renewCount >= MAX_RENEWALS && listing.status !== 'removed' ? ` Renewed ${MAX_RENEWALS} times; post it again to keep selling.` : ''}
+        </AppText>
+      </Card>
+
+      {live ? <Button label="Mark as sold" onPress={onSell} /> : null}
+      {listing.status === 'active' ? (
+        <Button label="Mark as pending" variant="secondary" loading={busy === 'pending'} onPress={() => onAction('pending')} />
+      ) : null}
+      {listing.status === 'pending' ? (
+        <Button label="Mark as available" variant="secondary" loading={busy === 'available'} onPress={() => onAction('available')} />
+      ) : null}
+      {renewable ? (
+        <Button
+          label={listing.status === 'sold' ? 'Relist' : listing.status === 'expired' ? 'Renew listing' : 'Renew for 30 days'}
+          variant={live ? 'secondary' : 'primary'}
+          loading={busy === 'renew'}
+          onPress={() => onAction('renew')}
+        />
+      ) : null}
+      {listing.status !== 'removed' ? (
+        <Button label="Remove listing" variant="ghost" loading={busy === 'remove'} onPress={() => onAction('remove')} />
+      ) : null}
+      {error ? <AppText variant="bodySmall">{error}</AppText> : null}
+    </View>
   );
 }

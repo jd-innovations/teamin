@@ -43,7 +43,7 @@ function ListingRow({ listing, onChanged }: { listing: AdminListing; onChanged: 
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
 
-  async function set(status: AdminListing['status']) {
+  async function set(status: 'removed' | 'active') {
     setBusy(true);
     try {
       await setListingStatus(listing.id, status);

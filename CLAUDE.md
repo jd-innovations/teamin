@@ -126,6 +126,24 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Search uses ilike on title/description via the view; the tsvector column on `listings` is there for
   a future full-text RPC.
 
+## Listing lifecycle notes
+
+- Statuses: active, pending (still in browse, badge), sold (optional `sold_to` buyer), expired, removed.
+  Every change goes through `set_listing_status(listing, action, buyer)` (pending / available / sold /
+  renew / remove; restore is admin-only). Clients have column-level INSERT/UPDATE on the descriptive
+  columns only, so status, `expires_at`, `renew_count` and `sold_to` can't be written directly.
+- Listings expire 30 days after posting or renewal. Renew is allowed in the last 7 days, or to relist
+  something expired or sold; at most 5 renewals (SQLSTATE P0010). The pg_cron job `listing-lifecycle`
+  runs `app.listing_lifecycle_tick()` hourly: it expires overdue listings and sends the seller one
+  `listing_expiring` push 7 days ahead (notify edge function).
+- Each status change posts a `system` line into every chat about the listing (meta.status,
+  meta.to_buyer); the buyer it sold to sees "You bought this item". Chats stay open; the listing strip
+  shows a banner. Pending offers expire on sold / removed / expired.
+- `listing_cards.sold_to` is only returned to the seller and admins; chats get the boolean
+  `sold_to_buyer` from `app.conversation_listing`, never another buyer's id.
+- Browse queries active + pending only; `app/listings/mine.tsx` (My listings) has the seller's own
+  listings by status with Renew. Entry points: Marketplace "My listings" row and Me.
+
 ## Phase 6 wallet notes
 
 - `promo_codes` are admin-issued (Phase 6.5) and never browsable by users; `redeem_promo_code`

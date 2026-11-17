@@ -221,7 +221,7 @@ export interface AdminListing {
   sellerName: string;
   categoryName: string;
   priceCents: number;
-  status: 'active' | 'sold' | 'removed';
+  status: 'active' | 'pending' | 'sold' | 'expired' | 'removed';
   createdAt: string;
 }
 
@@ -239,8 +239,9 @@ export async function listListings(): Promise<AdminListing[]> {
   }));
 }
 
-export async function setListingStatus(id: string, status: AdminListing['status']): Promise<void> {
-  const { error } = await client().from('listings').update({ status }).eq('id', id);
+/** Admins remove or restore; every status change goes through set_listing_status. */
+export async function setListingStatus(id: string, status: 'removed' | 'active'): Promise<void> {
+  const { error } = await client().rpc('set_listing_status', { p_listing_id: id, p_action: status === 'removed' ? 'remove' : 'restore' });
   if (error) throw error;
 }
 

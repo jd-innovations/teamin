@@ -19,10 +19,12 @@ export interface PhotoMeta {
 export interface ConversationListing {
   id: string;
   title: string;
-  status: 'active' | 'sold' | 'removed';
+  status: 'active' | 'pending' | 'sold' | 'expired' | 'removed';
   priceCents: number;
   coverPath: string | null;
   sellerId: string;
+  /** True in the chat with the person it sold to. */
+  soldToBuyer?: boolean;
 }
 
 export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'countered' | 'expired';

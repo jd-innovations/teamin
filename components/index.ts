@@ -41,3 +41,4 @@ export { ChatPhoto, type ChatPhotoProps } from './ChatPhoto';
 export { SwipeRow, type SwipeAction, type SwipeRowProps } from './SwipeRow';
 export { ChipGrid, type ChipGridProps } from './ChipGrid';
 export { DirectoryMap, type DirectoryMapProps } from './DirectoryMap';
+export { SoldSheet, type SoldSheetProps } from './SoldSheet';

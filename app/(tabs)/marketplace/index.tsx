@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, FlatList, Platform, RefreshControl, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { AppText, Button, Card, CategoryChips, ListingCard, Screen } from '@/components';
 import { useListings } from '@/lib/listings';
@@ -65,6 +66,7 @@ export default function MarketplaceScreen() {
             <View style={{ paddingBottom: theme.space[3] }}>
               <CategoryChips categories={categories} value={filter.categoryId} onChange={(categoryId) => setFilter({ ...filter, categoryId })} />
             </View>
+            <MyListingsRow />
           </View>
         }
         data={listings}
@@ -118,5 +120,37 @@ function EmptyState({ hasFilter }: { hasFilter: boolean }) {
         {hasFilter ? 'Try another search or category.' : 'Be the first to list gear with the plus button.'}
       </AppText>
     </Card>
+  );
+}
+
+/** Entry to the seller's own listings (pending, sold, expired, renew). */
+function MyListingsRow() {
+  const theme = useTheme();
+  const router = useRouter();
+  return (
+    <View style={{ paddingHorizontal: theme.space[5], paddingBottom: theme.space[3] }}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/listings/mine')}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space[3],
+          paddingHorizontal: theme.space[4],
+          minHeight: theme.layout.minTouchTarget,
+          borderRadius: theme.radius.lg,
+          backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.surface.card,
+          borderWidth: theme.borderWidth.thin,
+          borderColor: theme.color.border.subtle,
+        })}
+      >
+        <Ionicons name="pricetags-outline" size={theme.space[6]} color={theme.color.icon.primary} />
+        <AppText style={{ flex: 1 }}>My listings</AppText>
+        <AppText variant="bodySmall" color="secondary">
+          Renew, pending, sold
+        </AppText>
+        <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
+      </Pressable>
+    </View>
   );
 }

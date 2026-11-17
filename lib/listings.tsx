@@ -8,12 +8,55 @@ import {
   type ListingCondition,
   type ListingStatus,
 } from '@/lib/mock/listings';
+import { MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 export type { Listing, ListingCategory, ListingCondition, ListingStatus };
-export { CONDITION_LABEL } from '@/lib/mock/listings';
+export { CONDITION_LABEL, MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
+
+/** Seller actions, all through the set_listing_status RPC. */
+export type ListingAction = 'pending' | 'available' | 'sold' | 'renew' | 'remove';
+
+/** Someone who messaged about a listing: a choice for "Who bought it?". */
+export interface ListingBuyer {
+  id: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export const STATUS_LABEL: Record<ListingStatus, string> = {
+  active: 'Active',
+  pending: 'Pending',
+  sold: 'Sold',
+  expired: 'Expired',
+  removed: 'Removed',
+};
+
+const DAY_MS = 86_400_000;
+
+/** Whole days until expiry (0 when past). */
+export function daysLeft(listing: Pick<Listing, 'expiresAt'>, now = Date.now()): number {
+  return Math.max(0, Math.ceil((new Date(listing.expiresAt).getTime() - now) / DAY_MS));
+}
+
+/** Renew is offered in the last week, and to relist something expired or sold. */
+export function canRenew(listing: Pick<Listing, 'status' | 'expiresAt' | 'renewCount'>): boolean {
+  if (listing.renewCount >= MAX_RENEWALS) return false;
+  if (listing.status === 'expired' || listing.status === 'sold') return true;
+  return (listing.status === 'active' || listing.status === 'pending') && daysLeft(listing) <= RENEW_WINDOW_DAYS;
+}
+
+export function listingErrorText(e: unknown): string {
+  const err = e as { code?: string; message?: string } | null;
+  const msg = err?.message ?? '';
+  if (err?.code === 'P0010' || msg.includes('renew_limit')) return `This listing has been renewed ${MAX_RENEWALS} times. Post it again as a new listing.`;
+  if (msg.includes('too_early_to_renew')) return `You can renew in the last ${RENEW_WINDOW_DAYS} days before it expires.`;
+  if (msg.includes('invalid_transition')) return 'That listing changed in the meantime. Pull to refresh.';
+  if (msg.includes('invalid_buyer')) return 'That person has no chat about this listing.';
+  return 'Could not update the listing. Check your connection and try again.';
+}
 
 /** Marketplace data layer: browse/search/filter, create with photos, mark sold. */
 
@@ -41,7 +84,9 @@ interface ListingsRepository {
   search(filter: ListingFilter, user: SessionUser): Promise<Listing[]>;
   get(id: string): Promise<Listing | null>;
   create(input: CreateListingInput, user: SessionUser, onProgress?: (done: number, total: number) => void): Promise<Listing>;
-  setStatus(id: string, status: ListingStatus): Promise<void>;
+  changeStatus(id: string, action: ListingAction, buyerId: string | null): Promise<ListingStatus>;
+  loadMine(user: SessionUser): Promise<Listing[]>;
+  loadBuyers(listingId: string): Promise<ListingBuyer[]>;
   loadFavoriteIds(user: SessionUser): Promise<Set<string>>;
   setFavorite(listingId: string, favorited: boolean, user: SessionUser): Promise<void>;
 }
@@ -55,7 +100,8 @@ function createMockRepository(): ListingsRepository {
   const favorites = new Set<string>();
 
   const matches = (l: Listing, filter: ListingFilter, user: SessionUser) => {
-    if (l.status !== 'active' && l.sellerId !== user.id) return false;
+    if (l.status !== 'active' && l.status !== 'pending') return false;
+    void user;
     if (filter.categoryId && l.categoryId !== filter.categoryId) return false;
     const q = filter.query.trim().toLowerCase();
     return !q || l.title.toLowerCase().includes(q) || l.description.toLowerCase().includes(q);
@@ -85,6 +131,9 @@ function createMockRepository(): ListingsRepository {
         priceCents: input.priceCents,
         condition: input.condition,
         status: 'active',
+        expiresAt: new Date(Date.now() + 30 * DAY_MS).toISOString(),
+        renewCount: 0,
+        soldTo: null,
         locationText: input.locationText.trim(),
         latitude: input.latitude === null ? null : Math.round(input.latitude * 100) / 100,
         longitude: input.longitude === null ? null : Math.round(input.longitude * 100) / 100,
@@ -94,8 +143,33 @@ function createMockRepository(): ListingsRepository {
       listings = [listing, ...listings];
       return listing;
     },
-    async setStatus(id, status) {
-      listings = listings.map((l) => (l.id === id ? { ...l, status } : l));
+    async changeStatus(id, action, buyerId) {
+      const l = listings.find((x) => x.id === id);
+      if (!l) throw new Error('listing_not_found');
+      const next: Listing =
+        action === 'pending'
+          ? { ...l, status: 'pending' }
+          : action === 'available'
+            ? { ...l, status: 'active' }
+            : action === 'sold'
+              ? { ...l, status: 'sold', soldTo: buyerId }
+              : action === 'remove'
+                ? { ...l, status: 'removed' }
+                : {
+                    ...l,
+                    status: l.status === 'pending' ? 'pending' : 'active',
+                    expiresAt: new Date(Date.now() + 30 * DAY_MS).toISOString(),
+                    renewCount: l.renewCount + 1,
+                    soldTo: null,
+                  };
+      listings = listings.map((x) => (x.id === id ? next : x));
+      return next.status;
+    },
+    async loadMine(user) {
+      return listings.filter((l) => l.sellerId === user.id);
+    },
+    async loadBuyers() {
+      return [];
     },
     async loadFavoriteIds() {
       return new Set(favorites);
@@ -137,6 +211,9 @@ interface CardRow {
   created_at: string;
   cover_path: string | null;
   image_count: number;
+  expires_at: string;
+  renew_count: number;
+  sold_to: string | null;
 }
 
 function createSupabaseRepository(client: NonNullable<typeof supabase>): ListingsRepository {
@@ -158,6 +235,9 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
     latitude: r.latitude,
     longitude: r.longitude,
     createdAt: r.created_at,
+    expiresAt: r.expires_at,
+    renewCount: r.renew_count ?? 0,
+    soldTo: r.sold_to ?? null,
     imageUrls: (imagePaths ?? (r.cover_path ? [r.cover_path] : [])).map(publicUrl),
   });
 
@@ -174,7 +254,8 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       return (data as { id: string; name: string; sort_order: number }[]).map((c) => ({ id: c.id, name: c.name, sortOrder: c.sort_order }));
     },
     async search(filter) {
-      let q = client.from('listing_cards').select('*').order('created_at', { ascending: false }).limit(100);
+      // Browse shows what can still be bought; your own other listings live under My listings.
+      let q = client.from('listing_cards').select('*').in('status', ['active', 'pending']).order('created_at', { ascending: false }).limit(100);
       if (filter.categoryId) q = q.eq('category_id', filter.categoryId);
       const term = filter.query.trim();
       if (term) q = q.or(`title.ilike.%${term.replace(/[%,]/g, ' ')}%,description.ilike.%${term.replace(/[%,]/g, ' ')}%`);
@@ -226,9 +307,32 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       if (!created) throw new Error('Listing was not saved.');
       return created;
     },
-    async setStatus(id, status) {
-      const { error } = await client.from('listings').update({ status }).eq('id', id);
+    async changeStatus(id, action, buyerId) {
+      const { data, error } = await client.rpc('set_listing_status', { p_listing_id: id, p_action: action, p_buyer_id: buyerId });
       if (error) throw error;
+      return data as ListingStatus;
+    },
+    async loadMine(user) {
+      const { data, error } = await client
+        .from('listing_cards')
+        .select('*')
+        .eq('seller_id', user.id)
+        .neq('status', 'removed')
+        .order('status_changed_at', { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      return (data as CardRow[]).map((r) => toListing(r));
+    },
+    async loadBuyers(listingId) {
+      const { data, error } = await client.from('conversations').select('buyer_id').eq('listing_id', listingId).not('buyer_id', 'is', null);
+      if (error) throw error;
+      const ids = [...new Set((data as { buyer_id: string }[]).map((r) => r.buyer_id))];
+      if (ids.length === 0) return [];
+      const { data: people, error: pErr } = await client.from('profiles').select('id, display_name, avatar_url').in('id', ids);
+      if (pErr) throw pErr;
+      return (people as { id: string; display_name: string; avatar_url: string | null }[])
+        .map((p) => ({ id: p.id, displayName: p.display_name, avatarUrl: p.avatar_url }))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
     },
     async loadFavoriteIds(user) {
       const { data, error } = await client.from('listing_favorites').select('listing_id').eq('user_id', user.id);
@@ -266,8 +370,14 @@ interface ListingsContextValue {
   /** Fresh fetch including all images. */
   getListing: (id: string) => Promise<Listing | null>;
   createListing: (input: CreateListingInput, onProgress?: (done: number, total: number) => void) => Promise<Listing>;
-  markSold: (id: string) => Promise<void>;
-  remove: (id: string) => Promise<void>;
+  /** Runs a seller action and returns the listing as it now stands. */
+  changeStatus: (id: string, action: ListingAction, buyerId?: string | null) => Promise<Listing | null>;
+  markSold: (id: string, buyerId?: string | null) => Promise<Listing | null>;
+  remove: (id: string) => Promise<Listing | null>;
+  /** Your own listings in every status except removed. */
+  loadMine: () => Promise<Listing[]>;
+  /** People with a chat about this listing (seller only). */
+  loadBuyers: (listingId: string) => Promise<ListingBuyer[]>;
   /** Listing ids the current user has saved. */
   favoriteIds: Set<string>;
   toggleFavorite: (id: string) => Promise<void>;
@@ -343,11 +453,23 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
-  const setStatus = useCallback(async (id: string, status: ListingStatus) => {
-    await repository.setStatus(id, status);
-    setCache((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id]!, status } } : prev));
-    setListings((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
+  const changeStatus = useCallback(async (id: string, action: ListingAction, buyerId: string | null = null) => {
+    await repository.changeStatus(id, action, buyerId);
+    const fresh = await repository.get(id);
+    if (fresh) setCache((prev) => ({ ...prev, [id]: fresh }));
+    // Browse only lists active and pending items.
+    setListings((prev) =>
+      fresh && (fresh.status === 'active' || fresh.status === 'pending')
+        ? prev.some((l) => l.id === id)
+          ? prev.map((l) => (l.id === id ? fresh : l))
+          : prev
+        : prev.filter((l) => l.id !== id),
+    );
+    return fresh;
   }, []);
+
+  const loadMine = useCallback(() => repository.loadMine(user), [user]);
+  const loadBuyers = useCallback((listingId: string) => repository.loadBuyers(listingId), []);
 
   const toggleFavorite = useCallback(
     async (id: string) => {
@@ -385,12 +507,15 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       peek: (id) => cache[id],
       getListing,
       createListing,
-      markSold: (id) => setStatus(id, 'sold'),
-      remove: (id) => setStatus(id, 'removed'),
+      changeStatus,
+      markSold: (id, buyerId) => changeStatus(id, 'sold', buyerId ?? null),
+      remove: (id) => changeStatus(id, 'remove'),
+      loadMine,
+      loadBuyers,
       favoriteIds,
       toggleFavorite,
     }),
-    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, setStatus, favoriteIds, toggleFavorite],
+    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, changeStatus, loadMine, loadBuyers, favoriteIds, toggleFavorite],
   );
 
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;

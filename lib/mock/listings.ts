@@ -3,7 +3,7 @@ import { MOCK_USER } from '@/lib/session';
 /** Marketplace domain types, shaped to the Supabase listing_cards view. */
 
 export type ListingCondition = 'new' | 'like_new' | 'good' | 'fair';
-export type ListingStatus = 'active' | 'sold' | 'removed';
+export type ListingStatus = 'active' | 'pending' | 'sold' | 'expired' | 'removed';
 
 export interface ListingCategory {
   id: string;
@@ -28,9 +28,18 @@ export interface Listing {
   latitude: number | null;
   longitude: number | null;
   createdAt: string;
+  /** When it drops out of browse unless renewed (30 days, renewable in the last 7). */
+  expiresAt: string;
+  renewCount: number;
+  /** Who it sold to; only returned to the seller. */
+  soldTo: string | null;
   /** Public image URLs, cover first. */
   imageUrls: string[];
 }
+
+/** Renewals allowed per listing; after that the seller posts it again. */
+export const MAX_RENEWALS = 5;
+export const RENEW_WINDOW_DAYS = 7;
 
 export const CONDITION_LABEL: Record<ListingCondition, string> = {
   new: 'New',
@@ -74,6 +83,9 @@ export const MOCK_LISTINGS: Listing[] = [
     latitude: 30.22,
     longitude: -97.78,
     createdAt: daysAgo(1),
+    expiresAt: daysAgo(1 - 30),
+    renewCount: 0,
+    soldTo: null,
     imageUrls: [],
   },
   {
@@ -92,6 +104,9 @@ export const MOCK_LISTINGS: Listing[] = [
     latitude: 30.4,
     longitude: -97.72,
     createdAt: daysAgo(3),
+    expiresAt: daysAgo(3 - 30),
+    renewCount: 0,
+    soldTo: null,
     imageUrls: [],
   },
   {
@@ -110,6 +125,9 @@ export const MOCK_LISTINGS: Listing[] = [
     latitude: 30.24,
     longitude: -97.73,
     createdAt: daysAgo(6),
+    expiresAt: daysAgo(6 - 30),
+    renewCount: 0,
+    soldTo: null,
     imageUrls: [],
   },
   {
@@ -128,6 +146,9 @@ export const MOCK_LISTINGS: Listing[] = [
     latitude: 30.33,
     longitude: -97.78,
     createdAt: daysAgo(10),
+    expiresAt: daysAgo(10 - 30),
+    renewCount: 0,
+    soldTo: null,
     imageUrls: [],
   },
 ];
