@@ -31,7 +31,7 @@ Without a `.env` the app runs against in-memory mock data with a fixed mock user
 Supabase project `team-joined`. Schema lives in `supabase/migrations/` (applied via the Supabase
 MCP or CLI), dev data in `supabase/seed.sql`, push fan-out in `supabase/functions/notify`.
 Real-time chat runs on Supabase Realtime (broadcast from database triggers; see
-`docs/messaging-design.md`). The Node relay in `server/` is no longer used by the app.
+`docs/messaging-design.md`). The old Node relay has been removed.
 
 ## Deploy the web app
 
