@@ -7,6 +7,7 @@ import { useTheme } from '@/theme';
 
 import { HeaderButton } from './HeaderButton';
 import { HeaderMessagesButton } from './HeaderMessagesButton';
+import { MESSAGES_SF_SYMBOL } from './MessagesIcon';
 
 export interface TabStackProps {
   title: string;
@@ -69,7 +70,7 @@ export function TabStack({ title, add }: TabStackProps) {
                     type: 'button' as const,
                     label: 'Messages',
                     accessibilityLabel: unread > 0 ? `Messages, ${unread} unread` : 'Messages',
-                    icon: { type: 'sfSymbol' as const, name: 'bubble.left' as const },
+                    icon: { type: 'sfSymbol' as const, name: MESSAGES_SF_SYMBOL },
                     sharesBackground: false,
                     onPress: () => router.push('/messages'),
                     ...(unread > 0

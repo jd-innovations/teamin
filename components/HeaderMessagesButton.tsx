@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import React from 'react';
 import { Pressable, View } from 'react-native';
@@ -7,6 +6,7 @@ import { useMessages } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
+import { MessagesIcon } from './MessagesIcon';
 
 /**
  * Header shortcut to Messages with the unread count, shown top right on every
@@ -26,7 +26,7 @@ export function HeaderMessagesButton() {
         style={{ minWidth: theme.layout.minTouchTarget, minHeight: theme.layout.minTouchTarget, alignItems: 'center', justifyContent: 'center' }}
       >
         <View>
-          <Ionicons name="chatbubble-outline" size={theme.space[7]} color={theme.color.icon.primary} />
+          <MessagesIcon size={theme.space[7]} color={theme.color.icon.primary} />
           {unread > 0 ? (
             <View
               pointerEvents="none"

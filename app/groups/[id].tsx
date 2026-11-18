@@ -77,7 +77,7 @@ export default function GroupDetailScreen() {
   const actions: GroupAction[] = [
     {
       key: 'chat',
-      icon: 'chatbubbles-outline',
+      icon: 'chatbubble-outline',
       label: 'Chat',
       disabled: !groupConversation,
       onPress: () => {

@@ -61,7 +61,7 @@ export function MemberRow({ member, isCurrentUser = false, showDivider = true, o
           </AppText>
         </View>
       ) : null}
-      {onPress ? <Ionicons name="chatbubble-outline" size={theme.space[6]} color={theme.color.icon.secondary} /> : null}
+      {onPress ? <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} /> : null}
     </Pressable>
   );
 }
