@@ -65,7 +65,8 @@ export default function MyListingsScreen() {
         data={visible}
         keyExtractor={(l) => l.id}
         ListHeaderComponent={
-          <View style={{ paddingTop: theme.space[4], paddingBottom: theme.space[4] }}>
+          <View style={{ paddingTop: theme.space[4], paddingBottom: theme.space[4], gap: theme.space[4] }}>
+            <Button label="Sell an item" onPress={() => router.push('/listings/create')} />
             <ChipGrid options={TABS.map((t) => ({ value: t, label: `${STATUS_LABEL[t]}${items ? ` (${counts[t]})` : ''}` }))} value={tab} onChange={(v) => setTab(v as Tab)} />
           </View>
         }
@@ -111,7 +112,7 @@ export default function MyListingsScreen() {
 }
 
 const EMPTY: Record<Tab, string> = {
-  active: 'Nothing for sale right now.',
+  active: 'Nothing for sale right now. Tap Sell an item to list something.',
   pending: 'Nothing on hold. Mark an item pending when a buyer commits.',
   sold: 'Nothing sold yet.',
   expired: 'No expired listings. Listings expire after 30 days unless you renew them.',
