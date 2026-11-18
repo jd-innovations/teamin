@@ -43,10 +43,10 @@ Signed-out callers are refused.
   Text is trimmed on the server, and the app displays it as plain text.
 - Banned members can't edit their details (`app.assert_not_banned`).
 - Ban reasons are visible only to admins, through `admin_users` / `app.admin_ban_reason()`.
+- Group cover URLs must be a single file in the group's own `group-covers/<group id>/` folder of this
+  project (`groups_cover_image_url_strict`), the same kind of rule as profile photos.
 
 ## Not done (later)
 
-- Group cover URLs (`groups.cover_image_url`) still accept any URL from a group admin. They should
-  get the same own-bucket rule as profile photos.
 - There is no rate limit on profile edits. Renaming over and over is visible to group members, but
   harmless so far.
