@@ -11,7 +11,6 @@ export default function MarketplaceScreen() {
   const theme = useTheme();
   const { scale } = useFontScale();
   const { width } = useWindowDimensions();
-  const router = useRouter();
   const { categories, listings, filter, setFilter, isLoading, error, refresh, favoriteIds, toggleFavorite } = useListings();
 
   // Two columns from tablet width up; one on phones so titles wrap comfortably at Extra Large.
@@ -67,9 +66,6 @@ export default function MarketplaceScreen() {
             <View style={{ paddingBottom: theme.space[3] }}>
               <CategoryChips categories={categories} value={filter.categoryId} onChange={(categoryId) => setFilter({ ...filter, categoryId })} />
             </View>
-            <View style={{ paddingHorizontal: theme.space[5], paddingBottom: theme.space[3] }}>
-              <Button label="Sell an item" onPress={() => router.push('/listings/create')} />
-            </View>
             <MyListingsRow />
           </View>
         }
@@ -121,7 +117,7 @@ function EmptyState({ hasFilter }: { hasFilter: boolean }) {
         {hasFilter ? 'No matches' : 'Nothing listed yet'}
       </AppText>
       <AppText color="secondary" align="center">
-        {hasFilter ? 'Try another search or category.' : 'Be the first: tap Sell an item to list your gear.'}
+        {hasFilter ? 'Try another search or category.' : 'Be the first to list gear with the plus button.'}
       </AppText>
     </Card>
   );
