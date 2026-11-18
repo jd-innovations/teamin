@@ -8,6 +8,7 @@ import {
   type ListingCondition,
   type ListingStatus,
 } from '@/lib/mock/listings';
+import { imageUploadErrorText, isImageUploadError, readImage } from '@/lib/imageUpload';
 import { MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
@@ -56,6 +57,7 @@ export function listingErrorText(e: unknown): string {
   if (msg.includes('invalid_transition')) return 'That listing changed in the meantime. Pull to refresh.';
   if (msg.includes('listing_not_editable')) return "Sold and removed listings can't be edited.";
   if (msg.includes('invalid_buyer')) return 'That person has no chat about this listing.';
+  if (isImageUploadError(e)) return imageUploadErrorText(e);
   return 'Could not update the listing. Check your connection and try again.';
 }
 
@@ -331,10 +333,9 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       for (let i = 0; i < input.imageUris.length; i++) {
         onProgress?.(i, input.imageUris.length);
         const uri = input.imageUris[i]!;
-        const blob = await (await fetch(uri)).blob();
-        const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-        const path = `${user.id}/${listingId}/${i}-${Date.now().toString(36)}.${ext}`;
-        const { error: upErr } = await client.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+        const image = await readImage(uri);
+        const path = `${user.id}/${listingId}/${i}-${Date.now().toString(36)}.${image.ext}`;
+        const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
         if (upErr) throw upErr;
         const { error: imgErr } = await client.from('listing_images').insert({ listing_id: listingId, storage_path: path, position: i });
         if (imgErr) throw imgErr;
@@ -379,10 +380,9 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       let position = current.reduce((max, r) => Math.max(max, r.position), -1) + 1;
       for (let i = 0; i < added.length; i++) {
         onProgress?.(i, added.length);
-        const blob = await (await fetch(added[i]!.uri)).blob();
-        const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-        const path = `${user.id}/${id}/${position}-${Date.now().toString(36)}.${ext}`;
-        const { error: upErr } = await client.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+        const image = await readImage(added[i]!.uri);
+        const path = `${user.id}/${id}/${position}-${Date.now().toString(36)}.${image.ext}`;
+        const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
         if (upErr) throw upErr;
         const { error: imgErr } = await client.from('listing_images').insert({ listing_id: id, storage_path: path, position });
         if (imgErr) throw imgErr;

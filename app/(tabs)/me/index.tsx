@@ -7,6 +7,7 @@ import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
 import { AppearancePicker, AppText, Avatar, Button, Card, Screen, SettingsGroup, SettingsRow, TextSizePicker, Toggle } from '@/components';
+import { imageUploadErrorText } from '@/lib/imageUpload';
 import { uploadAvatar } from '@/lib/profile';
 import { usePushPreference } from '@/lib/pushPreference';
 import { useGroups } from '@/lib/groups';
@@ -126,8 +127,8 @@ function ProfileHeader() {
     try {
       await uploadAvatar(result.assets[0].uri, user.id);
       await refreshProfile();
-    } catch {
-      setError('Could not update your photo. Try again.');
+    } catch (e) {
+      setError(imageUploadErrorText(e));
     } finally {
       setUploading(false);
     }

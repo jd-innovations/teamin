@@ -25,6 +25,8 @@ import {
 import { useEvents } from '@/lib/events';
 import { useGroups, type GroupLocationInput } from '@/lib/groups';
 import { uploadGroupCover } from '@/lib/groupPhoto';
+import { haptics } from '@/lib/haptics';
+import { imageUploadErrorText } from '@/lib/imageUpload';
 import { useMessages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -105,7 +107,7 @@ export default function GroupDetailScreen() {
         group={group}
         isAdmin={isAdmin}
         onBack={() => router.back()}
-        onUploaded={(url) => void setCoverImage(group.id, url)}
+        onUploaded={(url) => setCoverImage(group.id, url)}
       />
 
       <View style={{ padding: theme.space[5], gap: theme.space[6] }}>
@@ -275,10 +277,11 @@ function CoverHeader({
   group: { id: string; name: string; sport: string; coverImageUrl: string | null };
   isAdmin: boolean;
   onBack: () => void;
-  onUploaded: (url: string) => void;
+  onUploaded: (url: string) => Promise<unknown>;
 }) {
   const theme = useTheme();
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   async function pickAndUpload() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -286,11 +289,15 @@ function CoverHeader({
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [16, 9] });
     if (result.canceled || !result.assets[0]) return;
     setUploading(true);
+    setUploadError(null);
     try {
       const url = await uploadGroupCover(result.assets[0].uri, group.id);
-      onUploaded(url);
-    } catch {
-      // Best-effort: the cover simply stays as it was.
+      await onUploaded(url);
+      haptics.success();
+    } catch (e) {
+      // The cover stays as it was; say why.
+      haptics.error();
+      setUploadError(imageUploadErrorText(e));
     } finally {
       setUploading(false);
     }
@@ -339,6 +346,28 @@ function CoverHeader({
           {group.sport.toUpperCase()}
         </AppText>
       </View>
+
+      {uploadError ? (
+        <Pressable
+          accessibilityRole="alert"
+          accessibilityLabel={`${uploadError} Dismiss`}
+          onPress={() => setUploadError(null)}
+          style={{
+            position: 'absolute',
+            top: theme.space[4],
+            left: theme.space[4] + theme.layout.minTouchTarget + theme.space[3],
+            right: theme.space[4],
+            paddingHorizontal: theme.space[4],
+            paddingVertical: theme.space[2],
+            borderRadius: theme.radius.md,
+            backgroundColor: theme.color.overlay,
+          }}
+        >
+          <AppText variant="bodySmall" color="inverse">
+            {uploadError}
+          </AppText>
+        </Pressable>
+      ) : null}
 
       {canEditCover ? (
         <Pressable

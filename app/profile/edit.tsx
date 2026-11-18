@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { haptics } from '@/lib/haptics';
 import { AppText, Avatar, Button, ChipGrid, Screen, TextField } from '@/components';
 import { SPORTS } from '@/lib/directory';
+import { imageUploadErrorText, isImageUploadError } from '@/lib/imageUpload';
 import { BIO_MAX, CITY_MAX, PROFILE_SPORTS_MAX, loadMyDetails, profileErrorText, saveProfile, uploadAvatar } from '@/lib/profile';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -61,7 +62,8 @@ export default function EditProfileScreen() {
       await uploadAvatar(result.assets[0].uri, user.id);
       await refreshProfile();
     } catch (e) {
-      setError(profileErrorText(e));
+      haptics.error();
+      setError(isImageUploadError(e) ? imageUploadErrorText(e) : profileErrorText(e));
     } finally {
       setUploading(false);
     }

@@ -3,15 +3,18 @@
  * re-encodes to JPEG (quality < 1), which drops location metadata, so the file
  * is read as-is. Web uses chatPhoto.web.ts, which re-encodes through a canvas.
  */
+import { readImage, type ImageBytes } from '@/lib/imageUpload';
+
 export interface PreparedPhoto {
-  body: Blob;
-  contentType: 'image/jpeg';
-  ext: 'jpg';
+  /** Raw bytes on iOS (see lib/imageUpload); the web version passes a typed Blob. */
+  body: ArrayBuffer | Blob;
+  contentType: ImageBytes['contentType'];
+  ext: ImageBytes['ext'];
   width: number;
   height: number;
 }
 
 export async function preparePhoto(uri: string, width: number, height: number): Promise<PreparedPhoto> {
-  const body = await (await fetch(uri)).blob();
-  return { body, contentType: 'image/jpeg', ext: 'jpg', width, height };
+  const image = await readImage(uri);
+  return { ...image, width, height };
 }

@@ -3,6 +3,7 @@ import React from 'react';
 
 import { haptics } from '@/lib/haptics';
 import { ListingForm, Screen } from '@/components';
+import { imageUploadErrorText, isImageUploadError } from '@/lib/imageUpload';
 import { useListings } from '@/lib/listings';
 
 export default function CreateListingScreen() {
@@ -22,8 +23,8 @@ export default function CreateListingScreen() {
             );
             haptics.success();
             router.replace({ pathname: '/listings/[id]', params: { id: listing.id } });
-          } catch {
-            throw new Error('Could not post the listing. Check your connection and try again.');
+          } catch (e) {
+            throw new Error(isImageUploadError(e) ? imageUploadErrorText(e) : 'Could not post the listing. Check your connection and try again.');
           }
         }}
       />

@@ -1,3 +1,4 @@
+import { readImage } from '@/lib/imageUpload';
 import { supabase } from '@/lib/supabase';
 
 const BUCKET = 'avatars';
@@ -11,11 +12,10 @@ const BUCKET = 'avatars';
 export async function uploadAvatar(uri: string, userId: string): Promise<string> {
   if (!supabase) throw new Error('Photo upload needs Supabase configured.');
 
-  const blob = await (await fetch(uri)).blob();
-  const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-  const path = `${userId}/${Date.now().toString(36)}.${ext}`;
+  const image = await readImage(uri);
+  const path = `${userId}/${Date.now().toString(36)}.${image.ext}`;
 
-  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
   if (uploadError) throw uploadError;
 
   const publicUrl = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
