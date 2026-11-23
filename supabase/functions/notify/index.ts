@@ -8,9 +8,16 @@
 // request, and rows older than MAX_AGE_MS are ignored to limit replays.
 // Message pushes skip anyone who has blocked the sender, muted the chat, or has it open.
 // listing_expiring (from the hourly lifecycle job) reminds the seller 7 days before expiry.
+// announcement / event_created go to every group member but the author, including people who
+// muted the group chat (that's the point of an announcement), still skipping blockers and push-off.
+// Email fallback (docs/team-tools-design.md, feature 9): for those two events only, members push
+// can't reach (no iOS token, or push off) get an email through Resend unless they turned email off.
+// Needs the function secrets RESEND_API_KEY and EMAIL_FROM; without them email is skipped.
 //
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// Env (optional, email): RESEND_API_KEY, EMAIL_FROM ("Team Joined <updates@example.com>"),
+//   EMAIL_TIME_ZONE (default America/Chicago), APP_URL (web app origin for links)
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -21,7 +28,16 @@ type Event =
   | { event: 'message'; payload: { id: string } }
   | { event: 'group_join'; payload: { group_id: string; user_id: string } }
   | { event: 'wallet_redemption'; payload: { id: string } }
-  | { event: 'listing_expiring'; payload: { id: string } };
+  | { event: 'listing_expiring'; payload: { id: string } }
+  | { event: 'announcement'; payload: { id: string } }
+  | { event: 'event_created'; payload: { id: string } };
+
+interface Email {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
 
 interface PushMessage {
   to: string;
@@ -60,7 +76,10 @@ function parseEvent(raw: unknown): Event | null {
   const { event, payload } = raw as { event?: unknown; payload?: Record<string, unknown> };
   if (!payload || typeof payload !== 'object') return null;
   const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
-  if ((event === 'message' || event === 'wallet_redemption' || event === 'listing_expiring') && isId(payload.id)) {
+  if (
+    (event === 'message' || event === 'wallet_redemption' || event === 'listing_expiring' || event === 'announcement' || event === 'event_created') &&
+    isId(payload.id)
+  ) {
     return { event, payload: { id: payload.id } };
   }
   if (event === 'group_join' && isId(payload.group_id) && isId(payload.user_id)) {
@@ -86,6 +105,163 @@ async function tokensFor(userIds: string[]): Promise<Map<string, string[]>> {
     map.set(row.user_id, [...(map.get(row.user_id) ?? []), row.token]);
   }
   return map;
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Group members other than the author, minus anyone who blocked the author. Mute is ignored. */
+async function groupAudience(groupId: string, authorId: string): Promise<string[]> {
+  const [{ data: members }, { data: blockers }] = await Promise.all([
+    supabase.from('group_members').select('user_id').eq('group_id', groupId).neq('user_id', authorId),
+    supabase.from('user_blocks').select('blocker_id').eq('blocked_id', authorId),
+  ]);
+  const blockedBy = new Set(((blockers as { blocker_id: string }[] | null) ?? []).map((b) => b.blocker_id));
+  return ((members as { user_id: string }[] | null) ?? []).map((m) => m.user_id).filter((uid) => !blockedBy.has(uid));
+}
+
+/** Email addresses for members push can't reach who haven't turned email off. */
+async function emailFallback(userIds: string[], tokens: Map<string, string[]>): Promise<string[]> {
+  const unreached = userIds.filter((uid) => !tokens.has(uid));
+  if (unreached.length === 0 || !Deno.env.get('RESEND_API_KEY') || !Deno.env.get('EMAIL_FROM')) return [];
+  const { data: off } = await supabase.from('user_settings').select('user_id').in('user_id', unreached).eq('email_enabled', false);
+  const optedOut = new Set(((off as { user_id: string }[] | null) ?? []).map((r) => r.user_id));
+  const addresses: string[] = [];
+  for (const uid of unreached.filter((u) => !optedOut.has(u)).slice(0, 200)) {
+    const { data } = await supabase.auth.admin.getUserById(uid);
+    const email = data?.user?.email;
+    // Seed and test accounts use example.com, which never receives mail.
+    if (email && !email.endsWith('@example.com')) addresses.push(email);
+  }
+  return addresses;
+}
+
+function emailFor(to: string, subject: string, heading: string, lines: string[], path: string): Email {
+  const appUrl = Deno.env.get('APP_URL');
+  const link = appUrl ? `${appUrl.replace(/\/$/, '')}${path}` : null;
+  const footer =
+    'You get these emails because push notifications are off for Team Joined. Turn emails off in Team Joined under Me > Email updates.';
+  const text = [heading, '', ...lines, '', link ? `Open: ${link}` : 'Open Team Joined to see it.', '', footer].join('\n');
+  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
+<h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
+${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
+${link ? `<p><a href="${escapeHtml(link)}">Open in Team Joined</a></p>` : '<p>Open Team Joined to see it.</p>'}
+<p style="color:#666;font-size:13px;margin-top:24px">${escapeHtml(footer)}</p></div>`;
+  return { to, subject, text, html };
+}
+
+function formatWhen(iso: string): string {
+  const timeZone = Deno.env.get('EMAIL_TIME_ZONE') || 'America/Chicago';
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(new Date(iso));
+}
+
+interface Outgoing {
+  push: PushMessage[];
+  emails: Email[];
+}
+
+async function buildGroupNotice(input: Event): Promise<Outgoing> {
+  const none: Outgoing = { push: [], emails: [] };
+
+  if (input.event === 'announcement') {
+    const { data: row } = await supabase.from('announcements').select('group_id, author_id, body, created_at').eq('id', input.payload.id).maybeSingle();
+    const a = row as { group_id: string; author_id: string; body: string; created_at: string } | null;
+    if (!a || !isFresh(a.created_at)) return none;
+    const [{ data: group }, { data: author }, recipients] = await Promise.all([
+      supabase.from('groups').select('name').eq('id', a.group_id).single(),
+      supabase.from('profiles').select('display_name').eq('id', a.author_id).single(),
+      groupAudience(a.group_id, a.author_id),
+    ]);
+    const groupName = (group as { name: string } | null)?.name ?? 'Your group';
+    const authorName = (author as { display_name: string } | null)?.display_name ?? 'A manager';
+    const tokens = await tokensFor(recipients);
+    const path = `/groups/${a.group_id}`;
+    const push = recipients.flatMap((uid) =>
+      (tokens.get(uid) ?? []).map((to) => ({ to, title: `Announcement · ${groupName}`, body: clip(a.body, 160), data: { url: path }, sound: 'default' as const })),
+    );
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      emailFor(to, `Announcement from ${clip(groupName, 60)}`, `${groupName}: announcement`, [a.body, `From ${authorName}`], path),
+    );
+    return { push, emails };
+  }
+
+  if (input.event === 'event_created') {
+    const { data: row } = await supabase
+      .from('events')
+      .select('group_id, created_by, title, kind, starts_at, location_name, series_id, created_at')
+      .eq('id', input.payload.id)
+      .maybeSingle();
+    const e = row as {
+      group_id: string;
+      created_by: string;
+      title: string;
+      kind: string;
+      starts_at: string;
+      location_name: string;
+      series_id: string | null;
+      created_at: string;
+    } | null;
+    if (!e || !isFresh(e.created_at)) return none;
+    const [{ data: group }, recipients, series] = await Promise.all([
+      supabase.from('groups').select('name').eq('id', e.group_id).single(),
+      groupAudience(e.group_id, e.created_by),
+      e.series_id ? supabase.from('events').select('id', { count: 'exact', head: true }).eq('series_id', e.series_id) : Promise.resolve({ count: 1 }),
+    ]);
+    const count = series.count ?? 1;
+    const groupName = (group as { name: string } | null)?.name ?? 'Your group';
+    const tokens = await tokensFor(recipients);
+    const path = `/events/${input.payload.id}`;
+    const push = recipients.flatMap((uid) =>
+      (tokens.get(uid) ?? []).map((to) => ({
+        to,
+        title: `New ${e.kind} · ${groupName}`,
+        body: `${clip(e.title, 80)}${count > 1 ? ` · ${count} dates` : ''}`,
+        data: { url: path },
+      })),
+    );
+    const when = `${formatWhen(e.starts_at)} at ${e.location_name}`;
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      emailFor(
+        to,
+        `New ${e.kind} in ${clip(groupName, 60)}: ${clip(e.title, 60)}`,
+        e.title,
+        [`${groupName} added a ${e.kind}.`, count > 1 ? `${when}. First of ${count} dates.` : when],
+        path,
+      ),
+    );
+    return { push, emails };
+  }
+
+  return none;
+}
+
+async function sendEmails(emails: Email[]): Promise<number> {
+  const key = Deno.env.get('RESEND_API_KEY');
+  const from = Deno.env.get('EMAIL_FROM');
+  if (!key || !from || emails.length === 0) return 0;
+  let sent = 0;
+  // Resend's batch endpoint takes up to 100 emails; each has exactly one recipient, so members
+  // never see each other's addresses.
+  for (let i = 0; i < emails.length; i += 100) {
+    const chunk = emails.slice(i, i + 100).map((m) => ({ from, to: [m.to], subject: m.subject, text: m.text, html: m.html }));
+    const res = await fetch('https://api.resend.com/emails/batch', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(chunk),
+    });
+    if (!res.ok) console.error('resend error', res.status, (await res.text()).slice(0, 300));
+    else sent += chunk.length;
+  }
+  return sent;
 }
 
 async function buildMessages(input: Event): Promise<PushMessage[]> {
@@ -203,8 +379,16 @@ Deno.serve(async (req) => {
   if (!input) return new Response('Bad request', { status: 400 });
 
   try {
-    const messages = await buildMessages(input);
-    if (messages.length === 0) return Response.json({ sent: 0 });
+    let messages: PushMessage[];
+    let emailed = 0;
+    if (input.event === 'announcement' || input.event === 'event_created') {
+      const out = await buildGroupNotice(input);
+      messages = out.push;
+      emailed = await sendEmails(out.emails);
+    } else {
+      messages = await buildMessages(input);
+    }
+    if (messages.length === 0) return Response.json({ sent: 0, emailed });
 
     // Expo accepts up to 100 messages per request.
     let sent = 0;
@@ -218,7 +402,7 @@ Deno.serve(async (req) => {
       if (!res.ok) console.error('expo push error', res.status, await res.text());
       else sent += chunk.length;
     }
-    return Response.json({ sent });
+    return Response.json({ sent, emailed });
   } catch (e) {
     console.error('notify failed', e);
     return new Response('Internal error', { status: 500 });
