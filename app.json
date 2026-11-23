@@ -2,7 +2,7 @@
   "expo": {
     "name": "Team Joined",
     "slug": "team-joined",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "scheme": "teamjoined",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -19,7 +19,8 @@
         "NSPhotoLibraryUsageDescription": "Team Joined uses your photos for marketplace listings and group pictures.",
         "NSLocationWhenInUseUsageDescription": "Team Joined uses your location to show today's weather on the home screen.",
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "appleTeamId": "ZSH27U747N"
     },
     "android": {
       "package": "com.jdinnovations.teamjoined",
@@ -43,7 +44,15 @@
       "expo-splash-screen",
       "expo-image",
       "expo-apple-authentication",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-widgets",
+        {
+          "widgets": [],
+          "bundleIdentifier": "com.jdinnovations.teamjoined.LiveActivities",
+          "groupIdentifier": "group.com.jdinnovations.teamjoined"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -13,6 +13,7 @@ import { useSettingsSync } from '@/lib/settingsSync';
 
 import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
+import { useLiveActivitySync } from '@/lib/liveActivity';
 import { ListingsProvider } from '@/lib/listings';
 import { MessagesProvider } from '@/lib/messages';
 import { SafetyProvider } from '@/lib/safety';
@@ -67,6 +68,7 @@ function ThemedNavigator() {
   const isReady = themeReady && fontReady && sessionReady;
 
   useSettingsSync();
+  useLiveActivitySync();
 
   useEffect(() => {
     if (isReady) void SplashScreen.hideAsync();

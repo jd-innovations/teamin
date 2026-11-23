@@ -14,6 +14,7 @@ import { usePushPreference } from '@/lib/pushPreference';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { useLiveActivity } from '@/lib/liveActivity';
 import { loadEmailEnabled, saveEmailEnabled } from '@/lib/teamTools';
 import { useWallet } from '@/lib/wallet';
 import { useTheme } from '@/theme';
@@ -43,6 +44,7 @@ export default function MeScreen() {
   const pushPref = usePushPreference();
   const router = useRouter();
   const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
+  const live = useLiveActivity();
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -124,6 +126,27 @@ export default function MeScreen() {
               </AppText>
             </View>
             <Toggle on={emailEnabled === true} />
+          </Pressable>
+        ) : null}
+        {live.supported ? (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: live.autoEnabled }}
+            accessibilityLabel="Next event on Lock Screen"
+            onPress={() => {
+              haptics.selection();
+              live.setAutoEnabled(!live.autoEnabled);
+            }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
+          >
+            <Ionicons name="timer-outline" size={theme.space[6]} color={theme.color.icon.secondary} />
+            <View style={{ flex: 1 }}>
+              <AppText>Next event on Lock Screen</AppText>
+              <AppText variant="caption" color="secondary">
+                A countdown for events you're going to, from 4 hours before.
+              </AppText>
+            </View>
+            <Toggle on={live.autoEnabled} />
           </Pressable>
         ) : null}
         {isSupabaseConfigured ? <SettingsRow icon="calendar-outline" label="Calendar sync" onPress={() => router.push('/settings/calendar')} /> : null}

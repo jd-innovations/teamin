@@ -366,3 +366,17 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Files: private bucket `group-files`, path `<group>/<uuid>.<ext>` enforced by the storage policy regex, 10 MB,
   PDF/JPEG/PNG/WebP. `lib/pickFile.ts` uses expo-document-picker only when its native module exists (builds after
   2026-11-23); older iOS builds pick photos.
+
+## Live Activities notes
+
+- `expo-widgets` (+ `@expo/ui`) since 1.0.2. Layout: `widgets/NextEventActivity.tsx` (`'widget'` directive: Babel turns
+  the function into a string run inside the extension, so no hooks, no module-scope values, only `@expo/ui/swift-ui`;
+  dates arrive as epoch ms; colors are hierarchical system styles). Countdown is a SwiftUI timer Text, so it ticks
+  without updates.
+- `lib/liveActivity.ios.ts` starts/relabels/ends it; `lib/liveActivity.ts` is the web/no-op version. Everything is a
+  no-op when the `ExpoWidgets` native module is missing (builds before 1.0.2). One activity at a time; it starts from
+  the event screen ("Show on Lock Screen", within 8 h) or automatically for the next Going event within 4 h (Me toggle,
+  stored locally), and ends 2 h after the start or immediately if you stop going. Tap opens `teamjoined://events/<id>`.
+- app.json: plugin `expo-widgets` with `widgets: []` (a Live Activity must not have a widgets entry), extension id
+  `com.jdinnovations.teamjoined.LiveActivities`, app group `group.com.jdinnovations.teamjoined`, `ios.appleTeamId`.
+  No server push yet (Step 2, live scores, needs an APNs .p8 key; Expo's push service can't send Live Activity updates).

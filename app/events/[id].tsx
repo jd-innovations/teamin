@@ -23,6 +23,7 @@ import { useEvents, type EventResponse, type EventResponseChoice } from '@/lib/e
 import { formatEventDate, formatEventTimeRange } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
 import { haptics } from '@/lib/haptics';
+import { LIVE_ACTIVITY_WINDOW_MS, useLiveActivity } from '@/lib/liveActivity';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
@@ -128,6 +129,7 @@ export default function EventDetailScreen() {
         <Location name={event.locationName} address={event.address} latitude={event.latitude} longitude={event.longitude} />
         <Weather latitude={event.latitude} longitude={event.longitude} startsAt={event.startsAt} />
         <ReminderToggle eventId={event.id} title={event.title} startsAt={event.startsAt} />
+        <LockScreenButton eventId={event.id} startsAt={event.startsAt} />
         {event.notes ? (
           <Card>
             <AppText>{event.notes}</AppText>
@@ -160,6 +162,46 @@ export default function EventDetailScreen() {
         </View>
       ) : null}
     </Screen>
+  );
+}
+
+/** iOS Live Activity: put this event's countdown on the Lock Screen and in the Dynamic Island. */
+function LockScreenButton({ eventId, startsAt }: { eventId: string; startsAt: string }) {
+  const theme = useTheme();
+  const live = useLiveActivity();
+  const [busy, setBusy] = useState(false);
+  if (!live.supported) return null;
+
+  const msUntil = new Date(startsAt).getTime() - Date.now();
+  if (msUntil <= 0) return null;
+  const showing = live.eventId === eventId;
+  const tooEarly = msUntil > LIVE_ACTIVITY_WINDOW_MS;
+
+  async function toggle() {
+    setBusy(true);
+    try {
+      if (showing) await live.hide();
+      else await live.showEvent(eventId);
+      haptics.success();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card style={{ gap: theme.space[3] }}>
+      <AppText variant="bodyStrong">Lock Screen countdown</AppText>
+      <AppText variant="bodySmall" color="secondary">
+        {tooEarly
+          ? 'Available in the 8 hours before it starts.'
+          : showing
+            ? 'Showing on your Lock Screen and in the Dynamic Island.'
+            : 'Show a countdown to this event on your Lock Screen.'}
+      </AppText>
+      {tooEarly ? null : (
+        <Button label={showing ? 'Remove from Lock Screen' : 'Show on Lock Screen'} variant="secondary" size="sm" loading={busy} onPress={() => void toggle()} />
+      )}
+    </Card>
   );
 }
 
