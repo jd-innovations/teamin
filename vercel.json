@@ -1,7 +1,7 @@
 {
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/((?!\.well-known/).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!\\.well-known/).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/.well-known/apple-app-site-association",
