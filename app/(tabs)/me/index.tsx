@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
@@ -17,6 +18,9 @@ import { useWallet } from '@/lib/wallet';
 import { useTheme } from '@/theme';
 
 const APP_VERSION = Constants.expoConfig?.version ?? '';
+// Which over-the-air update is running: "1.0.1 · a1b2c3d4", or "1.0.1 · built in" before the first update
+// arrives. Development builds and web have updates off and show the plain version.
+const VERSION_LABEL = Platform.OS !== 'web' && Updates.isEnabled ? `${APP_VERSION} · ${Updates.isEmbeddedLaunch || !Updates.updateId ? 'built in' : Updates.updateId.slice(0, 8)}` : APP_VERSION;
 
 /**
  * Profile + settings hub. Consolidates what used to be the standalone
@@ -89,7 +93,7 @@ export default function MeScreen() {
       <SettingsGroup label="About">
         <SettingsRow icon="shield-checkmark-outline" label="Privacy & Safety" onPress={() => router.push('/settings/privacy')} />
         <SettingsRow icon="help-circle-outline" label="Help & Support" onPress={() => router.push('/settings/help')} />
-        <SettingsRow icon="information-circle-outline" label="Version" value={APP_VERSION} showDivider={false} />
+        <SettingsRow icon="information-circle-outline" label="Version" value={VERSION_LABEL} showDivider={false} />
       </SettingsGroup>
 
       {user.role === 'admin' && Platform.OS === 'web' ? (
