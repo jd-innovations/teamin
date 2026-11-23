@@ -29,7 +29,7 @@ export default function MarketplaceScreen() {
         ListHeaderComponent={
           // Inside the list so the whole screen scrolls as one (lets the large title collapse).
           <View style={{ marginHorizontal: -inset }}>
-            <View style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[4], paddingBottom: theme.space[3] }}>
+            <View style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[4], paddingBottom: theme.space[4] }}>
               <View
                 style={{
                   flexDirection: 'row',
@@ -63,7 +63,7 @@ export default function MarketplaceScreen() {
                 />
               </View>
             </View>
-            <View style={{ paddingBottom: theme.space[3] }}>
+            <View style={{ paddingBottom: theme.space[4] }}>
               <CategoryChips categories={categories} value={filter.categoryId} onChange={(categoryId) => setFilter({ ...filter, categoryId })} />
             </View>
             <MyListingsRow />
@@ -128,6 +128,7 @@ function MyListingsRow() {
   const theme = useTheme();
   const router = useRouter();
   return (
+    // space[3] here plus each card's space[2] top padding = the same 12pt gap as around the chips.
     <View style={{ paddingHorizontal: theme.space[5], paddingBottom: theme.space[3] }}>
       <Pressable
         accessibilityRole="button"
