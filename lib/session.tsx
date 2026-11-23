@@ -34,6 +34,9 @@ interface SessionContextValue {
   signInWithApple: () => Promise<SignInResult>;
   /** Development-only email/password sign-in; hidden in production builds. */
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
+  /** Email code sign-in: send a 6-digit code, then verify it. */
+  sendEmailCode: (email: string) => Promise<SignInResult>;
+  verifyEmailCode: (email: string, code: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
   /** Permanently deletes the account (App Store requirement). Signs out afterwards. */
   deleteAccount: () => Promise<SignInResult>;
@@ -61,6 +64,9 @@ interface ProfileRow {
   banned_at: string | null;
 }
 
+/** Display name of a new account until its owner picks one (see app.handle_new_auth_user). */
+export const NEW_MEMBER_NAME = 'New member';
+
 async function loadProfile(session: Session): Promise<SessionUser> {
   const email = session.user.email ?? '';
   if (!supabase) return { ...MOCK_USER, email };
@@ -68,7 +74,8 @@ async function loadProfile(session: Session): Promise<SessionUser> {
   const row = (data as ProfileRow[] | null)?.[0];
   if (!row) {
     // Trigger has not run yet (or user pre-dates it): create the row client-side.
-    const fallbackName = (session.user.user_metadata?.full_name as string | undefined) ?? email.split('@')[0] ?? 'New member';
+    // Never the email prefix: other members would see part of the address.
+    const fallbackName = (session.user.user_metadata?.full_name as string | undefined)?.trim() || NEW_MEMBER_NAME;
     await supabase.from('profiles').insert({ id: session.user.id, display_name: fallbackName });
     return { id: session.user.id, displayName: fallbackName, email, role: 'member', avatarUrl: null };
   }
@@ -138,7 +145,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (error) return { ok: false, message: error.message };
       // Apple only sends the name on the first authorization; persist it if we got one.
       if (fullName && data.user) {
-        await supabase.from('profiles').update({ display_name: fullName }).eq('id', data.user.id).eq('display_name', data.user.email?.split('@')[0] ?? '');
+        // Only replaces a placeholder (new accounts, or older ones named after their email prefix).
+        await supabase
+          .from('profiles')
+          .update({ display_name: fullName })
+          .eq('id', data.user.id)
+          .in('display_name', [NEW_MEMBER_NAME, data.user.email?.split('@')[0] ?? NEW_MEMBER_NAME]);
       }
       return { ok: true };
     } catch (e) {
@@ -156,6 +168,30 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return { ok: true };
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return error ? { ok: false, message: error.message } : { ok: true };
+  }, []);
+
+  /**
+   * Email code sign-in, step 1: sends a 6-digit code. Creates the account on first use, and answers
+   * the same either way, so the form never reveals who has an account (docs/email-sign-in-design.md).
+   */
+  const sendEmailCode = useCallback(async (email: string): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
+    if (!error) return { ok: true };
+    const status = (error as { status?: number }).status;
+    if (status === 429 || /rate limit|security purposes/i.test(error.message)) {
+      return { ok: false, message: 'Too many codes requested. Wait a minute and try again.' };
+    }
+    return { ok: false, message: "Couldn't send the code. Check the address and try again." };
+  }, []);
+
+  /** Email code sign-in, step 2: exchanges the code for a session. */
+  const verifyEmailCode = useCallback(async (email: string, code: string): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: 'email' });
+    if (!error) return { ok: true };
+    if (/expired|invalid/i.test(error.message)) return { ok: false, message: 'That code is wrong or has expired. Request a new one.' };
+    return { ok: false, message: "Couldn't sign you in. Try again." };
   }, []);
 
   const signOut = useCallback(async () => {
@@ -182,11 +218,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       isReady,
       signInWithApple,
       signInWithPassword,
+      sendEmailCode,
+      verifyEmailCode,
       signOut,
       deleteAccount,
       refreshProfile,
     }),
-    [user, session, isReady, signInWithApple, signInWithPassword, signOut, deleteAccount, refreshProfile],
+    [user, session, isReady, signInWithApple, signInWithPassword, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

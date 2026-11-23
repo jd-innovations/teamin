@@ -8,7 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { registerForPush, unregisterPush, urlFromNotification } from '@/lib/push';
 import { PushPreferenceProvider, usePushPreference } from '@/lib/pushPreference';
-import { useSession } from '@/lib/session';
+import { NEW_MEMBER_NAME, useSession } from '@/lib/session';
 import { useSettingsSync } from '@/lib/settingsSync';
 
 import { EventsProvider } from '@/lib/events';
@@ -75,6 +75,16 @@ function ThemedNavigator() {
   useEffect(() => {
     if (isReady) void SplashScreen.hideAsync();
   }, [isReady]);
+
+  // New accounts without a name from their sign-in provider are "New member" until they pick one;
+  // send them to Edit profile once per launch (docs/email-sign-in-design.md).
+  const askedForName = useRef(false);
+  useEffect(() => {
+    if (!isReady || !isSignedIn || askedForName.current || user.displayName !== NEW_MEMBER_NAME) return;
+    askedForName.current = true;
+    const t = setTimeout(() => router.push('/profile/edit'), 300);
+    return () => clearTimeout(t);
+  }, [isReady, isSignedIn, user.displayName, router]);
 
   // Push (iOS): register or unregister the device per the user's preference,
   // and route notification taps. No-op on web.

@@ -9,7 +9,7 @@ import { AppText, Avatar, Button, ChipGrid, Screen, TextField } from '@/componen
 import { SPORTS } from '@/lib/directory';
 import { imageUploadErrorText, isImageUploadError } from '@/lib/imageUpload';
 import { BIO_MAX, CITY_MAX, PROFILE_SPORTS_MAX, loadMyDetails, profileErrorText, saveProfile, uploadAvatar } from '@/lib/profile';
-import { useSession } from '@/lib/session';
+import { NEW_MEMBER_NAME, useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useTheme } from '@/theme';
 
@@ -20,7 +20,8 @@ export default function EditProfileScreen() {
   const { user, refreshProfile } = useSession();
 
   const [loaded, setLoaded] = useState(false);
-  const [displayName, setDisplayName] = useState(user.displayName);
+  // A new account's placeholder name starts empty so it's obvious what to fill in.
+  const [displayName, setDisplayName] = useState(user.displayName === NEW_MEMBER_NAME ? '' : user.displayName);
   const [city, setCity] = useState('');
   const [bio, setBio] = useState('');
   const [sports, setSports] = useState<string[]>([]);
