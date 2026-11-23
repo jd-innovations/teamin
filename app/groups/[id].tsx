@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import {
+  ActionMenu,
   AppText,
   Avatar,
   Button,
@@ -22,14 +23,16 @@ import {
   type GroupAction,
   type PickedLocation,
 } from '@/components';
+import { GroupAnnouncements, GroupFiles, GroupRecord } from '@/components/GroupTeamTools';
 import { useEvents } from '@/lib/events';
-import { useGroups, type GroupLocationInput } from '@/lib/groups';
+import { useGroups, type GroupLocationInput, type GroupMember } from '@/lib/groups';
 import { uploadGroupCover } from '@/lib/groupPhoto';
 import { haptics } from '@/lib/haptics';
 import { imageUploadErrorText } from '@/lib/imageUpload';
 import { useMessages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { canManage, teamToolsErrorText } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
 /** Fixed height of the cover photo/fallback block, shared with the scroll-to-members offset below. */
@@ -40,13 +43,15 @@ function coverHeightOf(theme: ReturnType<typeof useTheme>): number {
 export default function GroupDetailScreen() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGroup, getMembers, setCoverImage, setLocation } = useGroups();
+  const { getGroup, getMembers, setCoverImage, setLocation, setMemberRole } = useGroups();
   const { user } = useSession();
   const { conversations } = useMessages();
   const { events } = useEvents();
   const router = useRouter();
 
   const [editingLocation, setEditingLocation] = useState(false);
+  const [memberMenu, setMemberMenu] = useState<GroupMember | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const membersOffset = useRef(0);
 
@@ -68,7 +73,24 @@ export default function GroupDetailScreen() {
   }
 
   const isAdmin = group.myRole === 'admin';
-  const roleLabel = isAdmin ? "You're admin" : group.myRole === 'member' ? "You're a member" : null;
+  const isManager = canManage(group.myRole);
+  const roleLabel = isAdmin ? "You're admin" : group.myRole === 'manager' ? "You're a co-manager" : group.myRole === 'member' ? "You're a member" : null;
+  const groupId = group.id;
+
+  function openProfile(member: GroupMember) {
+    router.push({ pathname: '/profile/[id]', params: { id: member.userId } });
+  }
+
+  async function changeRole(member: GroupMember, role: 'member' | 'manager') {
+    setRoleError(null);
+    try {
+      await setMemberRole(groupId, member.userId, role);
+      haptics.success();
+    } catch (e) {
+      haptics.error();
+      setRoleError(teamToolsErrorText(e));
+    }
+  }
   const memberLabel = `${group.memberCount} ${group.memberCount === 1 ? 'member' : 'members'}`;
 
   const groupConversation = conversations.find((c) => c.groupId === group.id);
@@ -121,6 +143,8 @@ export default function GroupDetailScreen() {
 
         <GroupActionGrid actions={actions} />
 
+        {isSupabaseConfigured ? <GroupAnnouncements groupId={group.id} myId={user.id} members={members} canPost={isManager} /> : null}
+
         {group.description ? (
           <Card>
             <AppText>{group.description}</AppText>
@@ -156,6 +180,10 @@ export default function GroupDetailScreen() {
           </View>
         ) : null}
 
+        {isSupabaseConfigured ? <GroupRecord groupId={group.id} /> : null}
+
+        {isSupabaseConfigured ? <GroupFiles groupId={group.id} myId={user.id} canEdit={isManager} /> : null}
+
         {isAdmin ? <JoinCodeCard code={group.joinCode} /> : null}
 
         <View
@@ -175,11 +203,34 @@ export default function GroupDetailScreen() {
                 member={member}
                 isCurrentUser={member.userId === user.id}
                 showDivider={index < members.length - 1}
-                onPress={() => router.push({ pathname: '/profile/[id]', params: { id: member.userId } })}
+                // Admins get role options for other non-admin members; everyone else opens the profile.
+                onPress={() => (isAdmin && member.userId !== user.id && member.role !== 'admin' ? setMemberMenu(member) : openProfile(member))}
               />
             ))}
           </Card>
+          {isAdmin ? (
+            <AppText variant="caption" color="tertiary">
+              Tap a member to make them a co-manager. Co-managers run the schedule, scores, attendance, sign-ups, files and announcements.
+            </AppText>
+          ) : null}
+          {roleError ? <AppText variant="bodySmall">{roleError}</AppText> : null}
         </View>
+
+        <ActionMenu
+          visible={memberMenu !== null}
+          title={memberMenu?.displayName}
+          options={
+            memberMenu
+              ? [
+                  { label: 'View profile', onPress: () => openProfile(memberMenu) },
+                  memberMenu.role === 'manager'
+                    ? { label: 'Remove co-manager', onPress: () => void changeRole(memberMenu, 'member') }
+                    : { label: 'Make co-manager', onPress: () => void changeRole(memberMenu, 'manager') },
+                ]
+              : []
+          }
+          onClose={() => setMemberMenu(null)}
+        />
 
         {group.myRole === null ? (
           <AppText variant="bodySmall" color="tertiary">

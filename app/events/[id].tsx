@@ -1,22 +1,47 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { AppText, Avatar, Button, Card, EventKindBadge, Location, ReminderToggle, ResponsePicker, Screen, TextField, Weather } from '@/components';
+import {
+  ActionMenu,
+  AppText,
+  Avatar,
+  Button,
+  Card,
+  EventKindBadge,
+  Location,
+  ReminderToggle,
+  ResponsePicker,
+  Screen,
+  TextField,
+  Weather,
+  type ActionMenuOption,
+} from '@/components';
+import { EventAttendanceSection, EventResultSection, EventSlotsSection } from '@/components/EventTeamTools';
 import { useEvents, type EventResponse, type EventResponseChoice } from '@/lib/events';
 import { formatEventDate, formatEventTimeRange } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
+import { haptics } from '@/lib/haptics';
 import { useSession } from '@/lib/session';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { canManage, teamToolsErrorText } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
 export default function EventDetailScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getEvent, getResponses } = useEvents();
-  const { getGroup } = useGroups();
+  const { getEvent, getResponses, deleteEvent } = useEvents();
+  const { getGroup, getMembers } = useGroups();
+  const { user } = useSession();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const event = getEvent(id);
   const group = event ? getGroup(event.groupId) : undefined;
+  const members = event ? getMembers(event.groupId) : [];
+  const manager = canManage(group?.myRole);
 
   if (!event) {
     return (
@@ -35,10 +60,58 @@ export default function EventDetailScreen() {
   const responses = getResponses(event.id);
   const capacityLabel =
     event.capacity !== null ? `${event.goingCount} of ${event.capacity} spots filled` : `${event.goingCount} going`;
+  const eventId = event.id;
+
+  async function remove(following: boolean) {
+    setDeleteError(null);
+    try {
+      await deleteEvent(eventId, following);
+      haptics.success();
+      router.back();
+    } catch (e) {
+      haptics.error();
+      setDeleteError(teamToolsErrorText(e));
+    }
+  }
+
+  const menuOptions: ActionMenuOption[] = event.seriesId
+    ? [
+        { label: 'Delete this event', destructive: true, onPress: () => void remove(false) },
+        { label: 'Delete this and following', destructive: true, onPress: () => void remove(true) },
+      ]
+    : [{ label: 'Delete event', destructive: true, onPress: () => void remove(false) }];
 
   return (
     <Screen background="secondary">
-      <Stack.Screen options={{ title: event.title }} />
+      <Stack.Screen
+        options={{
+          title: event.title,
+          headerRight: manager
+            ? () => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Event options"
+                  hitSlop={theme.space[3]}
+                  onPress={() => setMenuOpen(true)}
+                  style={{ minWidth: theme.layout.minTouchTarget, minHeight: theme.layout.minTouchTarget, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={theme.space[7]} color={theme.color.icon.primary} />
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
+      <ActionMenu
+        visible={menuOpen}
+        title={event.seriesId ? 'This event repeats' : undefined}
+        options={menuOptions}
+        onClose={() => setMenuOpen(false)}
+      />
+      {deleteError ? (
+        <AppText variant="bodySmall" style={{ marginBottom: theme.space[4] }}>
+          {deleteError}
+        </AppText>
+      ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[1] }}>
         <EventKindBadge kind={event.kind} />
@@ -62,6 +135,8 @@ export default function EventDetailScreen() {
         ) : null}
       </View>
 
+      {isSupabaseConfigured ? <EventResultSection event={event} canEdit={manager} /> : null}
+
       <SectionTitle>Your response</SectionTitle>
       <ResponseForm eventId={event.id} current={event.myResponse} isFull={event.isFull} />
 
@@ -77,6 +152,13 @@ export default function EventDetailScreen() {
           ))}
         </Card>
       )}
+
+      {isSupabaseConfigured ? (
+        <View style={{ marginTop: theme.space[7] }}>
+          <EventSlotsSection eventId={event.id} myId={user.id} members={members} canEdit={manager} />
+          <EventAttendanceSection event={event} myId={user.id} members={members} canEdit={manager} />
+        </View>
+      ) : null}
     </Screen>
   );
 }

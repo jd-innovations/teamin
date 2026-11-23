@@ -50,7 +50,11 @@ interface GroupsContextValue {
   setCoverImage: (groupId: string, url: string) => Promise<Group>;
   /** Group admins only (enforced by RLS). Empty name + null coordinates clears it. */
   setLocation: (groupId: string, location: GroupLocationInput) => Promise<Group>;
+  /** Group admins only (RLS): switch someone between member and co-manager. */
+  setMemberRole: (groupId: string, userId: string, role: 'member' | 'manager') => Promise<void>;
 }
+
+const ROLE_ORDER: Record<GroupRole, number> = { admin: 0, manager: 1, member: 2 };
 
 const GroupsContext = createContext<GroupsContextValue | null>(null);
 
@@ -73,6 +77,7 @@ interface GroupsRepository {
   join(code: string, user: SessionUser): Promise<JoinResult>;
   setCoverImage(groupId: string, url: string): Promise<Group>;
   setLocation(groupId: string, location: GroupLocationInput): Promise<Group>;
+  setMemberRole(groupId: string, userId: string, role: 'member' | 'manager'): Promise<void>;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
@@ -156,6 +161,9 @@ function createMockRepository(): GroupsRepository {
       const updated: Group = { ...group, locationName: location.locationName.trim(), latitude: location.latitude, longitude: location.longitude };
       groups = groups.map((g) => (g.id === groupId ? updated : g));
       return updated;
+    },
+    async setMemberRole(groupId, userId, role) {
+      members = members.map((m) => (m.groupId === groupId && m.userId === userId ? { ...m, role } : m));
     },
   };
 }
@@ -274,6 +282,12 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       if (error) throw error;
       return toGroup(data as GroupRow);
     },
+    async setMemberRole(groupId, userId, role) {
+      // RLS only lets admins update roster rows; zero rows back means it wasn't allowed.
+      const { data, error } = await client.from('group_members').update({ role }).eq('group_id', groupId).eq('user_id', userId).select('user_id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error('not_allowed');
+    },
   };
 }
 
@@ -337,8 +351,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     (groupId: string) =>
       members
         .filter((m) => m.groupId === groupId)
-        // Admins first, then by join date.
-        .sort((a, b) => (a.role === b.role ? a.joinedAt.localeCompare(b.joinedAt) : a.role === 'admin' ? -1 : 1)),
+        // Admins, then co-managers, then members; by join date within each.
+        .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.joinedAt.localeCompare(b.joinedAt)),
     [members],
   );
 
@@ -369,6 +383,11 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     return updated;
   }, []);
 
+  const setMemberRole = useCallback(async (groupId: string, userId: string, role: 'member' | 'manager') => {
+    await repository.setMemberRole(groupId, userId, role);
+    setMembers((prev) => prev.map((m) => (m.groupId === groupId && m.userId === userId ? { ...m, role } : m)));
+  }, []);
+
   const joinByCode = useCallback(
     async (code: string): Promise<JoinResult> => {
       const result = await repository.join(code, user);
@@ -379,8 +398,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

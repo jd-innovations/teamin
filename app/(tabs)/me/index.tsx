@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { Link, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
@@ -14,6 +14,7 @@ import { usePushPreference } from '@/lib/pushPreference';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { loadEmailEnabled, saveEmailEnabled } from '@/lib/teamTools';
 import { useWallet } from '@/lib/wallet';
 import { useTheme } from '@/theme';
 
@@ -41,6 +42,26 @@ export default function MeScreen() {
   const { entries: walletEntries } = useWallet();
   const pushPref = usePushPreference();
   const router = useRouter();
+  const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+    loadEmailEnabled(user.id)
+      .then((v) => active && setEmailEnabled(v))
+      .catch(() => active && setEmailEnabled(true));
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
+
+  function toggleEmail() {
+    if (emailEnabled === null) return;
+    const next = !emailEnabled;
+    haptics.selection();
+    setEmailEnabled(next);
+    saveEmailEnabled(user.id, next).catch(() => setEmailEnabled(!next));
+  }
 
   return (
     <Screen background="secondary">
@@ -81,11 +102,31 @@ export default function MeScreen() {
           <View style={{ flex: 1 }}>
             <AppText>Push notifications</AppText>
             <AppText variant="caption" color="secondary">
-              {Platform.OS === 'web' ? 'Saved for when notifications reach the web app.' : 'New messages, group joins, and wallet redemptions.'}
+              {Platform.OS === 'web' ? 'Saved for when notifications reach the web app.' : 'Messages, announcements, new events, group joins and wallet redemptions.'}
             </AppText>
           </View>
           <Toggle on={pushPref.enabled} />
         </Pressable>
+        {isSupabaseConfigured ? (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: emailEnabled === true, disabled: emailEnabled === null }}
+            accessibilityLabel="Email updates"
+            onPress={toggleEmail}
+            disabled={emailEnabled === null}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
+          >
+            <Ionicons name={emailEnabled ? 'mail' : 'mail-outline'} size={theme.space[6]} color={theme.color.icon.secondary} />
+            <View style={{ flex: 1 }}>
+              <AppText>Email updates</AppText>
+              <AppText variant="caption" color="secondary">
+                Announcements and new events by email, only when push can't reach you.
+              </AppText>
+            </View>
+            <Toggle on={emailEnabled === true} />
+          </Pressable>
+        ) : null}
+        {isSupabaseConfigured ? <SettingsRow icon="calendar-outline" label="Calendar sync" onPress={() => router.push('/settings/calendar')} /> : null}
         <AppearancePicker />
         <TextSizePicker />
       </SettingsGroup>

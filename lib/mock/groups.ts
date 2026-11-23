@@ -6,7 +6,8 @@ import { MOCK_USER } from '@/lib/session';
  * change when mock data is swapped for live queries.
  */
 
-export type GroupRole = 'admin' | 'member';
+/** admin: everything. manager (co-manager): runs the schedule. member: everyone else. */
+export type GroupRole = 'admin' | 'manager' | 'member';
 
 export interface Group {
   id: string;

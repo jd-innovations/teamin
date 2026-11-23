@@ -38,9 +38,9 @@ export function GroupCard({ group, unreadCount = 0 }: GroupCardProps) {
               <AppText variant="bodySmall" color="secondary">
                 {group.sport} · {memberLabel}
               </AppText>
-              {group.myRole === 'admin' ? (
+              {group.myRole === 'admin' || group.myRole === 'manager' ? (
                 <AppText variant="caption" color="tertiary">
-                  You are an admin
+                  {group.myRole === 'admin' ? 'You are an admin' : 'You are a co-manager'}
                 </AppText>
               ) : null}
             </View>

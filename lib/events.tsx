@@ -24,6 +24,17 @@ export interface CreateEventInput {
   longitude: number | null;
   capacity: number | null;
   notes: string;
+  /**
+   * Repeating events: every occurrence's start/end (local times already resolved, see
+   * lib/recurrence). Omit for a one-off event, which uses startsAt/endsAt.
+   */
+  occurrences?: { startsAt: string; endsAt: string | null }[];
+}
+
+export interface GameResultInput {
+  opponent: string;
+  scoreUs: number | null;
+  scoreThem: number | null;
 }
 
 export interface RespondInput {
@@ -48,7 +59,12 @@ interface EventsContextValue {
   refresh: () => Promise<void>;
   getEvent: (id: string) => EventSummary | undefined;
   getResponses: (eventId: string) => EventResponse[];
+  /** Creates one event or a whole series; resolves to the first occurrence. */
   createEvent: (input: CreateEventInput) => Promise<Event>;
+  /** Managers only (RLS). With following, also deletes later occurrences of the series. */
+  deleteEvent: (eventId: string, following: boolean) => Promise<void>;
+  /** Managers only, games only. */
+  setResult: (eventId: string, input: GameResultInput) => Promise<void>;
   respond: (input: RespondInput) => Promise<EventResponse>;
 }
 
@@ -61,9 +77,28 @@ interface Snapshot {
 
 interface EventsRepository {
   loadUpcoming(user: SessionUser): Promise<Snapshot>;
-  create(input: CreateEventInput, user: SessionUser): Promise<Event>;
+  create(input: CreateEventInput, user: SessionUser): Promise<Event[]>;
+  remove(eventId: string, following: boolean): Promise<void>;
+  setResult(eventId: string, input: GameResultInput): Promise<void>;
   respond(input: RespondInput, user: SessionUser): Promise<{ response: EventResponse; responses: EventResponse[] }>;
 }
+
+const RECENT_DAYS = 30;
+/** Events that started more than this long ago drop out of the upcoming list. */
+const UPCOMING_GRACE_MS = 3_600_000;
+
+/** The event itself, plus later occurrences of its series when deleting "this and following". */
+function isRemoved(e: Event, target: Event, following: boolean): boolean {
+  if (e.id === target.id) return true;
+  return following && target.seriesId !== null && e.seriesId === target.seriesId && e.startsAt >= target.startsAt;
+}
+
+const withResult = (e: Event, input: GameResultInput): Event => ({
+  ...e,
+  opponent: input.opponent.trim(),
+  scoreUs: input.scoreUs,
+  scoreThem: input.scoreThem,
+});
 
 function attendeeCount(responses: EventResponse[]): number {
   return responses.filter((r) => r.response === 'yes' && !r.waitlisted).reduce((n, r) => n + 1 + r.guestCount, 0);
@@ -83,18 +118,34 @@ function createMockRepository(): EventsRepository {
       return { events: [...events], responses: [...responses] };
     },
     async create(input, user) {
-      const event: Event = {
-        ...input,
-        id: `e-${Date.now().toString(36)}`,
+      const { occurrences, ...details } = input;
+      const dates = occurrences && occurrences.length > 0 ? occurrences : [{ startsAt: input.startsAt, endsAt: input.endsAt }];
+      const seriesId = dates.length > 1 ? `s-${Date.now().toString(36)}` : null;
+      const created: Event[] = dates.map((d, i) => ({
+        ...details,
+        ...d,
+        id: `e-${Date.now().toString(36)}-${i}`,
         title: input.title.trim(),
         locationName: input.locationName.trim(),
         address: input.address.trim(),
         notes: input.notes.trim(),
         createdBy: user.id,
         createdAt: new Date().toISOString(),
-      };
-      events = [...events, event];
-      return event;
+        seriesId,
+        opponent: '',
+        scoreUs: null,
+        scoreThem: null,
+      }));
+      events = [...events, ...created];
+      return created;
+    },
+    async remove(eventId, following) {
+      const target = events.find((e) => e.id === eventId);
+      if (!target) return;
+      events = events.filter((e) => !isRemoved(e, target, following));
+    },
+    async setResult(eventId, input) {
+      events = events.map((e) => (e.id === eventId ? withResult(e, input) : e));
     },
     async respond(input, user) {
       const event = events.find((e) => e.id === input.eventId);
@@ -139,6 +190,10 @@ interface EventRow {
   notes: string;
   created_by: string;
   created_at: string;
+  series_id: string | null;
+  opponent: string;
+  score_us: number | null;
+  score_them: number | null;
 }
 
 interface ResponseRow {
@@ -167,6 +222,10 @@ const toEvent = (r: EventRow): Event => ({
   notes: r.notes,
   createdBy: r.created_by,
   createdAt: r.created_at,
+  seriesId: r.series_id ?? null,
+  opponent: r.opponent ?? '',
+  scoreUs: r.score_us ?? null,
+  scoreThem: r.score_them ?? null,
 });
 
 const toResponse = (r: ResponseRow): EventResponse => ({
@@ -190,33 +249,44 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): EventsR
 
   return {
     async loadUpcoming() {
-      const since = new Date(Date.now() - 3_600_000).toISOString();
+      // The last 30 days too, so finished events can still be opened for scores and attendance.
+      // The provider's `events` list stays upcoming-only.
+      const since = new Date(Date.now() - RECENT_DAYS * 86_400_000).toISOString();
       const { data, error } = await client.from('events').select('*').gte('starts_at', since).order('starts_at');
       if (error) throw error;
       const events = (data as EventRow[]).map(toEvent);
       return { events, responses: await loadResponses(events.map((e) => e.id)) };
     },
-    async create(input, user) {
-      const { data, error } = await client
-        .from('events')
-        .insert({
-          group_id: input.groupId,
-          title: input.title.trim(),
-          kind: input.kind,
-          starts_at: input.startsAt,
-          ends_at: input.endsAt,
-          location_name: input.locationName.trim(),
-          address: input.address.trim(),
-          latitude: input.latitude,
-          longitude: input.longitude,
-          capacity: input.capacity,
-          notes: input.notes.trim(),
-          created_by: user.id,
-        })
-        .select('*')
-        .single();
+    async create(input) {
+      // One RPC for one-offs and series alike: the server validates the dates, and the events
+      // insert policy checks the caller manages the group.
+      const dates = input.occurrences && input.occurrences.length > 0 ? input.occurrences : [{ startsAt: input.startsAt, endsAt: input.endsAt }];
+      const { data, error } = await client.rpc('create_event_series', {
+        p_group_id: input.groupId,
+        p_title: input.title.trim(),
+        p_kind: input.kind,
+        p_location_name: input.locationName.trim(),
+        p_address: input.address.trim(),
+        p_latitude: input.latitude,
+        p_longitude: input.longitude,
+        p_capacity: input.capacity,
+        p_notes: input.notes.trim(),
+        p_starts: dates.map((d) => d.startsAt),
+        p_ends: dates.some((d) => d.endsAt) ? dates.map((d) => d.endsAt) : null,
+      });
       if (error) throw error;
-      return toEvent(data as EventRow);
+      return (data as EventRow[]).map(toEvent);
+    },
+    async remove(eventId, following) {
+      const { error } = await client.rpc('delete_event', { p_event_id: eventId, p_following: following });
+      if (error) throw error;
+    },
+    async setResult(eventId, input) {
+      const { error } = await client
+        .from('events')
+        .update({ opponent: input.opponent.trim(), score_us: input.scoreUs, score_them: input.scoreThem })
+        .eq('id', eventId);
+      if (error) throw error;
     },
     async respond(input, user) {
       const { error } = await client.rpc('respond_to_event', {
@@ -279,12 +349,18 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     [responses, user.id],
   );
 
-  const summaries = useMemo(
+  const allSummaries = useMemo(
     () => events.map(summarize).sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
     [events, summarize],
   );
+  // Recomputed with the cache; an event that ends while the app is open leaves on the next change.
+  const summaries = useMemo(() => {
+    const cutoff = Date.now() - UPCOMING_GRACE_MS;
+    return allSummaries.filter((e) => new Date(e.startsAt).getTime() >= cutoff);
+  }, [allSummaries]);
 
-  const getEvent = useCallback((id: string) => summaries.find((e) => e.id === id), [summaries]);
+  // Includes the last 30 days, so a finished game can still be opened.
+  const getEvent = useCallback((id: string) => allSummaries.find((e) => e.id === id), [allSummaries]);
 
   const getResponses = useCallback(
     (eventId: string) =>
@@ -296,12 +372,25 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
 
   const createEvent = useCallback(
     async (input: CreateEventInput) => {
-      const event = await repository.create(input, user);
-      setEvents((prev) => [...prev, event]);
-      return event;
+      const created = await repository.create(input, user);
+      setEvents((prev) => [...prev, ...created]);
+      return created[0];
     },
     [user],
   );
+
+  const deleteEvent = useCallback(async (eventId: string, following: boolean) => {
+    await repository.remove(eventId, following);
+    setEvents((prev) => {
+      const target = prev.find((e) => e.id === eventId);
+      return target ? prev.filter((e) => !isRemoved(e, target, following)) : prev;
+    });
+  }, []);
+
+  const setResult = useCallback(async (eventId: string, input: GameResultInput) => {
+    await repository.setResult(eventId, input);
+    setEvents((prev) => prev.map((e) => (e.id === eventId ? withResult(e, input) : e)));
+  }, []);
 
   const respond = useCallback(
     async (input: RespondInput) => {
@@ -313,8 +402,8 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<EventsContextValue>(
-    () => ({ events: summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, respond }),
-    [summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, respond],
+    () => ({ events: summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, deleteEvent, setResult, respond }),
+    [summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, deleteEvent, setResult, respond],
   );
 
   return <EventsContext.Provider value={value}>{children}</EventsContext.Provider>;

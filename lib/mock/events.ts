@@ -26,6 +26,12 @@ export interface Event {
   notes: string;
   createdBy: string;
   createdAt: string;
+  /** Shared by every occurrence of a repeating event; null for one-off events. */
+  seriesId: string | null;
+  /** Games only: opponent name ('' if not set) and the final score (both null until entered). */
+  opponent: string;
+  scoreUs: number | null;
+  scoreThem: number | null;
 }
 
 export interface EventResponse {
@@ -64,6 +70,10 @@ export const MOCK_EVENTS: Event[] = [
     notes: 'Bring both jerseys. Shin guards required.',
     createdBy: MOCK_USER.id,
     createdAt: daysFromNow(-5, 9),
+    seriesId: null,
+    opponent: '',
+    scoreUs: null,
+    scoreThem: null,
   },
   {
     id: 'e-002',
@@ -80,6 +90,10 @@ export const MOCK_EVENTS: Event[] = [
     notes: 'Arrive 30 minutes early for warm-up. Home kit.',
     createdBy: MOCK_USER.id,
     createdAt: daysFromNow(-4, 9),
+    seriesId: null,
+    opponent: '',
+    scoreUs: null,
+    scoreThem: null,
   },
   {
     id: 'e-003',
@@ -96,6 +110,10 @@ export const MOCK_EVENTS: Event[] = [
     notes: 'First ten in get the first game.',
     createdBy: 'u-marcus',
     createdAt: daysFromNow(-7, 12),
+    seriesId: null,
+    opponent: '',
+    scoreUs: null,
+    scoreThem: null,
   },
   {
     id: 'e-004',
@@ -112,6 +130,10 @@ export const MOCK_EVENTS: Event[] = [
     notes: 'Parents and siblings welcome. Add guest count when you respond.',
     createdBy: 'u-dana',
     createdAt: daysFromNow(-2, 20),
+    seriesId: null,
+    opponent: '',
+    scoreUs: null,
+    scoreThem: null,
   },
 ];
 

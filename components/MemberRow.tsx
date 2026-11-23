@@ -26,7 +26,7 @@ export function MemberRow({ member, isCurrentUser = false, showDivider = true, o
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${member.displayName}, ${member.role}${isCurrentUser ? ', you' : ''}${onPress ? '. View profile' : ''}`}
+      accessibilityLabel={`${member.displayName}, ${member.role === 'manager' ? 'co-manager' : member.role}${isCurrentUser ? ', you' : ''}${onPress ? '. View profile' : ''}`}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -46,7 +46,7 @@ export function MemberRow({ member, isCurrentUser = false, showDivider = true, o
           {isCurrentUser ? ' (you)' : ''}
         </AppText>
       </View>
-      {member.role === 'admin' ? (
+      {member.role !== 'member' ? (
         <View
           style={{
             paddingHorizontal: theme.space[3],
@@ -57,7 +57,7 @@ export function MemberRow({ member, isCurrentUser = false, showDivider = true, o
           }}
         >
           <AppText variant="caption" color="secondary">
-            Admin
+            {member.role === 'admin' ? 'Admin' : 'Co-manager'}
           </AppText>
         </View>
       ) : null}

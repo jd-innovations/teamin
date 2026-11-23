@@ -42,6 +42,27 @@ export async function readImage(uri: string): Promise<ImageBytes> {
   return { body, ...type };
 }
 
+export type GroupFileType = Exclude<ImageContentType, 'image/heic'> | 'application/pdf';
+
+export interface FileBytes {
+  body: ArrayBuffer;
+  contentType: GroupFileType;
+  ext: 'jpg' | 'png' | 'webp' | 'pdf';
+}
+
+/**
+ * Reads a group file (PDF, JPEG, PNG or WebP). Like readImage, the type comes from the file's own
+ * signature, never its name. HEIC isn't accepted here: the group-files bucket doesn't allow it.
+ */
+export async function readGroupFile(uri: string): Promise<FileBytes> {
+  const body = await (await fetch(uri)).arrayBuffer();
+  const head = new Uint8Array(body, 0, Math.min(body.byteLength, 16));
+  if ([...'%PDF-'].every((c, i) => head[i] === c.charCodeAt(0))) return { body, contentType: 'application/pdf', ext: 'pdf' };
+  const type = detect(head);
+  if (!type || type.contentType === 'image/heic') throw new UnsupportedImageError();
+  return { body, contentType: type.contentType, ext: type.ext as FileBytes['ext'] };
+}
+
 /** Whether an error came from reading or uploading a photo (rather than a database write). */
 export function isImageUploadError(e: unknown): boolean {
   const err = e as { message?: string; statusCode?: string | number } | null;

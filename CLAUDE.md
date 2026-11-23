@@ -345,3 +345,24 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   reactions; success/error on posting/editing/status changes of listings, profile save, group/event
   create, join by code, promo redeem, reports, accepting an offer, and form validation failures.
 - Keep it sparse: no haptics on plain navigation, scrolling, or every button press.
+
+## Team tools notes (repeating events, attendance, scores, sign-ups, announcements, email, calendar, files)
+
+- Design and security decisions: `docs/team-tools-design.md`. Data access: `lib/teamTools.ts`; pure logic (weekly
+  dates, season record) in `lib/recurrence.ts` with tests; UI in `components/EventTeamTools.tsx`,
+  `components/GroupTeamTools.tsx`, `app/settings/calendar.tsx`.
+- Roles: `group_role` is admin | manager | member. `app.can_manage_group()` (admin or co-manager) gates events,
+  attendance, results, slots, announcements and files. Only admins change roles (roster tap → Make co-manager), edit
+  group settings, or remove members. Client helper: `canManage(role)`.
+- Events are created only through `create_event_series` (also for one-offs); occurrences share `series_id`.
+  `delete_event(id, following)`. The events cache holds the last 30 days, but `useEvents().events` stays
+  upcoming-only; `getEvent` also finds recent past events (needed for scores and attendance).
+- `events_notify` fires `event_created` once per series (first occurrence; the RPC inserts one row per statement for
+  that reason). `announcements_notify` fires `announcement`; those pushes ignore chat mute but honor blocks and
+  push-off. Email fallback in `notify` needs function secrets `RESEND_API_KEY` + `EMAIL_FROM` (optional
+  `APP_URL`, `EMAIL_TIME_ZONE`); until set, email is skipped. `@example.com` addresses are never emailed.
+- Calendar: `calendar` edge function, deployed with verify_jwt off; tokens are hashed (`calendar_feeds`), resolved
+  only by the service-role RPC `calendar_feed_user`. `.ics` builder in `supabase/functions/calendar/ics.ts` (tested).
+- Files: private bucket `group-files`, path `<group>/<uuid>.<ext>` enforced by the storage policy regex, 10 MB,
+  PDF/JPEG/PNG/WebP. `lib/pickFile.ts` uses expo-document-picker only when its native module exists (builds after
+  2026-11-23); older iOS builds pick photos.
