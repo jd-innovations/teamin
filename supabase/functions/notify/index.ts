@@ -8,9 +8,9 @@
 // request, and rows older than MAX_AGE_MS are ignored to limit replays.
 // Message pushes skip anyone who has blocked the sender, muted the chat, or has it open.
 // listing_expiring (from the hourly lifecycle job) reminds the seller 7 days before expiry.
-// announcement / event_created go to every group member but the author, including people who
+// announcement / event_created / event_updated go to every group member but the author, including people who
 // muted the group chat (that's the point of an announcement), still skipping blockers and push-off.
-// Email fallback (docs/team-tools-design.md, feature 9): for those two events only, members push
+// Email fallback (docs/team-tools-design.md, feature 9): for those three events only, members push
 // can't reach (no iOS token, or push off) get an email through Resend unless they turned email off.
 // Needs the function secrets RESEND_API_KEY and EMAIL_FROM; without them email is skipped.
 //
@@ -30,7 +30,8 @@ type Event =
   | { event: 'wallet_redemption'; payload: { id: string } }
   | { event: 'listing_expiring'; payload: { id: string } }
   | { event: 'announcement'; payload: { id: string } }
-  | { event: 'event_created'; payload: { id: string } };
+  | { event: 'event_created'; payload: { id: string } }
+  | { event: 'event_updated'; payload: { id: string } };
 
 interface Email {
   to: string;
@@ -77,7 +78,12 @@ function parseEvent(raw: unknown): Event | null {
   if (!payload || typeof payload !== 'object') return null;
   const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
   if (
-    (event === 'message' || event === 'wallet_redemption' || event === 'listing_expiring' || event === 'announcement' || event === 'event_created') &&
+    (event === 'message' ||
+      event === 'wallet_redemption' ||
+      event === 'listing_expiring' ||
+      event === 'announcement' ||
+      event === 'event_created' ||
+      event === 'event_updated') &&
     isId(payload.id)
   ) {
     return { event, payload: { id: payload.id } };
@@ -241,6 +247,51 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
     return { push, emails };
   }
 
+  if (input.event === 'event_updated') {
+    // update_event() only sends this when the time or the place changed.
+    const { data: row } = await supabase
+      .from('events')
+      .select('group_id, updated_by, title, kind, starts_at, location_name, updated_at')
+      .eq('id', input.payload.id)
+      .maybeSingle();
+    const e = row as {
+      group_id: string;
+      updated_by: string | null;
+      title: string;
+      kind: string;
+      starts_at: string;
+      location_name: string;
+      updated_at: string | null;
+    } | null;
+    if (!e || !e.updated_by || !isFresh(e.updated_at) || new Date(e.starts_at).getTime() < Date.now() - 3_600_000) return none;
+    const [{ data: group }, recipients] = await Promise.all([
+      supabase.from('groups').select('name').eq('id', e.group_id).single(),
+      groupAudience(e.group_id, e.updated_by),
+    ]);
+    const groupName = (group as { name: string } | null)?.name ?? 'Your group';
+    const tokens = await tokensFor(recipients);
+    const path = `/events/${input.payload.id}`;
+    const push = recipients.flatMap((uid) =>
+      (tokens.get(uid) ?? []).map((to) => ({
+        to,
+        title: `Changed: ${clip(e.title, 60)}`,
+        body: `New time or place · ${groupName}. Tap for details.`,
+        data: { url: path },
+        sound: 'default' as const,
+      })),
+    );
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      emailFor(
+        to,
+        `Changed: ${clip(e.title, 60)} (${clip(groupName, 40)})`,
+        `${e.title} has changed`,
+        [`${groupName} updated this ${e.kind}.`, `Now: ${formatWhen(e.starts_at)} at ${e.location_name}`],
+        path,
+      ),
+    );
+    return { push, emails };
+  }
+
   return none;
 }
 
@@ -381,7 +432,7 @@ Deno.serve(async (req) => {
   try {
     let messages: PushMessage[];
     let emailed = 0;
-    if (input.event === 'announcement' || input.event === 'event_created') {
+    if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated') {
       const out = await buildGroupNotice(input);
       messages = out.push;
       emailed = await sendEmails(out.emails);

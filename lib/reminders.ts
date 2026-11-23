@@ -21,16 +21,20 @@ Notifications.setNotificationHandler({
   }),
 });
 
-async function readMap(): Promise<Record<string, string>> {
+/** Notification id plus the start time it was scheduled for (older entries are a bare id). */
+type Entry = { id: string; startsAt: string | null };
+
+async function readMap(): Promise<Record<string, Entry>> {
   try {
     const raw = await storage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string | Entry>) : {};
+    return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, typeof v === 'string' ? { id: v, startsAt: null } : v]));
   } catch {
     return {};
   }
 }
 
-async function writeMap(map: Record<string, string>): Promise<void> {
+async function writeMap(map: Record<string, Entry>): Promise<void> {
   await storage.setItem(STORAGE_KEY, JSON.stringify(map));
 }
 
@@ -50,22 +54,40 @@ export const reminders = {
     if (status !== 'granted') return false;
 
     const map = await readMap();
-    if (map[eventId]) await Notifications.cancelScheduledNotificationAsync(map[eventId]).catch(() => undefined);
+    if (map[eventId]) await Notifications.cancelScheduledNotificationAsync(map[eventId].id).catch(() => undefined);
 
     const id = await Notifications.scheduleNotificationAsync({
       content: { title, body: `Starts in ${REMINDER_LEAD_MINUTES} minutes.`, data: { eventId } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireAt },
     });
-    map[eventId] = id;
+    map[eventId] = { id, startsAt };
     await writeMap(map);
     return true;
   },
 
   async clear(eventId: string): Promise<void> {
     const map = await readMap();
-    const id = map[eventId];
-    if (id) await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+    const entry = map[eventId];
+    if (entry) await Notifications.cancelScheduledNotificationAsync(entry.id).catch(() => undefined);
     delete map[eventId];
     await writeMap(map);
+  },
+
+  /**
+   * Re-times reminders whose event moved and drops ones whose event is gone. `lookup` returns the
+   * event (undefined = not loaded yet, so leave it; null = deleted).
+   */
+  async sync(lookup: (eventId: string) => { title: string; startsAt: string } | null | undefined): Promise<void> {
+    const map = await readMap();
+    for (const [eventId, entry] of Object.entries(map)) {
+      const event = lookup(eventId);
+      if (event === undefined) continue;
+      if (event === null) {
+        await reminders.clear(eventId);
+      } else if (entry.startsAt !== event.startsAt) {
+        // set() replaces the old notification; it returns false (and we drop it) if it's now too late.
+        if (!(await reminders.set(eventId, event.title, event.startsAt))) await reminders.clear(eventId);
+      }
+    }
   },
 };

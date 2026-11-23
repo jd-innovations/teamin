@@ -380,3 +380,12 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - app.json: plugin `expo-widgets` with `widgets: []` (a Live Activity must not have a widgets entry), extension id
   `com.jdinnovations.teamjoined.LiveActivities`, app group `group.com.jdinnovations.teamjoined`, `ios.appleTeamId`.
   No server push yet (Step 2, live scores, needs an APNs .p8 key; Expo's push service can't send Live Activity updates).
+
+## Event editing notes
+
+- `update_event(id, ..., following)` (SECURITY DEFINER, can_manage_group check): edits one event; with `following`, also
+  later occurrences of its series (everything but their dates). Changing kind away from game clears the result. It
+  sends `event_updated` only when the time or place changed (notify: "Changed: …", push + email fallback).
+- `components/EventEditor.tsx` is shared by `app/events/create.tsx` and `app/events/edit/[id].tsx` (from the event's "…"
+  menu). The events cache reloads when the app returns to the foreground (at most once a minute), and
+  `useReminderSync` (root layout) re-times or cancels local reminders whose event moved or disappeared.

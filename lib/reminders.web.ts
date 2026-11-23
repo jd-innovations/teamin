@@ -42,4 +42,7 @@ export const reminders = {
     set.delete(eventId);
     await writeSet(set);
   },
+
+  /** Nothing is scheduled on web, so there's nothing to re-time. */
+  async sync(_lookup: (eventId: string) => { title: string; startsAt: string } | null | undefined): Promise<void> {},
 };

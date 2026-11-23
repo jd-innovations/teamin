@@ -75,12 +75,15 @@ export default function EventDetailScreen() {
     }
   }
 
-  const menuOptions: ActionMenuOption[] = event.seriesId
-    ? [
-        { label: 'Delete this event', destructive: true, onPress: () => void remove(false) },
-        { label: 'Delete this and following', destructive: true, onPress: () => void remove(true) },
-      ]
-    : [{ label: 'Delete event', destructive: true, onPress: () => void remove(false) }];
+  const menuOptions: ActionMenuOption[] = [
+    { label: 'Edit event', onPress: () => router.push({ pathname: '/events/edit/[id]', params: { id: eventId } }) },
+    ...(event.seriesId
+      ? [
+          { label: 'Delete this event', destructive: true, onPress: () => void remove(false) },
+          { label: 'Delete this and following', destructive: true, onPress: () => void remove(true) },
+        ]
+      : [{ label: 'Delete event', destructive: true, onPress: () => void remove(false) }]),
+  ];
 
   return (
     <Screen background="secondary">

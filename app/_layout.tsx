@@ -14,6 +14,7 @@ import { useSettingsSync } from '@/lib/settingsSync';
 import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
 import { useLiveActivitySync } from '@/lib/liveActivity';
+import { useReminderSync } from '@/lib/reminderSync';
 import { ListingsProvider } from '@/lib/listings';
 import { MessagesProvider } from '@/lib/messages';
 import { SafetyProvider } from '@/lib/safety';
@@ -69,6 +70,7 @@ function ThemedNavigator() {
 
   useSettingsSync();
   useLiveActivitySync();
+  useReminderSync();
 
   useEffect(() => {
     if (isReady) void SplashScreen.hideAsync();
@@ -135,6 +137,7 @@ function ThemedNavigator() {
           <Stack.Screen name="groups/join" options={{ title: 'Join a group', presentation: 'modal' }} />
           <Stack.Screen name="events/[id]" options={{ title: 'Event' }} />
           <Stack.Screen name="events/create" options={{ title: 'New event', presentation: 'modal' }} />
+          <Stack.Screen name="events/edit/[id]" options={{ title: 'Edit event', presentation: 'modal' }} />
           <Stack.Screen name="conversations/[id]" options={{ title: 'Conversation' }} />
           <Stack.Screen name="listings/[id]" options={{ title: 'Listing' }} />
           <Stack.Screen name="listings/mine" options={{ title: 'My listings' }} />

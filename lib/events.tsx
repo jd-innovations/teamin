@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { MOCK_EVENTS, MOCK_RESPONSES, type Event, type EventKind, type EventResponse, type EventResponseChoice } from '@/lib/mock/events';
 import { useSession, type SessionUser } from '@/lib/session';
@@ -31,6 +32,8 @@ export interface CreateEventInput {
   occurrences?: { startsAt: string; endsAt: string | null }[];
 }
 
+export type UpdateEventInput = Omit<CreateEventInput, 'groupId' | 'occurrences'>;
+
 export interface GameResultInput {
   opponent: string;
   scoreUs: number | null;
@@ -61,6 +64,11 @@ interface EventsContextValue {
   getResponses: (eventId: string) => EventResponse[];
   /** Creates one event or a whole series; resolves to the first occurrence. */
   createEvent: (input: CreateEventInput) => Promise<Event>;
+  /**
+   * Managers only. Edits one event; with following, also the later occurrences of its series
+   * (everything but their dates). Members are notified when the time or place changes.
+   */
+  updateEvent: (eventId: string, input: UpdateEventInput, following: boolean) => Promise<void>;
   /** Managers only (RLS). With following, also deletes later occurrences of the series. */
   deleteEvent: (eventId: string, following: boolean) => Promise<void>;
   /** Managers only, games only. */
@@ -78,6 +86,7 @@ interface Snapshot {
 interface EventsRepository {
   loadUpcoming(user: SessionUser): Promise<Snapshot>;
   create(input: CreateEventInput, user: SessionUser): Promise<Event[]>;
+  update(eventId: string, input: UpdateEventInput, following: boolean): Promise<Event[]>;
   remove(eventId: string, following: boolean): Promise<void>;
   setResult(eventId: string, input: GameResultInput): Promise<void>;
   respond(input: RespondInput, user: SessionUser): Promise<{ response: EventResponse; responses: EventResponse[] }>;
@@ -138,6 +147,35 @@ function createMockRepository(): EventsRepository {
       }));
       events = [...events, ...created];
       return created;
+    },
+    async update(eventId, input, following) {
+      const target = events.find((e) => e.id === eventId);
+      if (!target) throw new Error('event_not_found');
+      const shared = {
+        title: input.title.trim(),
+        kind: input.kind,
+        locationName: input.locationName.trim(),
+        address: input.address.trim(),
+        latitude: input.latitude,
+        longitude: input.longitude,
+        capacity: input.capacity,
+        notes: input.notes.trim(),
+      };
+      const changed: Event[] = [];
+      events = events.map((e) => {
+        if (e.id === eventId) {
+          const next = { ...e, ...shared, startsAt: input.startsAt, endsAt: input.endsAt };
+          changed.push(next);
+          return next;
+        }
+        if (following && target.seriesId && e.seriesId === target.seriesId && e.startsAt > target.startsAt) {
+          const next = { ...e, ...shared };
+          changed.push(next);
+          return next;
+        }
+        return e;
+      });
+      return changed;
     },
     async remove(eventId, following) {
       const target = events.find((e) => e.id === eventId);
@@ -277,6 +315,24 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): EventsR
       if (error) throw error;
       return (data as EventRow[]).map(toEvent);
     },
+    async update(eventId, input, following) {
+      const { data, error } = await client.rpc('update_event', {
+        p_event_id: eventId,
+        p_title: input.title.trim(),
+        p_kind: input.kind,
+        p_starts_at: input.startsAt,
+        p_ends_at: input.endsAt,
+        p_location_name: input.locationName.trim(),
+        p_address: input.address.trim(),
+        p_latitude: input.latitude,
+        p_longitude: input.longitude,
+        p_capacity: input.capacity,
+        p_notes: input.notes.trim(),
+        p_following: following,
+      });
+      if (error) throw error;
+      return (data as EventRow[]).map(toEvent);
+    },
     async remove(eventId, following) {
       const { error } = await client.rpc('delete_event', { p_event_id: eventId, p_following: following });
       if (error) throw error;
@@ -334,6 +390,18 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  // Pick up other managers' changes (and keep reminders in step) when the app returns to the
+  // front, e.g. after tapping a "Changed" notification. At most once a minute.
+  useEffect(() => {
+    let last = Date.now();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
+
   const summarize = useCallback(
     (event: Event): EventSummary => {
       const rs = responses.filter((r) => r.eventId === event.id);
@@ -379,6 +447,12 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const updateEvent = useCallback(async (eventId: string, input: UpdateEventInput, following: boolean) => {
+    const changed = await repository.update(eventId, input, following);
+    const byId = new Map(changed.map((e) => [e.id, e]));
+    setEvents((prev) => prev.map((e) => byId.get(e.id) ?? e));
+  }, []);
+
   const deleteEvent = useCallback(async (eventId: string, following: boolean) => {
     await repository.remove(eventId, following);
     setEvents((prev) => {
@@ -402,8 +476,8 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<EventsContextValue>(
-    () => ({ events: summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, deleteEvent, setResult, respond }),
-    [summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, deleteEvent, setResult, respond],
+    () => ({ events: summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, updateEvent, deleteEvent, setResult, respond }),
+    [summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, updateEvent, deleteEvent, setResult, respond],
   );
 
   return <EventsContext.Provider value={value}>{children}</EventsContext.Provider>;
