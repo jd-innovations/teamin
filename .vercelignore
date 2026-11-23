@@ -1,0 +1,13 @@
+# Vercel builds the web app from source; send only what `npm run build:web` needs.
+.env
+.env.*
+.vscode
+.claude
+node_modules
+dist
+ios
+android
+supabase
+__tests__
+docs
+*.md

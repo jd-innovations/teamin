@@ -217,7 +217,10 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 ## Phase 9 launch prep notes
 
 - `npm run build:web` exports to `dist/` (gitignored); `vercel.json` rewrites SPA routes and serves the
-  AASA file as JSON. `eas.json` has development / preview / production profiles.
+  AASA file as JSON.
+- Live at https://team-joined.vercel.app (Vercel project `jdflow/team-joined`, linked locally in `.vercel/`).
+  Deploy: `npx vercel deploy --prod`. Vercel builds from source with `EXPO_PUBLIC_SUPABASE_*` set in its
+  production and preview env; `.vercelignore` keeps `.env`, docs, tests and supabase/ out of the upload. `eas.json` has development / preview / production profiles.
 - `delete_my_account()` RPC backs the Settings "Delete account" flow (App Store requirement).
 - Remaining launch work that needs a Mac, Apple account, or a domain decision is listed in
   `docs/status.md`.

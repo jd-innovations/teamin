@@ -42,3 +42,6 @@ yarn-error.*
 
 # env (real values; .env.example is committed)
 .env
+
+.vercel
+.env*
