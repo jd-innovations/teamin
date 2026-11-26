@@ -180,7 +180,7 @@ export default function ListingDetailScreen() {
             disabled={listing.status !== 'active' && listing.status !== 'pending'}
           />
           <AppText variant="caption" color="tertiary" align="center" style={{ marginTop: theme.space[3] }}>
-            Team Joined does not handle payment. Arrange pickup and payment with the seller directly.
+            TeamIn does not handle payment. Arrange pickup and payment with the seller directly.
           </AppText>
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: theme.space[2], marginTop: theme.space[5] }}>
             <Button label="Report listing" variant="ghost" size="sm" onPress={() => setReporting(true)} />

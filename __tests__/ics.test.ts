@@ -73,6 +73,6 @@ describe('buildCalendar', () => {
   it('is a valid empty calendar with no events', () => {
     const ics = buildCalendar([]);
     expect(ics).not.toContain('BEGIN:VEVENT');
-    expect(ics).toContain('X-WR-CALNAME:Team Joined');
+    expect(ics).toContain('X-WR-CALNAME:TeamIn');
   });
 });

@@ -64,7 +64,7 @@ first because everything else depends on them.
 - Recipients: members with no iOS push token, or with push turned off, who haven't turned off
   "Email updates" (`user_settings.email_enabled`, default on, toggle in Me).
 - Sent from the `notify` edge function through Resend's HTTP API. The API key is a Supabase
-  function secret (`RESEND_API_KEY`), never in the app. With no key set, email is skipped. Sending
+  function secret (`RESEND_API_KEY_TEAM_IN`, or `RESEND_API_KEY`), never in the app. With no key set, email is skipped. Sending
   needs a verified domain in Resend (still to do: pick the domain).
 - Addresses are read with the service role inside the function and never returned to clients.
   Group names, titles and announcement text are HTML-escaped. Every email links to Me to turn

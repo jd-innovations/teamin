@@ -38,7 +38,7 @@ Signed-out callers are refused.
 - A profile photo must be a URL in the member's own folder of this project's `avatars` bucket
   (images only, 2 MB). That means a photo can't point at another server, where it could log the IP
   address of everyone who views it.
-- A name can't contain Admin, Administrator, Moderator or Team Joined.
+- A name can't contain Admin, Administrator, Moderator or TeamIn.
 - About is at most 300 characters and city at most 60. Sports come from the directory list, up to 8.
   Text is trimmed on the server, and the app displays it as plain text.
 - Banned members can't edit their details (`app.assert_not_banned`).

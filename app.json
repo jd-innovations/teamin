@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Team Joined",
+    "name": "TeamIn",
     "slug": "team-joined",
     "version": "1.0.2",
     "scheme": "teamjoined",
@@ -12,12 +12,11 @@
       "supportsTablet": true,
       "usesAppleSignIn": true,
       "associatedDomains": [
-        "applinks:joinnapp.com",
-        "applinks:joinn.app"
+        "applinks:jointeamin.com"
       ],
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Team Joined uses your photos for marketplace listings and group pictures.",
-        "NSLocationWhenInUseUsageDescription": "Team Joined uses your location to show today's weather on the home screen.",
+        "NSPhotoLibraryUsageDescription": "TeamIn uses your photos for marketplace listings and group pictures.",
+        "NSLocationWhenInUseUsageDescription": "TeamIn uses your location to show today's weather on the home screen.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "ZSH27U747N"

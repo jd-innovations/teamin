@@ -7,7 +7,7 @@ import { AppText, Card, Screen } from '@/components';
 import { useTheme } from '@/theme';
 
 // Placeholder until the launch domain (joinnapp.com vs joinn.app) is finalized per the plan's open dependencies.
-const SUPPORT_EMAIL = 'support@teamjoined.app';
+const SUPPORT_EMAIL = 'support@jointeamin.com';
 
 export default function HelpScreen() {
   const theme = useTheme();
@@ -44,7 +44,7 @@ export default function HelpScreen() {
       <Card style={{ gap: theme.space[4] }}>
         <QA question="How do I join a team?" answer='Ask your coach or organizer for a join code, then enter it on the Groups tab.' />
         <QA question="Can I remove a message I sent?" answer="Yes — long-press (or right-click on web) your own message and choose Delete." />
-        <QA question="How does the marketplace work?" answer="You arrange payment and pickup directly with the buyer or seller. Team Joined does not process payments." />
+        <QA question="How does the marketplace work?" answer="You arrange payment and pickup directly with the buyer or seller. TeamIn does not process payments." />
       </Card>
     </Screen>
   );

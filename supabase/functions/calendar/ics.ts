@@ -58,10 +58,10 @@ export function buildCalendar(events: IcsEvent[], now: Date = new Date()): strin
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Team Joined//Schedule//EN',
+    'PRODID:-//TeamIn//Schedule//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'X-WR-CALNAME:Team Joined',
+    'X-WR-CALNAME:TeamIn',
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
     'X-PUBLISHED-TTL:PT1H',
   ];

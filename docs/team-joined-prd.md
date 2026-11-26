@@ -1,4 +1,4 @@
-# Team Joined — Product Requirements Document
+# TeamIn — Product Requirements Document
 
 **Status:** Draft v1 — for review
 **Owner:** JD Innovations
@@ -8,7 +8,7 @@
 
 ## 1. Overview
 
-Team Joined is an expanded successor to TeamReach — a team/group communication app for sports, clubs, and groups. It keeps TeamReach's core (group messaging, schedules, join-by-code rosters) and adds three new pillars:
+TeamIn is an expanded successor to TeamReach — a team/group communication app for sports, clubs, and groups. It keeps TeamReach's core (group messaging, schedules, join-by-code rosters) and adds three new pillars:
 
 - A **customer-to-customer marketplace** for members to buy/sell/trade gear
 - A **wallet** for discounts and promo codes

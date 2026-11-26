@@ -1,4 +1,4 @@
-// Team Joined `notify` edge function.
+// TeamIn `notify` edge function.
 //
 // Called only by database triggers (app.notify) with { event, payload }, where
 // payload carries row ids and nothing else. Every request must carry the shared
@@ -12,11 +12,12 @@
 // muted the group chat (that's the point of an announcement), still skipping blockers and push-off.
 // Email fallback (docs/team-tools-design.md, feature 9): for those three events only, members push
 // can't reach (no iOS token, or push off) get an email through Resend unless they turned email off.
-// Needs the function secrets RESEND_API_KEY and EMAIL_FROM; without them email is skipped.
+// Needs the function secrets RESEND_API_KEY_TEAM_IN (or RESEND_API_KEY) and EMAIL_FROM; without them
+// email is skipped.
 //
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
-// Env (optional, email): RESEND_API_KEY, EMAIL_FROM ("Team Joined <updates@example.com>"),
+// Env (optional, email): RESEND_API_KEY_TEAM_IN or RESEND_API_KEY, EMAIL_FROM ("TeamIn <updates@example.com>"),
 //   EMAIL_TIME_ZONE (default America/Chicago), APP_URL (web app origin for links)
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -130,7 +131,7 @@ async function groupAudience(groupId: string, authorId: string): Promise<string[
 /** Email addresses for members push can't reach who haven't turned email off. */
 async function emailFallback(userIds: string[], tokens: Map<string, string[]>): Promise<string[]> {
   const unreached = userIds.filter((uid) => !tokens.has(uid));
-  if (unreached.length === 0 || !Deno.env.get('RESEND_API_KEY') || !Deno.env.get('EMAIL_FROM')) return [];
+  if (unreached.length === 0 || !resendKey() || !Deno.env.get('EMAIL_FROM')) return [];
   const { data: off } = await supabase.from('user_settings').select('user_id').in('user_id', unreached).eq('email_enabled', false);
   const optedOut = new Set(((off as { user_id: string }[] | null) ?? []).map((r) => r.user_id));
   const addresses: string[] = [];
@@ -147,12 +148,12 @@ function emailFor(to: string, subject: string, heading: string, lines: string[],
   const appUrl = Deno.env.get('APP_URL');
   const link = appUrl ? `${appUrl.replace(/\/$/, '')}${path}` : null;
   const footer =
-    'You get these emails because push notifications are off for Team Joined. Turn emails off in Team Joined under Me > Email updates.';
-  const text = [heading, '', ...lines, '', link ? `Open: ${link}` : 'Open Team Joined to see it.', '', footer].join('\n');
+    'You get these emails because push notifications are off for TeamIn. Turn emails off in TeamIn under Me > Email updates.';
+  const text = [heading, '', ...lines, '', link ? `Open: ${link}` : 'Open TeamIn to see it.', '', footer].join('\n');
   const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
 <h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
 ${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
-${link ? `<p><a href="${escapeHtml(link)}">Open in Team Joined</a></p>` : '<p>Open Team Joined to see it.</p>'}
+${link ? `<p><a href="${escapeHtml(link)}">Open in TeamIn</a></p>` : '<p>Open TeamIn to see it.</p>'}
 <p style="color:#666;font-size:13px;margin-top:24px">${escapeHtml(footer)}</p></div>`;
   return { to, subject, text, html };
 }
@@ -295,8 +296,13 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
   return none;
 }
 
+/** The Resend key. This project stores it as RESEND_API_KEY_TEAM_IN; the generic name also works. */
+function resendKey(): string | undefined {
+  return Deno.env.get('RESEND_API_KEY_TEAM_IN') || Deno.env.get('RESEND_API_KEY') || undefined;
+}
+
 async function sendEmails(emails: Email[]): Promise<number> {
-  const key = Deno.env.get('RESEND_API_KEY');
+  const key = resendKey();
   const from = Deno.env.get('EMAIL_FROM');
   if (!key || !from || emails.length === 0) return 0;
   let sent = 0;

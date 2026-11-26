@@ -1,4 +1,4 @@
-# Team Joined — build status
+# TeamIn — build status
 
 Last updated 2026-09-15. All nine phases of the implementation plan are implemented and committed.
 Web surface verified in the browser against the live Supabase project; iOS surface written but not

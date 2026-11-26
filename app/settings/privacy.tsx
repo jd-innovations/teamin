@@ -21,7 +21,7 @@ export default function PrivacyScreen() {
           menu at the top right. On a marketplace listing, use Report listing or Block seller.
         </AppText>
         <AppText>
-          Reports go to Team Joined's moderators, who can remove content or suspend the account. Blocking hides that person's
+          Reports go to TeamIn's moderators, who can remove content or suspend the account. Blocking hides that person's
           messages and listings from you and stops direct messages both ways. They aren't told.
         </AppText>
       </Card>
@@ -38,7 +38,7 @@ export default function PrivacyScreen() {
       <SectionTitle>Who can see what</SectionTitle>
       <Card style={{ gap: theme.space[3], marginBottom: theme.space[7] }}>
         <AppText>Group content — roster, schedule, chat — is visible only to that group's members.</AppText>
-        <AppText>Marketplace listings and your display name are visible to everyone using Team Joined.</AppText>
+        <AppText>Marketplace listings and your display name are visible to everyone using TeamIn.</AppText>
         <AppText>Your email and account details are never shown to other members.</AppText>
       </Card>
 

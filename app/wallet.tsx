@@ -63,7 +63,7 @@ export default function WalletScreen() {
           maxLength={24}
           returnKeyType="go"
           onSubmitEditing={() => void onRedeem()}
-          hint="Codes come from Team Joined partners and your organizers."
+          hint="Codes come from TeamIn partners and your organizers."
         />
         {feedback ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>

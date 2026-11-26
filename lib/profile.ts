@@ -137,7 +137,7 @@ export async function saveProfile(userId: string, input: ProfileUpdate): Promise
 export function profileErrorText(e: unknown): string {
   const msg = (e as { message?: string } | null)?.message ?? '';
   const code = (e as { code?: string } | null)?.code;
-  if (msg.includes('reserved_name')) return "Names can't include words like Admin, Moderator or Team Joined.";
+  if (msg.includes('reserved_name')) return "Names can't include words like Admin, Moderator or TeamIn.";
   if (msg.includes('invalid_sports')) return 'Pick up to 8 sports from the list.';
   if (msg.includes('invalid_avatar')) return 'Could not use that photo. Try another one.';
   if (code === '23514') return 'Check the name: 1 to 80 characters.';

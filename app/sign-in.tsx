@@ -159,7 +159,7 @@ export default function SignInScreen() {
           <Ionicons name="people" size={theme.space[9]} color={theme.color.icon.inverse} />
         </View>
         <AppText variant="display" align="center">
-          Team Joined
+          TeamIn
         </AppText>
         <AppText color="secondary" align="center">
           Groups, schedules, chat and gear for your team.
@@ -204,7 +204,7 @@ export default function SignInScreen() {
         <EmailCodeSignIn disabled={busy !== null} />
 
         <AppText variant="caption" color="tertiary" align="center">
-          By continuing you agree to keep it respectful. Reports go to Team Joined moderators.
+          By continuing you agree to keep it respectful. Reports go to TeamIn moderators.
         </AppText>
       </Card>
 

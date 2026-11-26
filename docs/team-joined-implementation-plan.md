@@ -1,7 +1,7 @@
-# Team Joined — Implementation Plan
+# TeamIn — Implementation Plan
 
 **Status:** Draft v2 — for review
-**Companion to:** Team Joined PRD v1
+**Companion to:** TeamIn PRD v1
 **Approach:** UI first per phase, backend wiring second, auth last overall. Single Expo codebase targeting iOS + Web simultaneously; Android after iOS.
 
 ---

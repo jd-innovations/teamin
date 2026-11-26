@@ -1,7 +1,7 @@
 # Email code sign-in: design and security decisions
 
 Adds a one-time code by email next to Sign in with Apple, so people without an Apple device (Android,
-Windows, web) can use Team Joined. Decided 2026-11-23.
+Windows, web) can use TeamIn. Decided 2026-11-23.
 
 ## Primitive
 

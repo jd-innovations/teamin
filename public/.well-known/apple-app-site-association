@@ -3,7 +3,7 @@
     "apps": [],
     "details": [
       {
-        "appID": "TEAMID.com.jdinnovations.teamjoined",
+        "appID": "ZSH27U747N.com.jdinnovations.teamjoined",
         "paths": ["/groups/*", "/events/*", "/listings/*", "/conversations/*", "/wallet", "/settings"]
       }
     ]

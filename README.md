@@ -1,4 +1,4 @@
-# Team Joined
+# TeamIn
 
 Team/group app for sports clubs: groups with join codes, schedules with availability, real-time
 messaging, a sports-equipment marketplace, and a promo-code wallet. One Expo codebase renders the

@@ -1,9 +1,17 @@
 @AGENTS.md
 
-# Team Joined
+# TeamIn
 
 Single Expo codebase (SDK 57, custom dev client, expo-router) targeting iOS and Web.
 Product spec and phased plan live in `docs/`. Read them before changing scope.
+
+## Name and identifiers
+
+- The product is **TeamIn** (renamed from Team Joined on 2026-11-24); the domain is `jointeamin.com`.
+- Internal identifiers keep the old name on purpose: bundle id `com.jdinnovations.teamjoined` (changing it
+  makes a new App Store app), scheme `teamjoined://`, EAS slug, Supabase project `team-joined`, Vercel
+  project, and calendar event UIDs `<id>@teamjoined` (changing them duplicates events in subscribed
+  calendars). Don't rename these.
 
 ## Layout
 
@@ -218,7 +226,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 
 - `npm run build:web` exports to `dist/` (gitignored); `vercel.json` rewrites SPA routes and serves the
   AASA file as JSON.
-- Live at https://team-joined.vercel.app (Vercel project `jdflow/team-joined`, linked locally in `.vercel/`).
+- Live at https://jointeamin.com (www redirects there; team-joined.vercel.app still works). Vercel project
+  `jdflow/team-joined`, linked locally in `.vercel/`. DNS is at Hostinger (A records 216.198.79.1 and
+  64.29.17.1, www CNAME to Vercel); the Vercel MCP can't write to this project, so use the Vercel CLI.
   Deploy: `npx vercel deploy --prod`. Vercel builds from source with `EXPO_PUBLIC_SUPABASE_*` set in its
   production and preview env; `.vercelignore` keeps `.env`, docs, tests and supabase/ out of the upload. `eas.json` has development / preview / production profiles.
 - `delete_my_account()` RPC backs the Settings "Delete account" flow (App Store requirement).
@@ -362,7 +372,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   upcoming-only; `getEvent` also finds recent past events (needed for scores and attendance).
 - `events_notify` fires `event_created` once per series (first occurrence; the RPC inserts one row per statement for
   that reason). `announcements_notify` fires `announcement`; those pushes ignore chat mute but honor blocks and
-  push-off. Email fallback in `notify` needs function secrets `RESEND_API_KEY` + `EMAIL_FROM` (optional
+  push-off. Email fallback in `notify` needs function secrets `RESEND_API_KEY_TEAM_IN` (or `RESEND_API_KEY`) + `EMAIL_FROM` (optional
   `APP_URL`, `EMAIL_TIME_ZONE`); until set, email is skipped. `@example.com` addresses are never emailed.
 - Calendar: `calendar` edge function, deployed with verify_jwt off; tokens are hashed (`calendar_feeds`), resolved
   only by the service-role RPC `calendar_feed_user`. `.ics` builder in `supabase/functions/calendar/ics.ts` (tested).

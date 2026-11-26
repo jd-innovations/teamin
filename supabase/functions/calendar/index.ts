@@ -1,4 +1,4 @@
-// Team Joined `calendar` edge function: a private calendar subscription feed.
+// TeamIn `calendar` edge function: a private calendar subscription feed.
 //
 // GET /functions/v1/calendar?t=<token>. Public (calendar apps can't sign in), so JWT verification
 // is off for this function. The token is a 43-character random secret; only its SHA-256 is
@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
     return new Response(req.method === 'HEAD' ? null : buildCalendar(events), {
       headers: {
         'Content-Type': 'text/calendar; charset=utf-8',
-        'Content-Disposition': 'inline; filename="team-joined.ics"',
+        'Content-Disposition': 'inline; filename="teamin.ics"',
         'Cache-Control': 'private, max-age=300',
         'X-Content-Type-Options': 'nosniff',
       },

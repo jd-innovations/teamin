@@ -1,5 +1,5 @@
 /**
- * Team Joined design tokens.
+ * TeamIn design tokens.
  *
  * Three layers, per the PRD:
  *   1. Primitive tokens  — raw scales. Never referenced by components.
