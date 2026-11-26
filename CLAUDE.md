@@ -67,7 +67,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   does not change.
 - Reminders: `lib/reminders.ts` schedules an expo-notifications local notification 60 min before;
   `reminders.web.ts` only persists the preference until web push exists.
-- Event date/time entry is plain text (yyyy-mm-dd, hh:mm) so it behaves the same on iOS and web.
+- Dates and times are picked, never typed: `components/DateTimeField` is the native SwiftUI compact DatePicker on
+  iOS (`@expo/ui`, builds 1.0.2+; older builds fall back to a text field) and the browser date/time input on
+  web. Both edit "yyyy-mm-dd" / "hh:mm" strings, so the event logic is unchanged.
 
 ## Maps and address lookup notes
 

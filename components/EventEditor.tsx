@@ -14,6 +14,7 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 import { ChipGrid } from './ChipGrid';
+import { DateTimeField } from './DateTimeField';
 import { LocationPicker, resolveLocation, type PickedLocation } from './LocationPicker';
 import { OptionList } from './OptionList';
 import { Screen } from './Screen';
@@ -34,6 +35,15 @@ function weekdayOf(dateKey: string): Weekday | null {
   return new Date(y, m - 1, d).getDay() as Weekday;
 }
 
+const toMinutes = (hhmm: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const fromMinutes = (n: number) => {
+  const c = Math.min(Math.max(n, 0), 23 * 60 + 59);
+  return `${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`;
+};
+
 /** Local "hh:mm" (24-hour) of an ISO timestamp. */
 function timeOf(iso: string): string {
   const d = new Date(iso);
@@ -45,9 +55,9 @@ export type EventEditorProps = { mode: 'create'; presetGroupId?: string } | { mo
 /**
  * Create or edit an event. Create: pick a group the user manages, one-off or repeating weekly.
  * Edit: same fields minus group and repeat; for a repeating event, changes can apply to this
- * occurrence or to it and the following ones (their dates stay put). Date and time are plain text
- * (yyyy-mm-dd / hh:mm) so the form behaves the same on iOS and web. The map position comes from
- * the address (or the place name when there is none).
+ * occurrence or to it and the following ones (their dates stay put). Dates and times are picked,
+ * never typed: the native SwiftUI picker on iOS and the browser's date/time input on web (both
+ * produce yyyy-mm-dd / hh:mm). The map position comes from the address (or the place name).
  */
 export function EventEditor(props: EventEditorProps) {
   const theme = useTheme();
@@ -97,6 +107,15 @@ export function EventEditor(props: EventEditorProps) {
       ? weeklyOccurrences({ startDate: date, untilDate, startTime, endTime, weekdays: weekdays.map((d) => Number(d) as Weekday) })
       : null;
 
+  /** Moving the start keeps the event's length, so the end follows along. */
+  function changeStart(next: string) {
+    const before = toMinutes(startTime);
+    const after = toMinutes(next);
+    const end = toMinutes(endTime);
+    if (before !== null && after !== null && end !== null) setEndTime(fromMinutes(end + (after - before)));
+    setStartTime(next);
+  }
+
   function chooseRepeats(next: 'none' | 'weekly') {
     setRepeats(next);
     if (next === 'weekly') {
@@ -111,8 +130,8 @@ export function EventEditor(props: EventEditorProps) {
     repeat: series && !series.ok ? weeklyErrorText(series.reason) : undefined,
     group: !groupId ? 'Pick a group.' : undefined,
     title: title.trim().length < 2 ? 'Give the event a title.' : undefined,
-    date: !/^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? 'Use yyyy-mm-dd.' : undefined,
-    startTime: !startsAt ? 'Use hh:mm, 24-hour.' : undefined,
+    date: !/^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? 'Pick a date.' : undefined,
+    startTime: !startsAt ? 'Pick a start time.' : undefined,
     endTime: endTime.trim() && (!endsAt || endsAt <= (startsAt ?? '')) ? 'End must be after start.' : undefined,
     location: locationName.trim().length === 0 ? 'Where is it?' : undefined,
     capacity: capacity.trim() && (cap === null || Number.isNaN(cap) || cap < 1) ? 'Capacity must be a whole number.' : undefined,
@@ -216,10 +235,23 @@ export function EventEditor(props: EventEditorProps) {
 
       <SectionTitle style={{ marginTop: theme.space[7] }}>Details</SectionTitle>
       <TextField label="Title" placeholder="Practice" value={title} onChangeText={setTitle} error={show('title')} autoCapitalize="sentences" style={{ marginBottom: theme.space[5] }} />
-      <TextField label="Date" placeholder="2026-09-20" value={date} onChangeText={setDate} error={show('date')} autoCapitalize="none" style={{ marginBottom: theme.space[5] }} />
-      <View style={{ flexDirection: 'row', gap: theme.space[4], marginBottom: theme.space[5] }}>
-        <TextField label="Starts" placeholder="18:00" value={startTime} onChangeText={setStartTime} error={show('startTime')} style={{ flex: 1 }} />
-        <TextField label="Ends" placeholder="Optional" value={endTime} onChangeText={setEndTime} error={show('endTime')} style={{ flex: 1 }} />
+      <View style={{ gap: theme.space[3], marginBottom: theme.space[5] }}>
+        <DateTimeField label="Date" mode="date" value={date} onChange={setDate} minDate={editing ? undefined : toDateKey(new Date().toISOString())} error={show('date')} />
+        <DateTimeField label="Starts" mode="time" value={startTime} onChange={changeStart} error={show('startTime')} />
+        {endTime ? (
+          <>
+            <DateTimeField label="Ends" mode="time" value={endTime} onChange={setEndTime} error={show('endTime')} />
+            <Button label="Remove end time" variant="ghost" size="sm" onPress={() => setEndTime('')} style={{ alignSelf: 'flex-start' }} />
+          </>
+        ) : (
+          <Button
+            label="Add end time"
+            variant="secondary"
+            size="sm"
+            onPress={() => setEndTime(fromMinutes((toMinutes(startTime) ?? 18 * 60) + 60))}
+            style={{ alignSelf: 'flex-start' }}
+          />
+        )}
       </View>
 
       {editing ? (
@@ -246,7 +278,7 @@ export function EventEditor(props: EventEditorProps) {
                 value={weekdays}
                 onChange={(d) => setWeekdays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]))}
               />
-              <TextField label="Until" hint="Last date, yyyy-mm-dd. Up to a year." placeholder="2026-12-15" value={untilDate} onChangeText={setUntilDate} autoCapitalize="none" />
+              <DateTimeField label="Until" mode="date" hint="Last date. Up to a year." value={untilDate} onChange={setUntilDate} minDate={date} maxDate={addDays(date, 365)} />
               <AppText variant="bodySmall" color={series && !series.ok ? 'primary' : 'secondary'}>
                 {series?.ok
                   ? `${series.occurrences.length} ${series.occurrences.length === 1 ? 'date' : 'dates'}, ${formatEventDate(series.occurrences[0].startsAt)} to ${formatEventDate(series.occurrences[series.occurrences.length - 1].startsAt)}.`

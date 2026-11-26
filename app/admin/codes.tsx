@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { AppText, Button, Card, Screen, TextField } from '@/components';
+import { AppText, Button, Card, DateTimeField, Screen, TextField } from '@/components';
 import { createPromoCode, listPromoCodes, setPromoCodeActive, type AdminPromoCode } from '@/lib/admin';
 import { formatEventDate } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -31,7 +31,7 @@ export default function AdminCodes() {
     title: title.trim().length < 2 ? 'Give it a title.' : undefined,
     discount: discount.trim().length === 0 ? 'What does it give? e.g. 10% off' : undefined,
     max: max.trim() && (!/^\d+$/.test(max.trim()) || Number(max) < 1) ? 'Whole number, or blank for unlimited.' : undefined,
-    expires: expires.trim() && (!/^\d{4}-\d{2}-\d{2}$/.test(expires.trim()) || Number.isNaN(expiresAt?.getTime())) ? 'Use yyyy-mm-dd, or blank.' : undefined,
+    expires: expires.trim() && (!/^\d{4}-\d{2}-\d{2}$/.test(expires.trim()) || Number.isNaN(expiresAt?.getTime())) ? 'Pick a date, or leave it blank.' : undefined,
   };
   const hasErrors = Object.values(errors).some(Boolean);
   const show = (k: keyof typeof errors) => (submitted ? errors[k] : undefined);
@@ -87,7 +87,7 @@ export default function AdminCodes() {
         <TextField label="Description" placeholder="Optional: how and where to use it" value={description} onChangeText={setDescription} multiline />
         <View style={{ flexDirection: 'row', gap: theme.space[4] }}>
           <TextField label="Max redemptions" placeholder="Unlimited" value={max} onChangeText={setMax} error={show('max')} keyboardType="number-pad" style={{ flex: 1 }} />
-          <TextField label="Expires" placeholder="yyyy-mm-dd" value={expires} onChangeText={setExpires} error={show('expires')} style={{ flex: 1 }} />
+          <DateTimeField label="Expires" mode="date" hint="Optional" value={expires} onChange={setExpires} error={show('expires')} style={{ flex: 1 }} />
         </View>
         {saveError ? <AppText variant="bodySmall">{saveError}</AppText> : null}
         <Button label="Create code" onPress={() => void onCreate()} loading={saving} />

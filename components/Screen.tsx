@@ -1,6 +1,7 @@
 import React from 'react';
 import { ScrollView, View, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
 
 import { useTheme } from '@/theme';
 
@@ -10,7 +11,11 @@ export interface ScreenProps {
   scroll?: boolean;
   /** Apply standard horizontal + vertical padding to the content area. Default true. */
   padded?: boolean;
-  /** Safe-area edges to respect. Defaults to top only, since tab/nav chrome handles the bottom. */
+  /**
+   * Safe-area edges to respect. Defaults to top only, since tab/nav chrome handles the bottom.
+   * The top edge is dropped while a navigation header is showing: the header already clears the
+   * status bar, so adding the inset again left an empty band under it on pushed iOS screens.
+   */
   edges?: Edge[];
   /** "primary" is the plain canvas; "secondary" is the grouped/inset background used behind cards. */
   background?: 'primary' | 'secondary';
@@ -34,6 +39,8 @@ export const Screen = React.forwardRef<ScrollView, ScreenProps>(function Screen(
   ref,
 ) {
   const theme = useTheme();
+  const headerHeight = React.useContext(HeaderHeightContext);
+  const safeEdges = headerHeight ? edges.filter((edge) => edge !== 'top') : edges;
 
   const containerStyle: ViewStyle = {
     flex: 1,
@@ -50,7 +57,7 @@ export const Screen = React.forwardRef<ScrollView, ScreenProps>(function Screen(
   };
 
   return (
-    <SafeAreaView edges={edges} style={containerStyle}>
+    <SafeAreaView edges={safeEdges} style={containerStyle}>
       {scroll ? (
         <ScrollView
           ref={ref}
