@@ -39,9 +39,9 @@ const b64urlJson = (v: unknown) => b64url(new TextEncoder().encode(JSON.stringif
 
 async function developerToken(): Promise<string | null> {
   if (token && token.expires > Date.now()) return token.value;
-  const teamId = Deno.env.get('WEATHERKIT_TEAM_ID');
-  const serviceId = Deno.env.get('WEATHERKIT_SERVICE_ID');
-  const keyId = Deno.env.get('WEATHERKIT_KEY_ID');
+  const teamId = Deno.env.get('WEATHERKIT_TEAM_ID')?.trim();
+  const serviceId = Deno.env.get('WEATHERKIT_SERVICE_ID')?.trim();
+  const keyId = Deno.env.get('WEATHERKIT_KEY_ID')?.trim();
   const pem = Deno.env.get('WEATHERKIT_PRIVATE_KEY');
   if (!teamId || !serviceId || !keyId || !pem) return null;
 
@@ -64,7 +64,9 @@ async function getAttribution() {
   try {
     const res = await fetch('https://weatherkit.apple.com/attribution/en');
     const a = res.ok ? ((await res.json()) as Record<string, string>) : {};
-    const https = (v: unknown) => (typeof v === 'string' && v.startsWith('https://') ? v : null);
+    // Apple returns paths like "/assets/branding/en/…png"; resolve them on Apple's host only.
+    const https = (v: unknown) =>
+      typeof v !== 'string' ? null : v.startsWith('https://') ? v : /^\/[^/]/.test(v) ? `https://weatherkit.apple.com${v}` : null;
     attribution = {
       logoLight: https(a['logoLight@3x'] ?? a['logoLight@2x']),
       logoDark: https(a['logoDark@3x'] ?? a['logoDark@2x']),
@@ -123,7 +125,8 @@ Deno.serve(async (req) => {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${devToken}` } });
   await admin.from('weather_fetches').insert({ user_id: userId });
   if (!res.ok) {
-    console.error('weatherkit', res.status);
+    // Apple's reason (e.g. {"reason":"NOT_ENABLED"}) is logged for us, never returned to clients.
+    console.error('weatherkit', res.status, (await res.text().catch(() => '')).slice(0, 200));
     return json({ error: 'upstream' }, 502);
   }
   const report = normalize((await res.json()) as WkResponse, input.tz);

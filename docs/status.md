@@ -74,8 +74,8 @@ is launch work (see the last sections), not features.
 - Add to Calendar per event: system sheet on iOS (1.0.3+), .ics download or Google Calendar on web.
 - Weather moved to Apple WeatherKit through the `weather` edge function, for commercial use
   (docs/weather-design.md). Expanded weather sheet from the Home card and event forecasts. Apple
-  Weather attribution wherever weather shows. Weather stays hidden until the four `WEATHERKIT_*`
-  function secrets are set.
+  Weather attribution wherever weather shows. The `WEATHERKIT_*` secrets are set and live data was
+  verified on 2026-11-27 (current, 10-day hourly, daily, Apple logos in light and dark).
 - OpenStreetMap credit under web maps. City name from Apple's geocoder on iOS and Nominatim on
   web; BigDataCloud removed.
 - "Take photo" (iOS camera, 1.0.3+) in chat, listing photos and the profile photo.
@@ -107,8 +107,6 @@ is launch work (see the last sections), not features.
 - Sign in with Apple on web (needs a Services ID).
 - Redesign of the Live Activity displays.
 - Two group banners.
-- WeatherKit on iOS. Open-Meteo serves both surfaces today; WeatherKit needs a Swift module built
-  on a Mac and the entitlement.
 - Live Activity updates pushed from the server (live scores). Needs an APNs .p8 key; Expo's push
   service can't send them.
 - Android, after iOS ships.
