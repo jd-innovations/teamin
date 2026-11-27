@@ -1,21 +1,39 @@
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import React from 'react';
-import { Linking, View } from 'react-native';
+import { Linking } from 'react-native';
 
-import { AppText, Card, Screen } from '@/components';
-import { COMMUNITY_GUIDELINES, SUPPORT_EMAIL, TERMS_OF_USE, TERMS_UPDATED, type TermsSection } from '@/lib/terms';
+import { AppText, Button, Screen, TermsText } from '@/components';
+import { useSession } from '@/lib/session';
+import { SUPPORT_EMAIL, TERMS_UPDATED } from '@/lib/terms';
 import { useTheme } from '@/theme';
 
 /**
  * Terms of Use and Community Guidelines. Outside the sign-in wall, so it is also the public page at
- * https://jointeamin.com/terms (linked from the App Store listing and the sign-in screen).
+ * https://jointeamin.com/terms (linked from the App Store listing, sign-in and Help & Support).
+ * Always offers a way back: opened inside the app it can be the only screen above a wall.
  */
 export default function TermsScreen() {
   const theme = useTheme();
+  const router = useRouter();
+  const { isSignedIn, termsAccepted } = useSession();
+  // Signed in but not agreed yet: the accept screen is the only place to go, history or not.
+  const mustAccept = isSignedIn && !termsAccepted;
+  function leave() {
+    if (mustAccept) router.replace('/accept-terms');
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
 
   return (
     <Screen background="secondary">
-      <Stack.Screen options={{ title: 'Terms & Guidelines' }} />
+      <Stack.Screen
+        options={{
+          title: 'Terms & Guidelines',
+          headerLeft: mustAccept
+            ? () => <Button label="Back" variant="ghost" size="sm" onPress={leave} />
+            : undefined,
+        }}
+      />
 
       <AppText variant="title" accessibilityRole="header" style={{ marginBottom: theme.space[2] }}>
         TeamIn Terms of Use and Community Guidelines
@@ -24,19 +42,7 @@ export default function TermsScreen() {
         Last updated {TERMS_UPDATED}
       </AppText>
 
-      <SectionTitle>Community Guidelines</SectionTitle>
-      <Card style={{ gap: theme.space[5], marginBottom: theme.space[7] }}>
-        {COMMUNITY_GUIDELINES.map((s) => (
-          <Section key={s.title} section={s} />
-        ))}
-      </Card>
-
-      <SectionTitle>Terms of Use</SectionTitle>
-      <Card style={{ gap: theme.space[5], marginBottom: theme.space[6] }}>
-        {TERMS_OF_USE.map((s) => (
-          <Section key={s.title} section={s} />
-        ))}
-      </Card>
+      <TermsText />
 
       <AppText
         variant="bodySmall"
@@ -47,39 +53,13 @@ export default function TermsScreen() {
       >
         Contact {SUPPORT_EMAIL}
       </AppText>
+
+      <Button
+        label={mustAccept || router.canGoBack() ? 'Back' : 'Open TeamIn'}
+        variant="secondary"
+        onPress={leave}
+        style={{ marginBottom: theme.space[6] }}
+      />
     </Screen>
-  );
-}
-
-function Section({ section }: { section: TermsSection }) {
-  const theme = useTheme();
-  return (
-    <View style={{ gap: theme.space[2] }}>
-      <AppText variant="bodyStrong" accessibilityRole="header">
-        {section.title}
-      </AppText>
-      {section.paragraphs?.map((p) => (
-        <AppText key={p} color="secondary">
-          {p}
-        </AppText>
-      ))}
-      {section.bullets?.map((b) => (
-        <View key={b} style={{ flexDirection: 'row', gap: theme.space[2] }}>
-          <AppText color="secondary">•</AppText>
-          <AppText color="secondary" style={{ flex: 1 }}>
-            {b}
-          </AppText>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function SectionTitle({ children }: { children: string }) {
-  const theme = useTheme();
-  return (
-    <AppText variant="label" color="secondary" style={{ marginBottom: theme.space[3] }}>
-      {children.toUpperCase()}
-    </AppText>
   );
 }

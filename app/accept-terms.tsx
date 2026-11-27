@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
-import { AppText, Button, Card, Screen } from '@/components';
+import { AppText, Button, Card, Screen, TermsText } from '@/components';
 import { haptics } from '@/lib/haptics';
 import { useSession } from '@/lib/session';
 import { TERMS_SUMMARY } from '@/lib/terms';
@@ -16,9 +16,10 @@ import { useTheme } from '@/theme';
  */
 export default function AcceptTermsScreen() {
   const theme = useTheme();
-  const router = useRouter();
   const { acceptTerms, signOut } = useSession();
   const [busy, setBusy] = useState(false);
+  // The full text opens here, not on another screen: this screen is a wall, so leaving it could strand people.
+  const [showFull, setShowFull] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function agree() {
@@ -54,8 +55,15 @@ export default function AcceptTermsScreen() {
             <AppText style={{ flex: 1 }}>{line}</AppText>
           </View>
         ))}
-        <Button label="Read the full terms" variant="ghost" icon="document-text-outline" onPress={() => router.push('/terms')} />
+        <Button
+          label={showFull ? 'Hide the full terms' : 'Read the full terms'}
+          variant="ghost"
+          icon="document-text-outline"
+          onPress={() => setShowFull((v) => !v)}
+        />
       </Card>
+
+      {showFull ? <TermsText /> : null}
 
       {error ? (
         <AppText variant="bodySmall" align="center" style={{ marginBottom: theme.space[3] }}>

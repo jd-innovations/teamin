@@ -152,8 +152,6 @@ function ThemedNavigator() {
         <Stack.Protected guard={isSignedIn && !termsAccepted}>
           <Stack.Screen name="accept-terms" options={{ headerShown: false }} />
         </Stack.Protected>
-        {/* Readable by anyone, signed in or out: also the public page jointeamin.com/terms. */}
-        <Stack.Screen name="terms" options={{ title: 'Terms & Guidelines' }} />
         <Stack.Protected guard={canUseApp}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="messages" options={{ title: 'Messages' }} />
@@ -180,6 +178,9 @@ function ThemedNavigator() {
           <Stack.Screen name="listings/create" options={{ title: 'New listing', presentation: 'modal' }} />
           <Stack.Screen name="admin" options={{ title: 'Admin dashboard' }} />
         </Stack.Protected>
+        {/* Readable by anyone, signed in or out: also the public page jointeamin.com/terms. Declared last so
+            it is never the screen a wall falls back to when the app opens. */}
+        <Stack.Screen name="terms" options={{ title: 'Terms & Guidelines' }} />
       </Stack>
     </>
   );
