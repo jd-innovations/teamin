@@ -6,13 +6,13 @@ const PUB = `${BASE}/storage/v1/object/public`;
 describe('sizedImageUrlFor', () => {
   it('rewrites public Storage URLs of this project to the render endpoint', () => {
     expect(sizedImageUrlFor(BASE, `${PUB}/listing-images/u/l/0-x.jpg`, 'thumb')).toBe(
-      `${BASE}/storage/v1/render/image/public/listing-images/u/l/0-x.jpg?width=600&quality=75`,
+      `${BASE}/storage/v1/render/image/public/listing-images/u/l/0-x.jpg?width=1080&height=1080&resize=contain&quality=75`,
     );
   });
 
   it('crops avatars square', () => {
     expect(sizedImageUrlFor(`${BASE}/`, `${PUB}/avatars/u/a.jpg`, 'avatar')).toBe(
-      `${BASE}/storage/v1/render/image/public/avatars/u/a.jpg?width=192&quality=75&height=192&resize=cover`,
+      `${BASE}/storage/v1/render/image/public/avatars/u/a.jpg?width=192&height=192&resize=cover&quality=75`,
     );
   });
 

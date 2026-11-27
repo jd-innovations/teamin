@@ -9,17 +9,29 @@
  * Private chat photos use the same widths through signed URLs (`photoUrl` in lib/messages.tsx).
  */
 
-/** Pixel widths: about 3× the largest point size each use is drawn at. */
+/**
+ * Longest side in pixels (a width × height bounding box, proportions kept). Avatars are a square crop.
+ *
+ * Always send both width and height: with width alone, Supabase keeps the original height and
+ * squashes the photo (a 3024×4032 photo came back 600×4032), which then looks zoomed in once a
+ * screen crops it to fill a frame.
+ */
 export const IMAGE_WIDTH = {
   /** Avatars (largest is `space[11]` points). Square crop. */
   avatar: 192,
-  /** Marketplace cards, listing thumbnails, the chat listing strip. */
-  thumb: 600,
-  /** Full-width photos: listing detail, group cover, chat photos (bubble and viewer). */
-  large: 1200,
+  /** Marketplace cards (close to full width on a phone), listing thumbnails, the chat listing strip. */
+  thumb: 1080,
+  /** Full-width photos: listing detail, group cover, chat photos in the conversation. */
+  large: 1600,
   /** The full-screen photo viewer, where people pinch to zoom. */
-  zoom: 2048,
+  zoom: 2560,
 } as const;
+
+/** Transform options for a size, shared by public URLs and chat photos' signed URLs. */
+export function imageTransform(size: ImageSize): { width: number; height: number; resize: 'cover' | 'contain'; quality: number } {
+  const side = IMAGE_WIDTH[size];
+  return { width: side, height: side, resize: size === 'avatar' ? 'cover' : 'contain', quality: IMAGE_QUALITY };
+}
 
 export type ImageSize = keyof typeof IMAGE_WIDTH;
 
@@ -30,12 +42,8 @@ export function sizedImageUrlFor(base: string, url: string, size: ImageSize): st
   const root = base.replace(/\/$/, '');
   const prefix = `${root}/storage/v1/object/public/`;
   if (!root || !url.startsWith(prefix) || url.includes('?') || url.includes('#')) return url;
-  const width = IMAGE_WIDTH[size];
-  const params = new URLSearchParams({ width: String(width), quality: String(IMAGE_QUALITY) });
-  if (size === 'avatar') {
-    params.set('height', String(width));
-    params.set('resize', 'cover');
-  }
+  const t = imageTransform(size);
+  const params = new URLSearchParams({ width: String(t.width), height: String(t.height), resize: t.resize, quality: String(t.quality) });
   return `${root}/storage/v1/render/image/public/${url.slice(prefix.length)}?${params.toString()}`;
 }
 

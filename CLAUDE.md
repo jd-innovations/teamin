@@ -442,7 +442,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 ## Image sizing notes
 
 - Display: `lib/imageSize.ts` `sizedImageUrl(url, 'avatar' | 'thumb' | 'large')` rewrites this project's public
-  Storage URLs to Supabase image transformations (Pro plan; billed per distinct original image a month, cached by
+  Storage URLs to Supabase image transformations, always as a width × height box with `resize=contain` (width alone
+  keeps the original height and squashes the photo) (Pro plan; billed per distinct original image a month, cached by
   the CDN). Any new screen that shows a stored photo should go through it. Chat photos use the same widths in their
   signed URLs (`photoUrl` in `lib/messages.tsx`). Other URLs (local picks, mock data) pass through unchanged.
 - Upload: `lib/uploadImage` `readUploadImage(uri, UPLOAD_MAX_SIDE.*)` (listing 2048, cover 1600, avatar 512 px).
@@ -451,4 +452,4 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Full-screen viewing: `components/PhotoViewer` (chat photos, listing photos). iOS (`PhotoViewer.ios.tsx`) zooms with
   UIScrollView's own `maximumZoomScale` (no gesture library, no native build) plus double-tap via
   `scrollResponderZoomTo`; web (`PhotoViewer.tsx`) uses DOM pointer events for pinch, wheel, double-tap, drag and
-  swipe. Pass URLs sized with `'zoom'` (2048 px). Chat opens with the bubble's copy and swaps in the zoom copy.
+  swipe. Pass URLs sized with `'zoom'` (2560 px). Chat opens with the bubble's copy and swaps in the zoom copy.

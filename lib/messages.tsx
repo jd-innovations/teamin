@@ -14,7 +14,7 @@ import {
   type SpotMeta,
 } from '@/lib/mock/messages';
 import { preparePhoto } from '@/lib/chatPhoto';
-import { IMAGE_QUALITY, IMAGE_WIDTH } from '@/lib/imageSize';
+import { imageTransform } from '@/lib/imageSize';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -389,7 +389,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       // Resized copy (lib/imageSize.ts): 'large' for the bubble, 'zoom' for the full-screen viewer.
       const { data, error } = await client.storage
         .from('chat-images')
-        .createSignedUrl(path, 60 * 60, { transform: { width: IMAGE_WIDTH[size], quality: IMAGE_QUALITY } });
+        .createSignedUrl(path, 60 * 60, { transform: imageTransform(size) });
       if (error) throw error;
       return data.signedUrl;
     },
