@@ -39,6 +39,7 @@ export function Location({ name, address, latitude, longitude, approximate = fal
   return (
     <Card padded={false}>
       {hasCoords ? <MapFrame latitude={latitude} longitude={longitude} approximate={approximate} /> : null}
+      {hasCoords ? <OsmCredit /> : null}
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`Open ${name} in Apple Maps`}
@@ -90,4 +91,24 @@ function MapFrame({ latitude, longitude, approximate }: { latitude: number; long
     loading: 'lazy',
     referrerPolicy: 'no-referrer-when-downgrade',
   });
+}
+
+/**
+ * OpenStreetMap's licence (ODbL) allows commercial use with credit. Covers the map tiles and the
+ * Nominatim address lookup (lib/places.ts) whose result this map shows. Web only: iOS uses MapKit.
+ */
+function OsmCredit() {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Map data from OpenStreetMap contributors. Opens the copyright page"
+      onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => undefined)}
+      style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[2] }}
+    >
+      <AppText variant="caption" color="tertiary">
+        Map data © OpenStreetMap contributors
+      </AppText>
+    </Pressable>
+  );
 }

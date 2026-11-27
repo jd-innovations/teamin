@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 
 import {
   ActionMenu,
+  AddToCalendar,
   AppText,
   Avatar,
   Button,
@@ -130,9 +131,10 @@ export default function EventDetailScreen() {
 
       <View style={{ gap: theme.space[4], marginBottom: theme.space[7] }}>
         <Location name={event.locationName} address={event.address} latitude={event.latitude} longitude={event.longitude} />
-        <Weather latitude={event.latitude} longitude={event.longitude} startsAt={event.startsAt} />
+        <Weather latitude={event.latitude} longitude={event.longitude} startsAt={event.startsAt} place={event.locationName} />
         <ReminderToggle eventId={event.id} title={event.title} startsAt={event.startsAt} />
         <LockScreenButton eventId={event.id} startsAt={event.startsAt} />
+        <AddToCalendar event={event} groupName={group?.name ?? 'TeamIn'} />
         {event.notes ? (
           <Card>
             <AppText>{event.notes}</AppText>

@@ -1,36 +1,105 @@
+import type { WeatherIcon, WeatherReport } from '../supabase/functions/weather/normalize';
+
+import { supabase } from './supabase';
+
 /**
- * Forecast lookup via Open-Meteo (free, no key, CORS-enabled). Used on web,
- * and on iOS until the WeatherKit bridge lands (see docs/plan Phase 3). The
- * Weather component only depends on `Forecast`, so swapping the source is a
- * one-file change.
+ * Weather from Apple WeatherKit, through the `weather` edge function (docs/weather-design.md). The
+ * function holds the Apple key, rounds coordinates to ~1 km and caches for 15 minutes; the app
+ * only ever sees the normalized WeatherReport. Components keep using fetchForecast /
+ * fetchCurrentConditions / fetchWeather and never know the source.
+ *
+ * Apple requires its attribution (the Apple Weather mark plus a legal link) wherever this data is
+ * shown: components/WeatherAttribution.
  */
 
+export type { WeatherIcon, WeatherReport };
+
+export interface WeatherAttribution {
+  logoLight: string | null;
+  logoDark: string | null;
+  serviceName: string;
+  legalUrl: string;
+}
+
+export interface WeatherData {
+  report: WeatherReport;
+  attribution: WeatherAttribution;
+}
+
+/** Forecast for one event hour. */
 export interface Forecast {
-  /** Air temperature at the event hour, °F. */
   temperatureF: number;
-  /** Probability of precipitation at the event hour, 0–100. */
   precipitationChance: number;
-  /** Human-readable condition, e.g. "Partly cloudy". */
   condition: string;
-  /** Icon key for the monochrome Ionicons set. */
-  icon: 'sunny' | 'partly-sunny' | 'cloudy' | 'rainy' | 'thunderstorm' | 'snow';
-  /** High/low for the day, °F. */
+  icon: WeatherIcon;
   highF: number;
   lowF: number;
 }
 
-const FORECAST_HORIZON_DAYS = 16; // Open-Meteo's hourly forecast range
+/** Right now at a place, for the Home card. */
+export interface CurrentConditions {
+  temperatureF: number;
+  feelsLikeF: number;
+  condition: string;
+  icon: WeatherIcon;
+  highF: number;
+  lowF: number;
+  precipitationChance: number;
+  humidity: number;
+}
 
-export function describeWmo(code: number): { condition: string; icon: Forecast['icon'] } {
-  if (code === 0) return { condition: 'Clear', icon: 'sunny' };
-  if (code <= 2) return { condition: 'Partly cloudy', icon: 'partly-sunny' };
-  if (code === 3) return { condition: 'Overcast', icon: 'cloudy' };
-  if (code <= 48) return { condition: 'Fog', icon: 'cloudy' };
-  if (code <= 67) return { condition: 'Rain', icon: 'rainy' };
-  if (code <= 77) return { condition: 'Snow', icon: 'snow' };
-  if (code <= 82) return { condition: 'Showers', icon: 'rainy' };
-  if (code <= 86) return { condition: 'Snow showers', icon: 'snow' };
-  return { condition: 'Thunderstorm', icon: 'thunderstorm' };
+// The Apple attribution arrives with every answer; screens with several weather badges show it
+// once (useWeatherAttribution), so keep the latest here.
+let attribution: WeatherAttribution | null = null;
+const listeners = new Set<(a: WeatherAttribution) => void>();
+function setAttribution(a: WeatherAttribution) {
+  attribution = a;
+  listeners.forEach((l) => l(a));
+}
+export function getWeatherAttribution(): WeatherAttribution | null {
+  return attribution;
+}
+export function subscribeWeatherAttribution(listener: (a: WeatherAttribution) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const FORECAST_HORIZON_DAYS = 10; // WeatherKit hourly + daily range we request
+const CACHE_MS = 10 * 60_000;
+const FAILURE_CACHE_MS = 60_000;
+
+const deviceTimeZone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
+
+// One request per rounded place at a time, shared by every card on screen.
+const cache = new Map<string, { at: number; ttl: number; promise: Promise<WeatherData | null> }>();
+
+export function fetchWeather(latitude: number, longitude: number): Promise<WeatherData | null> {
+  const lat = Math.round(latitude * 100) / 100;
+  const lon = Math.round(longitude * 100) / 100;
+  const key = `${lat},${lon}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.promise;
+
+  const entry = { at: Date.now(), ttl: CACHE_MS, promise: Promise.resolve<WeatherData | null>(null) };
+  entry.promise = (async () => {
+    if (!supabase) return null;
+    const { data, error } = await supabase.functions.invoke('weather', { body: { lat, lon, tz: deviceTimeZone() } });
+    const result = !error && data && (data as WeatherData).report ? (data as WeatherData) : null;
+    if (!result) entry.ttl = FAILURE_CACHE_MS;
+    else setAttribution(result.attribution);
+    return result;
+  })().catch(() => {
+    entry.ttl = FAILURE_CACHE_MS;
+    return null;
+  });
+  cache.set(key, entry);
+  return entry.promise;
 }
 
 export function isForecastAvailable(startsAt: string): boolean {
@@ -38,95 +107,66 @@ export function isForecastAvailable(startsAt: string): boolean {
   return diffMs > -3_600_000 && diffMs < FORECAST_HORIZON_DAYS * 86_400_000;
 }
 
-export async function fetchForecast(latitude: number, longitude: number, startsAt: string): Promise<Forecast | null> {
-  if (!isForecastAvailable(startsAt)) return null;
+/** yyyy-mm-dd of an instant in the device's time zone (the zone the report's days use). */
+function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
-  const day = startsAt.slice(0, 10);
-  const params = new URLSearchParams({
-    latitude: String(latitude),
-    longitude: String(longitude),
-    hourly: 'temperature_2m,precipitation_probability,weather_code',
-    daily: 'temperature_2m_max,temperature_2m_min',
-    temperature_unit: 'fahrenheit',
-    timezone: 'auto',
-    start_date: day,
-    end_date: day,
-  });
-
-  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
-  if (!res.ok) throw new Error(`Forecast request failed (${res.status})`);
-  const json = (await res.json()) as {
-    hourly: { time: string[]; temperature_2m: number[]; precipitation_probability: number[]; weather_code: number[] };
-    daily: { temperature_2m_max: number[]; temperature_2m_min: number[] };
-  };
-
-  // Pick the hour closest to the event start (times are in the location's zone).
+export function forecastAt(report: WeatherReport, startsAt: string): Forecast | null {
   const target = new Date(startsAt).getTime();
-  let best = 0;
+  let best: WeatherReport['hourly'][number] | null = null;
   let bestDiff = Number.POSITIVE_INFINITY;
-  json.hourly.time.forEach((t, i) => {
-    const diff = Math.abs(new Date(t).getTime() - target);
+  for (const h of report.hourly) {
+    const diff = Math.abs(new Date(h.time).getTime() - target);
     if (diff < bestDiff) {
       bestDiff = diff;
-      best = i;
+      best = h;
     }
-  });
-
-  const { condition, icon } = describeWmo(json.hourly.weather_code[best] ?? 0);
+  }
+  if (!best || bestDiff > 90 * 60_000) return null;
+  const day = report.daily.find((d) => d.date === dayKey(startsAt));
   return {
-    temperatureF: Math.round(json.hourly.temperature_2m[best] ?? 0),
-    precipitationChance: Math.round(json.hourly.precipitation_probability[best] ?? 0),
-    condition,
-    icon,
-    highF: Math.round(json.daily.temperature_2m_max[0] ?? 0),
-    lowF: Math.round(json.daily.temperature_2m_min[0] ?? 0),
+    temperatureF: best.temperatureF,
+    precipitationChance: best.precipitationChance,
+    condition: best.condition,
+    icon: best.icon,
+    highF: day?.highF ?? best.temperatureF,
+    lowF: day?.lowF ?? best.temperatureF,
   };
 }
 
-/** Current conditions "right now, wherever you are" for the home screen — distinct from fetchForecast's event-hour lookup. */
-export interface CurrentConditions {
-  temperatureF: number;
-  feelsLikeF: number;
-  condition: string;
-  icon: Forecast['icon'];
-  highF: number;
-  lowF: number;
-  precipitationChance: number;
-  humidity: number;
+export function currentFrom(report: WeatherReport): CurrentConditions {
+  const today = report.daily[0];
+  const c = report.current;
+  return {
+    temperatureF: c.temperatureF,
+    feelsLikeF: c.feelsLikeF,
+    condition: c.condition,
+    icon: c.icon,
+    highF: today?.highF ?? c.temperatureF,
+    lowF: today?.lowF ?? c.temperatureF,
+    precipitationChance: c.precipitationChance,
+    humidity: c.humidity,
+  };
+}
+
+export async function fetchForecast(latitude: number, longitude: number, startsAt: string): Promise<Forecast | null> {
+  if (!isForecastAvailable(startsAt)) return null;
+  const data = await fetchWeather(latitude, longitude);
+  return data ? forecastAt(data.report, startsAt) : null;
 }
 
 export async function fetchCurrentConditions(latitude: number, longitude: number): Promise<CurrentConditions | null> {
-  const params = new URLSearchParams({
-    latitude: String(latitude),
-    longitude: String(longitude),
-    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code',
-    daily: 'temperature_2m_max,temperature_2m_min',
-    temperature_unit: 'fahrenheit',
-    timezone: 'auto',
-  });
+  const data = await fetchWeather(latitude, longitude);
+  return data ? currentFrom(data.report) : null;
+}
 
-  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
-  if (!res.ok) return null;
-  const json = (await res.json()) as {
-    current: {
-      temperature_2m: number;
-      apparent_temperature: number;
-      relative_humidity_2m: number;
-      precipitation_probability: number;
-      weather_code: number;
-    };
-    daily: { temperature_2m_max: number[]; temperature_2m_min: number[] };
-  };
-
-  const { condition, icon } = describeWmo(json.current.weather_code ?? 0);
-  return {
-    temperatureF: Math.round(json.current.temperature_2m),
-    feelsLikeF: Math.round(json.current.apparent_temperature),
-    condition,
-    icon,
-    highF: Math.round(json.daily.temperature_2m_max[0] ?? 0),
-    lowF: Math.round(json.daily.temperature_2m_min[0] ?? 0),
-    precipitationChance: Math.round(json.current.precipitation_probability ?? 0),
-    humidity: Math.round(json.current.relative_humidity_2m),
-  };
+/** UV index → the word Apple Weather uses. */
+export function uvLabel(uv: number): string {
+  if (uv <= 2) return 'Low';
+  if (uv <= 5) return 'Moderate';
+  if (uv <= 7) return 'High';
+  if (uv <= 10) return 'Very high';
+  return 'Extreme';
 }

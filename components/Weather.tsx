@@ -1,21 +1,25 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { fetchForecast, isForecastAvailable, type Forecast } from '@/lib/weather';
+import { fetchWeather, forecastAt, isForecastAvailable, type Forecast, type WeatherIcon, type WeatherReport } from '@/lib/weather';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { Card } from './Card';
+import { WeatherAttribution } from './WeatherAttribution';
+import { WeatherSheet } from './WeatherSheet';
 
 export interface WeatherProps {
   latitude: number | null;
   longitude: number | null;
   startsAt: string;
+  /** Place name for the expanded sheet's heading. */
+  place?: string;
 }
 
 /** Exported so WeatherBadge (the compact list-row variant) can reuse the same icon mapping. */
-export const WEATHER_ICONS: Record<Forecast['icon'], React.ComponentProps<typeof Ionicons>['name']> = {
+export const WEATHER_ICONS: Record<WeatherIcon, React.ComponentProps<typeof Ionicons>['name']> = {
   sunny: 'sunny-outline',
   'partly-sunny': 'partly-sunny-outline',
   cloudy: 'cloudy-outline',
@@ -25,16 +29,16 @@ export const WEATHER_ICONS: Record<Forecast['icon'], React.ComponentProps<typeof
 };
 
 /**
- * Forecast card for the event hour. Shared by iOS and web; the data source
- * (lib/weather.ts) is what changes when the WeatherKit bridge lands on iOS.
+ * Forecast card for the event hour (Apple WeatherKit via lib/weather.ts). Tap for the full sheet.
  * Renders nothing when there are no coordinates or the event is outside the
  * forecast window, so the screen never shows a broken-looking feature.
  */
-export function Weather({ latitude, longitude, startsAt }: WeatherProps) {
+export function Weather({ latitude, longitude, startsAt, place }: WeatherProps) {
   const theme = useTheme();
-  const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; forecast: Forecast } | { status: 'error' }>({
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; forecast: Forecast; report: WeatherReport } | { status: 'error' }>({
     status: 'loading',
   });
+  const [open, setOpen] = useState(false);
 
   const available = latitude !== null && longitude !== null && isForecastAvailable(startsAt);
 
@@ -42,10 +46,11 @@ export function Weather({ latitude, longitude, startsAt }: WeatherProps) {
     if (!available) return;
     let cancelled = false;
     setState({ status: 'loading' });
-    fetchForecast(latitude, longitude, startsAt)
-      .then((forecast) => {
+    fetchWeather(latitude, longitude)
+      .then((data) => {
         if (cancelled) return;
-        setState(forecast ? { status: 'ready', forecast } : { status: 'error' });
+        const forecast = data ? forecastAt(data.report, startsAt) : null;
+        setState(data && forecast ? { status: 'ready', forecast, report: data.report } : { status: 'error' });
       })
       .catch(() => {
         if (!cancelled) setState({ status: 'error' });
@@ -70,10 +75,15 @@ export function Weather({ latitude, longitude, startsAt }: WeatherProps) {
 
   const f = state.forecast;
   return (
-    <Card
-      accessibilityLabel={`Forecast: ${f.condition}, ${f.temperatureF} degrees, ${f.precipitationChance} percent chance of precipitation`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[5] }}
-    >
+    <View style={{ gap: theme.space[2] }}>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityHint="Shows details and the 5-day forecast"
+        accessibilityLabel={`Forecast: ${f.condition}, ${f.temperatureF} degrees, ${f.precipitationChance} percent chance of precipitation`}
+        style={({ pressed }) => ({ opacity: pressed ? theme.opacity.disabled : 1 })}
+      >
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[5] }}>
       <Ionicons name={WEATHER_ICONS[f.icon]} size={theme.space[9]} color={theme.color.icon.primary} />
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space[3] }}>
@@ -84,6 +94,11 @@ export function Weather({ latitude, longitude, startsAt }: WeatherProps) {
           {f.precipitationChance}% chance of rain · H {f.highF}° L {f.lowF}°
         </AppText>
       </View>
-    </Card>
+          <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
+        </Card>
+      </Pressable>
+      <WeatherAttribution align="flex-end" />
+      <WeatherSheet visible={open} onClose={() => setOpen(false)} place={place ?? null} report={state.report} />
+    </View>
   );
 }

@@ -61,10 +61,11 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 
 - Maps: `components/Location.ios.tsx` uses react-native-maps (MapKit); `Location.tsx` is the web/other
   fallback with an OpenStreetMap iframe (grayscale filtered) and an open-in-maps link.
-- Weather: `lib/weather.ts` calls Open-Meteo (no key) for both surfaces. The iOS WeatherKit bridge is
-  still to do; it needs a Swift Expo module built on a Mac and the WeatherKit entitlement. When it
-  lands, add `lib/weather.ios.ts` with the same `fetchForecast` signature; `components/Weather.tsx`
-  does not change.
+- Weather: Apple WeatherKit through the `weather` edge function (docs/weather-design.md), for both surfaces.
+  Open-Meteo is gone (non-commercial terms). The Apple key lives only in function secrets
+  (`WEATHERKIT_*`); without them the function returns 503 and weather is hidden. Any screen showing weather
+  must show `components/WeatherAttribution` (Apple Weather mark + Legal link). Tapping the Home or event
+  forecast opens `components/WeatherSheet`.
 - Reminders: `lib/reminders.ts` schedules an expo-notifications local notification 60 min before;
   `reminders.web.ts` only persists the preference until web push exists.
 - Dates and times are picked, never typed: `components/DateTimeField` is the native SwiftUI compact DatePicker on
@@ -424,3 +425,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   admin can't leave while others remain (P0011 `last_admin`), the last member deletes the group instead (P0012).
   Admins can't be removed or demoted. Errors map through `membershipErrorText` in `lib/groups.tsx` (P0011 here is not
   the attendance P0011 of team tools; match on the message).
+
+## Add to Calendar notes
+
+- Event screen "Add to calendar" (`components/AddToCalendar`): iOS opens the system New Event sheet via
+  `expo-calendar/legacy` `createEventInCalendarAsync` (no permission on iOS 17+; plugin set to `writeOnlyAccess`), web
+  downloads a one-event .ics (`lib/calendarEvent.ts`, UID `<id>@teamjoined` like the feed) or opens Google Calendar.
+  `lib/addToCalendar.ios.ts` checks `requireOptionalNativeModule('ExpoCalendar')`, so builds up to 1.0.2 hide the button.
+- expo-calendar is native and ships in 1.0.3 (app.json `version` bumped 2026-11-27). From then on OTA updates target
+  runtime 1.0.3; phones still on 1.0.2 stop receiving them until they install the new build.
+- `npx expo install --fix` on 2026-11-27 pulled react-native-reanimated 4.8 (needs RN 0.87+), which breaks `npm ci`
+  (what EAS runs). It was rolled back; 11 Expo patch updates remain deliberately pending. Verify with
+  `rm -rf node_modules && npm ci` after any dependency change.

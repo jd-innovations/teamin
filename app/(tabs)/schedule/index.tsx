@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 
-import { AgendaEventCard, Button, Card, CategoryChips, DateStrip, AppText, Screen } from '@/components';
+import { AgendaEventCard, Button, Card, CategoryChips, DateStrip, AppText, Screen, WeatherAttribution } from '@/components';
 import { useEvents } from '@/lib/events';
 import { toDateKey } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
@@ -52,6 +52,14 @@ export default function ScheduleScreen() {
         keyExtractor={(e) => e.id}
         renderItem={({ item }) => <AgendaEventCard event={item} groupName={groupNames.get(item.groupId) ?? 'Group'} />}
         ItemSeparatorComponent={() => <View style={{ height: theme.space[3] }} />}
+        // Apple's attribution for the forecast badges on the cards, once per screen.
+        ListFooterComponent={
+          dayEvents.length > 0 ? (
+            <View style={{ marginTop: theme.space[5] }}>
+              <WeatherAttribution align="center" />
+            </View>
+          ) : null
+        }
         contentContainerStyle={{ paddingHorizontal: theme.space[5], paddingBottom: theme.space[8], flexGrow: 1 }}
         ListEmptyComponent={
           isLoading ? (

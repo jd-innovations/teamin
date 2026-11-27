@@ -2,7 +2,7 @@
   "expo": {
     "name": "TeamIn",
     "slug": "team-joined",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "scheme": "teamjoined",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,7 +12,7 @@
       "supportsTablet": true,
       "usesAppleSignIn": true,
       "associatedDomains": [
-        "applinks:jointeamin.com"
+        "applinks:jointeamin.com"
       ],
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "TeamIn uses your photos for marketplace listings and group pictures.",
@@ -45,13 +45,23 @@
       "expo-apple-authentication",
       "expo-notifications",
       [
+        "expo-calendar",
+        {
+          "writeOnlyAccess": true,
+          "calendarPermission": "TeamIn adds events you choose to your calendar.",
+          "writeOnlyCalendarPermission": "TeamIn adds events you choose to your calendar.",
+          "remindersPermission": "TeamIn does not use your reminders."
+        }
+      ],
+      [
         "expo-widgets",
         {
           "widgets": [],
           "bundleIdentifier": "com.jdinnovations.teamjoined.LiveActivities",
           "groupIdentifier": "group.com.jdinnovations.teamjoined"
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true

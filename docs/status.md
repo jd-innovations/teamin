@@ -1,51 +1,118 @@
-# TeamIn — build status
+# TeamIn: build status
 
-Last updated 2026-09-15. All nine phases of the implementation plan are implemented and committed.
-Web surface verified in the browser against the live Supabase project; iOS surface written but not
-yet built (needs a Mac or EAS).
+Last updated 2026-11-27 (build 1.0.3 prepared).
 
-## Done, per phase
+Every launch feature in the PRD is built and running on both surfaces:
 
-| Phase | Status | Verified |
+- **Web:** https://jointeamin.com, deployed with `npx vercel deploy --prod`.
+- **iOS:** EAS preview build 1.0.2, installed on a test iPhone. JS-only changes ship over the air
+  with `eas update --channel preview`.
+
+The code is on GitHub at `jd-innovations/teamin`, and `master` is the default branch. What's left
+is launch work (see the last sections), not features.
+
+## PRD launch scope
+
+| Area (PRD section) | Status | Notes |
 |---|---|---|
-| 1 Foundation & theme | Done | Theme + font scale on web; typecheck; no raw values |
-| 2 Groups | Done | Create, join by code, roster on Supabase with RLS |
-| 3 Schedule | Done | Events, responses, capacity/waitlist, OSM map, Open-Meteo forecast, reminder toggle |
-| 4 Messaging | Done | Inbox, chat, reactions, report flow, relay fan-out between two tabs |
-| 5 Marketplace | Done | Feed, filter, detail, message seller, storage policies |
-| 6 Wallet | Done | Redeem success/expired/already-redeemed paths |
-| 6.5 Admin dashboard | Done | Overview, reports resolve, admin policies, non-admin gate |
-| 7 Push & links | Done | Trigger → edge function → Expo push API round trip; AASA template |
-| 8 Auth | Done | Sign-in wall; RLS denies anonymous; RPCs authenticated-only; relay JWKS check |
-| 9 Hardening | Done | Web export builds; sign-in at Extra Large + dark; account deletion; EAS/Vercel configs |
+| Groups (5.1) | Done | Create, join by code, roles (admin, co-manager, member) and roster. Also invite links and QR codes, leaving a group, removing members, making admins. |
+| Schedule (5.2) | Done | Events with map and weather, Yes/No/Maybe with guests, capacity and waitlist, reminders. Also repeating events, editing, attendance, scores, sign-up slots, calendar feed, Add to Calendar. |
+| Messaging (5.3) | Done, one deviation | Group and direct chats, history, reactions, photos, meet-up spots, read receipts, mute and archive, tappable links. Real-time runs on Supabase Realtime, not the custom socket server the PRD named (changed 2026-11-17; see "Deviations"). |
+| Marketplace (5.4) | Done | Listings, browse, search, filters, sports-gear categories, no in-app payments. Also offers, listing chats, status and renewal, editing. |
+| Wallet (5.5) | Done | Admin-issued promo codes, redemption history. |
+| Reporting and moderation (5.6) | Done | Message reports from the long-press or right-click menu. Listing and user reports. Blocking. |
+| Settings (5.7) | Done | Theme and text size on the Me tab, synced per user. |
+| Auth (5.8) | Done on iOS; web uses email codes | Sign in with Apple on iOS. Emailed one-time codes on web and iOS (Resend SMTP). Sign in with Apple on web is parked. |
+| Admin dashboard (5.9) | Done | Promo codes, users (edit and ban), groups, listing moderation, message and content reports, directory moderation, offers (read-only). |
+| Native capabilities (7) | Done | Sign in with Apple, push through Expo and APNs, Universal Links (AASA served from jointeamin.com). |
+| Design system (6, 8) | Done | Monochrome semantic tokens enforced in `app/` and `components/`. Layouts hold up at Extra Large text (full signed-in pass still to do). |
 
-## Needs a Mac, an Apple account, or a decision (not doable from this environment)
+## Built beyond the PRD
 
-- ~~Build the iOS dev client~~ Done 2026-11-13: EAS project `@dhjesus122/team-joined`, development
-  build installed on a registered iPhone and running against the local dev server.
-- ~~Upload an APNs key to EAS~~ Done 2026-11-13: the iPhone registered a push token and received a
-  test push through Expo's push API (receipt "ok").
-- ~~Apple sign-in on device~~ Done 2026-11-16: native Sign in with Apple creates the Supabase user
-  and profile. Apple's "Sign Up Not Completed" sheet cleared on its own after the nonce build; the
-  last blocker was a typo in the Supabase Apple provider's Client IDs (bundle id missing its final
-  "d"), which Supabase reported as "Unacceptable audience in id_token".
-- Supabase Auth: enable the Apple provider; optionally enable leaked-password protection.
-- Decide the domain (joinnapp.com vs joinn.app): trim `associatedDomains`, fill Team ID in
-  `public/.well-known/apple-app-site-association`, deploy the web export there.
-- ~~Deploy `server/` (relay)~~ No longer needed (2026-11-17): chat moved to Supabase Realtime.
-- WeatherKit bridge on iOS (optional): Open-Meteo serves both surfaces today.
-- Signed-in web QA at Extra Large across every screen: layouts avoid fixed heights, but a full pass
-  with a real session is still worth doing before TestFlight.
+- **Live Activities:** a Lock Screen and Dynamic Island countdown to the next event. The PRD had
+  these out of scope.
+- **People:** member profiles, blocking, a player and coach directory with approximate areas.
+- **Team tools:** announcements, group files, sign-up slots, attendance, season record, a
+  calendar subscription, and an email fallback for people without push.
+- **Groups:** invite sheet with QR code, Messages and share link; group home location; cover photos.
+- **Over-the-air updates** (expo-updates), native date and time pickers, haptics, Liquid Glass tabs.
+
+## Deviations from the PRD
+
+- **Real-time chat.** The PRD asked for a custom Node socket server. We replaced it with Supabase
+  Realtime Broadcast on private channels, so there's no server to host. Messages stay in
+  Supabase, and the PRD's messaging features are unchanged. The old relay was removed. Design:
+  `docs/messaging-design.md`.
+- **Web sign-in.** The PRD says Sign in with Apple JS on web. Web uses emailed codes today. Apple
+  on web needs a Services ID and is parked.
+- **Domain.** The PRD considered joinnapp.com or joinn.app. The product was renamed TeamIn on
+  2026-11-24 and lives at jointeamin.com. Internal identifiers keep the old name (see CLAUDE.md).
+
+## Verified on real devices and accounts
+
+- Email-code sign-in at jointeamin.com.
+- 1.0.2 build features:
+  - home-screen name
+  - Live Activity on the Lock Screen
+  - native date and time pickers
+  - header spacing
+- Two accounts:
+  - direct messages both ways
+  - push to the iPhone account (`notify` returned `{"sent":1}`)
+  - joining by code on desktop
+  - leaving and rejoining with an invite link
+  - the only-admin rule
+  - making a member an admin
+- Server rules tested on the live database, rolled back:
+  - join-code rate limit
+  - new code admin-only
+  - membership functions
+  - direct roster edits blocked
+
+## Since the status review (2026-11-27)
+
+- Add to Calendar per event: system sheet on iOS (1.0.3+), .ics download or Google Calendar on web.
+- Weather moved to Apple WeatherKit through the `weather` edge function, for commercial use
+  (docs/weather-design.md). Expanded weather sheet from the Home card and event forecasts. Apple
+  Weather attribution wherever weather shows. Weather stays hidden until the four `WEATHERKIT_*`
+  function secrets are set.
+- OpenStreetMap credit under web maps. City name from Apple's geocoder on iOS and Nominatim on
+  web; BigDataCloud removed.
+- app.json `version` 1.0.3, with the expo-calendar and expo-font plugins. `npm ci`, typecheck,
+  74 tests and the web export pass.
+
+## Still to test
+
+- Universal Links on the iPhone: an invite link tapped in iMessage should open TeamIn, not Safari.
+- Email fallback: a group announcement or new event should email a member with no registered phone.
+- Calendar feed: subscribe from Me → Calendar sync; events should appear in Apple Calendar.
+- Add to Calendar on web (.ics download and Google Calendar). iOS waits for build 1.0.3.
+
+## Before App Store submission
+
+1. **Build 1.0.3** (version already bumped): `eas build --profile preview --platform ios`, then
+   install it. Add to Calendar turns on, and the 1.0.3 runtime starts receiving updates. Still
+   pending, on purpose:
+   - "Take photo" in chat (no camera code yet, so no camera permission is declared)
+   - 11 Expo patch updates (see CLAUDE.md before running `expo install --fix`)
+2. **TestFlight and the App Store listing:** production build, screenshots, description, privacy
+   details (App Privacy questionnaire), age rating.
+3. **support@jointeamin.com** (parked). The Help screen and the App Store listing need a working
+   support address.
+4. **Signed-in pass at Extra Large text** on every screen, light and dark (PRD section 8).
+
+## Parked or optional
+
+- Sign in with Apple on web (needs a Services ID).
+- Redesign of the Live Activity displays.
+- Two group banners.
+- WeatherKit on iOS. Open-Meteo serves both surfaces today; WeatherKit needs a Swift module built
+  on a Mac and the entitlement.
+- Live Activity updates pushed from the server (live scores). Needs an APNs .p8 key; Expo's push
+  service can't send them.
+- Android, after iOS ships.
 
 ## Development sign-in
 
-Supabase project `team-joined` has a dev user matching the former mock user:
-`jordan@example.com` / `devpassword123` (admin). The email/password form only appears in `__DEV__`.
-
-## Next native build
-
-JS-only work keeps shipping to the current dev client. These wait for the next EAS build:
-
-- Expo package updates (expo-font + 10 Expo packages flagged by expo-doctor).
-- `expo-updates` (installed 2026-11-17) takes effect, so later JS changes can ship over the air.
-- Camera in chat ("Take photo"): add the expo-image-picker plugin with an `NSCameraUsageDescription`.
+Dev user in the `team-joined` Supabase project: `jordan@example.com` / `devpassword123` (admin).
+The email and password form only appears in `__DEV__` builds.

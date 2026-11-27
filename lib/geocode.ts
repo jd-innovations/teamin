@@ -1,8 +1,7 @@
 /**
- * Reverse geocoding for the home-screen weather card's city label. Uses
- * BigDataCloud's free client-side endpoint (no key, CORS-enabled) since
- * expo-location's native reverseGeocodeAsync has no web implementation and
- * this app runs on both surfaces.
+ * City label for the Home weather card. Web / default: OpenStreetMap's Nominatim reverse lookup
+ * (commercial use allowed with credit, which the card shows: GEOCODE_CREDIT). iOS uses Apple's
+ * geocoder instead (geocode.ios.ts). Usage policy: one request per card load, city level only.
  */
 
 export interface PlaceLabel {
@@ -11,23 +10,29 @@ export interface PlaceLabel {
   region: string;
 }
 
-interface ReverseGeocodeResponse {
-  city?: string;
-  locality?: string;
-  principalSubdivision?: string;
-  principalSubdivisionCode?: string;
+interface NominatimReverse {
+  address?: { city?: string; town?: string; village?: string; municipality?: string; county?: string; state?: string; 'ISO3166-2-lvl4'?: string };
 }
 
+export const GEOCODE_CREDIT: string | null = '© OpenStreetMap contributors';
+
 export async function reverseGeocode(latitude: number, longitude: number): Promise<PlaceLabel | null> {
-  const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), localityLanguage: 'en' });
-
-  const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${params.toString()}`);
-  if (!res.ok) return null;
-
-  const json = (await res.json()) as ReverseGeocodeResponse;
-  const city = json.city || json.locality;
-  if (!city) return null;
-
-  const region = json.principalSubdivisionCode?.split('-')[1] ?? json.principalSubdivision ?? '';
-  return { city, region };
+  const params = new URLSearchParams({
+    lat: String(Math.round(latitude * 100) / 100),
+    lon: String(Math.round(longitude * 100) / 100),
+    format: 'jsonv2',
+    zoom: '10',
+    'accept-language': 'en',
+  });
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const a = ((await res.json()) as NominatimReverse).address ?? {};
+    const city = a.city || a.town || a.village || a.municipality || a.county;
+    if (!city) return null;
+    const region = a['ISO3166-2-lvl4']?.split('-')[1] ?? a.state ?? '';
+    return { city, region };
+  } catch {
+    return null;
+  }
 }
