@@ -18,6 +18,7 @@ export { HomeWeatherCard } from './HomeWeatherCard';
 export { ReminderToggle, type ReminderToggleProps } from './ReminderToggle';
 export { MessageBubble, type MessageBubbleProps } from './MessageBubble';
 export { MessageMenu, type MessageMenuProps, type MessageMenuAction } from './MessageMenu';
+export { PhotoViewer, type PhotoViewerProps } from './PhotoViewer';
 export { ConversationRow, type ConversationRowProps } from './ConversationRow';
 export { ListingCard, type ListingCardProps } from './ListingCard';
 export { CategoryChips, type CategoryChipsProps } from './CategoryChips';

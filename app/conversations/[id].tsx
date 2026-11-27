@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 
 import {
   ActionMenu,
@@ -16,6 +16,7 @@ import {
   MenuHint,
   MessageBubble,
   MessageMenu,
+  PhotoViewer,
   ReportSheet,
   Screen,
   Sheet,
@@ -59,6 +60,7 @@ export default function ConversationScreen() {
     offersById,
     makeOffer,
     respondToOffer,
+    photoUrl,
   } = useMessages();
   const { messages, reactions, readMarkers, isLoading, hasMore, loadingOlder, loadOlder, typing } = useConversation(id);
   const { block, reportUser } = useSafety();
@@ -146,6 +148,15 @@ export default function ConversationScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, exif: false });
     const asset = result.canceled ? null : result.assets[0];
     if (asset) sendPhoto(id, { uri: asset.uri, width: asset.width, height: asset.height });
+  }
+
+  // Opens instantly with the copy already on screen, then swaps in the sharper zoom-size copy.
+  function openPhoto(uri: string, path?: string) {
+    setViewingPhoto(uri);
+    if (!path) return;
+    photoUrl(path, 'zoom')
+      .then((sharp) => setViewingPhoto((current) => (current === uri ? sharp : current)))
+      .catch(() => undefined);
   }
 
   async function shootPhoto() {
@@ -289,7 +300,7 @@ export default function ConversationScreen() {
                           haptics.tap();
                           void toggleReaction(r.message!, emoji);
                         }}
-                          onOpenPhoto={setViewingPhoto}
+                          onOpenPhoto={openPhoto}
                         />
                       </View>
                     </MessageMenu>
@@ -500,17 +511,7 @@ export default function ConversationScreen() {
         }}
       />
 
-      {/* No animation: see Sheet. */}
-      <Modal visible={viewing !== null} transparent animationType="none" onRequestClose={() => setViewingPhoto(null)}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close photo"
-          onPress={() => setViewingPhoto(null)}
-          style={{ flex: 1, backgroundColor: theme.color.overlay, alignItems: 'center', justifyContent: 'center', padding: theme.space[5] }}
-        >
-          {viewing ? <Image source={{ uri: viewing }} style={{ width: '100%', height: '100%' }} contentFit="contain" accessibilityIgnoresInvertColors /> : null}
-        </Pressable>
-      </Modal>
+      <PhotoViewer visible={viewing !== null} uris={viewing ? [viewing] : []} onClose={() => setViewingPhoto(null)} />
     </Screen>
   );
 }

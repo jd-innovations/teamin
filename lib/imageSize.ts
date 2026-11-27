@@ -15,8 +15,10 @@ export const IMAGE_WIDTH = {
   avatar: 192,
   /** Marketplace cards, listing thumbnails, the chat listing strip. */
   thumb: 600,
-  /** Full-width photos: listing detail, group cover, chat photos and the photo viewer. */
+  /** Full-width photos: listing detail, group cover, chat photos (bubble and viewer). */
   large: 1200,
+  /** The full-screen photo viewer, where people pinch to zoom. */
+  zoom: 2048,
 } as const;
 
 export type ImageSize = keyof typeof IMAGE_WIDTH;

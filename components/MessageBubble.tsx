@@ -20,7 +20,7 @@ export interface MessageBubbleProps {
   currentUserId: string;
   onToggleReaction: (emoji: string) => void;
   /** Tap on a photo: open it full screen. */
-  onOpenPhoto?: (uri: string) => void;
+  onOpenPhoto?: (uri: string, path?: string) => void;
 }
 
 /**

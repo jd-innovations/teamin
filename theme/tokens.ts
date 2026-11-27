@@ -222,6 +222,8 @@ export interface SemanticColors {
   overlay: string;
   /** QR codes: always dark on light in both themes, so phone cameras can read them. */
   qr: { foreground: string; background: string };
+  /** Full-screen photo viewer backdrop: near-black in both themes, like Photos. */
+  photoViewer: string;
 }
 
 export const lightColors: SemanticColors = {
@@ -278,6 +280,7 @@ export const lightColors: SemanticColors = {
   },
   overlay: 'rgba(0, 0, 0, 0.5)',
   qr: { foreground: gray[1000], background: gray[0] },
+  photoViewer: 'rgba(0, 0, 0, 0.96)',
 };
 
 export const darkColors: SemanticColors = {
@@ -334,6 +337,7 @@ export const darkColors: SemanticColors = {
   },
   overlay: 'rgba(0, 0, 0, 0.7)',
   qr: { foreground: gray[1000], background: gray[0] },
+  photoViewer: 'rgba(0, 0, 0, 0.96)',
 };
 
 // ---------------------------------------------------------------------------

@@ -65,7 +65,7 @@ interface MessagesRepository {
   /** Uploads a picked photo into the chat's private folder; returns its storage path. */
   uploadPhoto(conversationId: string, uri: string, width: number, height: number): Promise<{ path: string; width: number; height: number }>;
   /** Short-lived URL for a chat photo (members only). */
-  photoUrl(path: string): Promise<string>;
+  photoUrl(path: string, size?: 'large' | 'zoom'): Promise<string>;
   setState(conversationId: string, state: { muted?: boolean; archived?: boolean }): Promise<void>;
   /** Opens (or returns) the caller's chat with the seller about a listing. */
   openListing(listingId: string, user: SessionUser): Promise<string>;
@@ -385,11 +385,11 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       if (error) throw error;
       return { path, width: photo.width, height: photo.height };
     },
-    async photoUrl(path) {
-      // Resized copy (lib/imageSize.ts): one size serves the bubble and the full-screen viewer.
+    async photoUrl(path, size = 'large') {
+      // Resized copy (lib/imageSize.ts): 'large' for the bubble, 'zoom' for the full-screen viewer.
       const { data, error } = await client.storage
         .from('chat-images')
-        .createSignedUrl(path, 60 * 60, { transform: { width: IMAGE_WIDTH.large, quality: IMAGE_QUALITY } });
+        .createSignedUrl(path, 60 * 60, { transform: { width: IMAGE_WIDTH[size], quality: IMAGE_QUALITY } });
       if (error) throw error;
       return data.signedUrl;
     },
@@ -510,7 +510,7 @@ interface MessagesContextValue {
   /** Unread messages outside muted and archived chats (header badge). */
   unreadTotal: number;
   /** Signed URL for a chat photo path. */
-  photoUrl: (path: string) => Promise<string>;
+  photoUrl: (path: string, size?: 'large' | 'zoom') => Promise<string>;
   offersById: Record<string, Offer[]>;
   openListingChat: (listingId: string) => Promise<string>;
   makeOffer: (conversationId: string, amountCents: number) => Promise<void>;
@@ -967,11 +967,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
   // Signed photo URLs last an hour; reuse them for 50 minutes.
   const photoUrls = useRef(new Map<string, { url: string; until: number }>());
-  const photoUrl = useCallback(async (path: string) => {
-    const hit = photoUrls.current.get(path);
+  const photoUrl = useCallback(async (path: string, size: 'large' | 'zoom' = 'large') => {
+    const key = `${size}:${path}`;
+    const hit = photoUrls.current.get(key);
     if (hit && hit.until > Date.now()) return hit.url;
-    const url = await repository.photoUrl(path);
-    photoUrls.current.set(path, { url, until: Date.now() + 50 * 60_000 });
+    const url = await repository.photoUrl(path, size);
+    photoUrls.current.set(key, { url, until: Date.now() + 50 * 60_000 });
     return url;
   }, []);
 

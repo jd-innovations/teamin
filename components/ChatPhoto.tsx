@@ -12,7 +12,8 @@ export interface ChatPhotoProps {
   localUri?: string;
   width?: number;
   height?: number;
-  onPress?: (uri: string) => void;
+  /** Called with the shown URL and, once uploaded, the storage path (for a larger copy). */
+  onPress?: (uri: string, path?: string) => void;
 }
 
 /**
@@ -45,7 +46,7 @@ export function ChatPhoto({ path, localUri, width, height, onPress }: ChatPhotoP
       accessibilityRole={uri && onPress ? 'imagebutton' : 'image'}
       accessibilityLabel="Photo"
       disabled={!uri || !onPress}
-      onPress={() => uri && onPress?.(uri)}
+      onPress={() => uri && onPress?.(uri, path)}
       style={{
         width: theme.space[11] * 4,
         maxWidth: '100%',

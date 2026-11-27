@@ -5,7 +5,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
-import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen, SoldSheet } from '@/components';
+import { AppText, Avatar, BlockUserSheet, Button, Card, Location, PhotoViewer, ReportSheet, Screen, SoldSheet } from '@/components';
 import { sizedImageUrl } from '@/lib/imageSize';
 import { CONDITION_LABEL, MAX_RENEWALS, STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingAction } from '@/lib/listings';
 import { useMessages } from '@/lib/messages';
@@ -28,6 +28,7 @@ export default function ListingDetailScreen() {
   const [listing, setListing] = useState<Listing | null | undefined>(peek(id));
   const [busy, setBusy] = useState<'contact' | ListingAction | null>(null);
   const [selling, setSelling] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Re-read on focus so changes made on the edit screen show when you come back.
@@ -86,14 +87,21 @@ export default function ListingDetailScreen() {
       {listing.imageUrls.length > 0 ? (
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ marginBottom: theme.space[5] }}>
           {listing.imageUrls.map((uri, i) => (
-            <Image
+            <Pressable
               key={uri}
-              source={{ uri: sizedImageUrl(uri, 'large') }}
+              accessibilityRole="imagebutton"
               accessibilityLabel={`Photo ${i + 1} of ${listing.imageUrls.length}`}
-              style={{ width: imageWidth, aspectRatio: 4 / 3, borderRadius: theme.radius.lg, marginRight: theme.space[3], backgroundColor: theme.color.surface.sunken }}
-              contentFit="cover"
-              transition={150}
-            />
+              accessibilityHint="Opens the photo full screen"
+              onPress={() => setViewerIndex(i)}
+              style={{ marginRight: theme.space[3] }}
+            >
+              <Image
+                source={{ uri: sizedImageUrl(uri, 'large') }}
+                style={{ width: imageWidth, aspectRatio: 4 / 3, borderRadius: theme.radius.lg, backgroundColor: theme.color.surface.sunken }}
+                contentFit="cover"
+                transition={150}
+              />
+            </Pressable>
           ))}
         </ScrollView>
       ) : (
@@ -221,6 +229,13 @@ export default function ListingDetailScreen() {
           }}
         />
       ) : null}
+
+      <PhotoViewer
+        visible={viewerIndex !== null}
+        uris={listing.imageUrls.map((uri) => sizedImageUrl(uri, 'zoom'))}
+        initialIndex={viewerIndex ?? 0}
+        onClose={() => setViewerIndex(null)}
+      />
     </Screen>
   );
 }
