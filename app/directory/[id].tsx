@@ -116,7 +116,7 @@ export default function DirectoryProfileScreen() {
         <Button label="Block" variant="ghost" onPress={() => setBlocking(true)} style={{ flex: 1 }} />
       </View>
 
-      <ReportSheet visible={reporting} title={`Report ${person.displayName}`} onClose={() => setReporting(false)} onSubmit={(reason) => reportUser(person.userId, reason)} />
+      <ReportSheet visible={reporting} title={`Report ${person.displayName}`} target="user" onClose={() => setReporting(false)} onSubmit={(input) => reportUser(person.userId, input)} />
       <BlockUserSheet
         name={blocking ? person.displayName : null}
         onClose={() => setBlocking(false)}

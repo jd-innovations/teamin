@@ -1,3 +1,4 @@
+import type { ReportCategory } from '@/lib/reports';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -261,6 +262,7 @@ export interface AdminReport {
   senderName: string;
   senderBannedAt: string | null;
   reporterName: string;
+  category: ReportCategory;
 }
 
 interface ReportRow {
@@ -275,6 +277,7 @@ interface ReportRow {
   sender_name: string;
   sender_banned_at: string | null;
   reporter_name: string;
+  category: ReportCategory;
 }
 
 export async function listReports(): Promise<AdminReport[]> {
@@ -292,6 +295,7 @@ export async function listReports(): Promise<AdminReport[]> {
     senderName: r.sender_name,
     senderBannedAt: r.sender_banned_at,
     reporterName: r.reporter_name,
+    category: r.category,
   }));
 }
 
@@ -306,12 +310,14 @@ export async function resolveReport(reportId: string, status: 'actioned' | 'dism
 }
 
 // ---------------------------------------------------------------------------
-// Listing and user reports (content_reports)
+// Content reports (content_reports): members, listings and group content
 // ---------------------------------------------------------------------------
+
+export type AdminContentTarget = 'listing' | 'user' | 'group' | 'event' | 'announcement' | 'group_file';
 
 export interface AdminContentReport {
   reportId: string;
-  targetType: 'listing' | 'user';
+  targetType: AdminContentTarget;
   reason: string;
   status: 'open' | 'actioned' | 'dismissed';
   reportedAt: string;
@@ -322,6 +328,16 @@ export interface AdminContentReport {
   reportedUserName: string;
   reportedUserBannedAt: string | null;
   reporterName: string;
+  category: ReportCategory;
+  targetGroupId: string | null;
+  targetGroupName: string | null;
+  eventId: string | null;
+  eventTitle: string | null;
+  announcementId: string | null;
+  announcementExcerpt: string | null;
+  fileId: string | null;
+  fileName: string | null;
+  filePath: string | null;
 }
 
 interface ContentReportRow {
@@ -337,6 +353,16 @@ interface ContentReportRow {
   reported_user_name: string;
   reported_user_banned_at: string | null;
   reporter_name: string;
+  category: ReportCategory;
+  target_group_id: string | null;
+  target_group_name: string | null;
+  event_id: string | null;
+  event_title: string | null;
+  announcement_id: string | null;
+  announcement_excerpt: string | null;
+  file_id: string | null;
+  file_name: string | null;
+  file_path: string | null;
 }
 
 export async function listContentReports(): Promise<AdminContentReport[]> {
@@ -355,7 +381,38 @@ export async function listContentReports(): Promise<AdminContentReport[]> {
     reportedUserName: r.reported_user_name,
     reportedUserBannedAt: r.reported_user_banned_at,
     reporterName: r.reporter_name,
+    category: r.category,
+    targetGroupId: r.target_group_id,
+    targetGroupName: r.target_group_name,
+    eventId: r.event_id,
+    eventTitle: r.event_title,
+    announcementId: r.announcement_id,
+    announcementExcerpt: r.announcement_excerpt,
+    fileId: r.file_id,
+    fileName: r.file_name,
+    filePath: r.file_path,
   }));
+}
+
+/** Takes down reported group content (site-admin delete policies, docs/moderation-design.md). */
+export async function removeEvent(id: string): Promise<void> {
+  const { error } = await client().from('events').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export async function removeAnnouncement(id: string): Promise<void> {
+  const { error } = await client().from('announcements').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** Deletes the stored file first, then its row, so the file can't be opened by an old path. */
+export async function removeGroupFile(id: string, storagePath: string | null): Promise<void> {
+  if (storagePath) {
+    const { error: storageError } = await client().storage.from('group-files').remove([storagePath]);
+    if (storageError) throw storageError;
+  }
+  const { error } = await client().from('group_files').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function resolveContentReport(reportId: string, status: 'actioned' | 'dismissed', resolvedBy: string): Promise<void> {

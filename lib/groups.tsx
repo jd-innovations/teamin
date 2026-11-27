@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { MOCK_GROUPS, MOCK_MEMBERS, type Group, type GroupMember, type GroupRole } from '@/lib/mock/groups';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { moderationErrorText } from '@/lib/moderation';
 
 export type { Group, GroupMember, GroupRole };
 
@@ -495,6 +496,8 @@ export function useGroups(): GroupsContextValue {
 
 /** User-facing text for leave / remove / role / delete failures. */
 export function membershipErrorText(e: unknown): string {
+  const moderation = moderationErrorText(e);
+  if (moderation) return moderation;
   const err = e as { code?: string; message?: string } | null;
   const msg = err?.message ?? '';
   if (msg.includes('last_admin')) return "You're the only admin. Make someone else an admin first: tap them in the member list.";

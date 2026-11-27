@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Platform } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
+import { TERMS_VERSION } from '@/lib/terms';
 
 /**
  * Session (Phase 8). Backed by Supabase Auth with Sign in with Apple:
@@ -41,6 +42,10 @@ interface SessionContextValue {
   /** Permanently deletes the account (App Store requirement). Signs out afterwards. */
   deleteAccount: () => Promise<SignInResult>;
   refreshProfile: () => Promise<void>;
+  /** True once the signed-in user has accepted the current Terms and Community Guidelines. */
+  termsAccepted: boolean;
+  /** Records acceptance of the current terms (accept_terms RPC, server time). */
+  acceptTerms: () => Promise<SignInResult>;
 }
 
 /** Used when Supabase is not configured (mock data mode). */
@@ -82,9 +87,17 @@ async function loadProfile(session: Session): Promise<SessionUser> {
   return { id: row.id, displayName: row.display_name, email, role: row.role, avatarUrl: row.avatar_url };
 }
 
+/** The terms version this user accepted, or 0. Own row only (RLS). */
+async function loadTermsVersion(userId: string): Promise<number> {
+  if (!supabase) return TERMS_VERSION;
+  const { data } = await supabase.from('user_terms').select('version').eq('user_id', userId).maybeSingle();
+  return (data as { version: number } | null)?.version ?? 0;
+}
+
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<SessionUser>(supabase ? ANONYMOUS : MOCK_USER);
+  const [termsVersion, setTermsVersion] = useState(supabase ? 0 : TERMS_VERSION);
   const [isReady, setIsReady] = useState(!supabase);
 
   useEffect(() => {
@@ -96,11 +109,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setSession(next);
       if (next) {
         try {
-          setUser(await loadProfile(next));
+          const [profile, terms] = await Promise.all([loadProfile(next), loadTermsVersion(next.user.id).catch(() => 0)]);
+          if (cancelled) return;
+          setTermsVersion(terms);
+          setUser(profile);
         } catch {
           setUser({ id: next.user.id, displayName: next.user.email ?? 'Member', email: next.user.email ?? '', role: 'member', avatarUrl: null });
         }
       } else {
+        setTermsVersion(0);
         setUser(ANONYMOUS);
       }
       setIsReady(true);
@@ -211,6 +228,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (session) setUser(await loadProfile(session));
   }, [session]);
 
+  const acceptTerms = useCallback(async (): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const { error } = await supabase.rpc('accept_terms', { p_version: TERMS_VERSION });
+    if (error) return { ok: false, message: "Couldn't save that. Check your connection and try again." };
+    setTermsVersion(TERMS_VERSION);
+    return { ok: true };
+  }, []);
+
   const value = useMemo<SessionContextValue>(
     () => ({
       user,
@@ -223,8 +248,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       signOut,
       deleteAccount,
       refreshProfile,
+      termsAccepted: termsVersion >= TERMS_VERSION,
+      acceptTerms,
     }),
-    [user, session, isReady, signInWithApple, signInWithPassword, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile],
+    [user, session, isReady, signInWithApple, signInWithPassword, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile, termsVersion, acceptTerms],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

@@ -14,6 +14,7 @@ import { MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { moderationErrorText } from '@/lib/moderation';
 
 export type { Listing, ListingCategory, ListingCondition, ListingStatus };
 export { CONDITION_LABEL, MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
@@ -51,6 +52,8 @@ export function canRenew(listing: Pick<Listing, 'status' | 'expiresAt' | 'renewC
 }
 
 export function listingErrorText(e: unknown): string {
+  const moderation = moderationErrorText(e);
+  if (moderation) return moderation;
   const err = e as { code?: string; message?: string } | null;
   const msg = err?.message ?? '';
   if (err?.code === 'P0010' || msg.includes('renew_limit')) return `This listing has been renewed ${MAX_RENEWALS} times. Post it again as a new listing.`;

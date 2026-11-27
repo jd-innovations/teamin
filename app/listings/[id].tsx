@@ -198,9 +198,10 @@ export default function ListingDetailScreen() {
           <ReportSheet
             visible={reporting}
             title="Report listing"
+            target="listing"
             quote={listing.title}
             onClose={() => setReporting(false)}
-            onSubmit={(reason) => reportListing(listing.id, reason)}
+            onSubmit={(input) => reportListing(listing.id, input)}
           />
           <BlockUserSheet
             name={blocking ? listing.sellerName : null}

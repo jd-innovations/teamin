@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
@@ -129,6 +130,7 @@ function EmailCodeSignIn({ disabled }: { disabled: boolean }) {
  */
 export default function SignInScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { signInWithApple, signInWithPassword } = useSession();
   const [busy, setBusy] = useState<'apple' | 'password' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -204,7 +206,11 @@ export default function SignInScreen() {
         <EmailCodeSignIn disabled={busy !== null} />
 
         <AppText variant="caption" color="tertiary" align="center">
-          By continuing you agree to keep it respectful. Reports go to TeamIn moderators.
+          By continuing you agree to the{' '}
+          <AppText variant="caption" color="secondary" accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
+            Terms of Use and Community Guidelines
+          </AppText>
+          . There is no tolerance for objectionable content or abusive users.
         </AppText>
       </Card>
 

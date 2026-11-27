@@ -6,6 +6,7 @@ import { useEvents, type EventKind, type EventSummary } from '@/lib/events';
 import { formatEventDate, parseLocalDateTime, toDateKey } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
 import { haptics } from '@/lib/haptics';
+import { moderationErrorText } from '@/lib/moderation';
 import { WEEKDAY_SHORT, weeklyErrorText, weeklyOccurrences, type Weekday } from '@/lib/recurrence';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
@@ -172,7 +173,7 @@ export function EventEditor(props: EventEditorProps) {
       }
     } catch (e) {
       haptics.error();
-      setSubmitError(editing ? teamToolsErrorText(e) : 'Could not create the event. Check your connection and try again.');
+      setSubmitError(editing ? teamToolsErrorText(e) : (moderationErrorText(e) ?? 'Could not create the event. Check your connection and try again.'));
       setSaving(false);
     }
   }

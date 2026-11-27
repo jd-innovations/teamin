@@ -64,7 +64,9 @@ export default function RootLayout() {
 function ThemedNavigator() {
   const { theme, scheme, isReady: themeReady } = useThemeContext();
   const { isReady: fontReady } = useFontScale();
-  const { user, isSignedIn, isReady: sessionReady } = useSession();
+  const { user, isSignedIn, isReady: sessionReady, termsAccepted } = useSession();
+  // Signed in and on the current terms (docs/moderation-design.md): only then is the app reachable.
+  const canUseApp = isSignedIn && termsAccepted;
   const pushPref = usePushPreference();
   const router = useRouter();
   const pushToken = useRef<string | null>(null);
@@ -82,11 +84,11 @@ function ThemedNavigator() {
   // send them to Edit profile once per launch (docs/email-sign-in-design.md).
   const askedForName = useRef(false);
   useEffect(() => {
-    if (!isReady || !isSignedIn || askedForName.current || user.displayName !== NEW_MEMBER_NAME) return;
+    if (!isReady || !canUseApp || askedForName.current || user.displayName !== NEW_MEMBER_NAME) return;
     askedForName.current = true;
     const t = setTimeout(() => router.push('/profile/edit'), 300);
     return () => clearTimeout(t);
-  }, [isReady, isSignedIn, user.displayName, router]);
+  }, [isReady, canUseApp, user.displayName, router]);
 
   // Invite links opened while signed out: the sign-in wall would drop the destination, so keep
   // the code (validated) and open the join screen once sign-in finishes.
@@ -97,11 +99,11 @@ function ThemedNavigator() {
     if (code) void savePendingInvite(code);
   }, [incomingUrl, sessionReady, isSignedIn]);
   useEffect(() => {
-    if (!isReady || !isSignedIn) return;
+    if (!isReady || !canUseApp) return;
     void takePendingInvite().then((code) => {
       if (code) setTimeout(() => router.push({ pathname: '/groups/join', params: { code } }), 300);
     });
-  }, [isReady, isSignedIn, router]);
+  }, [isReady, canUseApp, router]);
 
   // Push (iOS): register or unregister the device per the user's preference,
   // and route notification taps. No-op on web.
@@ -146,7 +148,13 @@ function ThemedNavigator() {
         <Stack.Protected guard={!isSignedIn}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         </Stack.Protected>
-        <Stack.Protected guard={isSignedIn}>
+        {/* Terms wall: signed in but not on the current terms version. */}
+        <Stack.Protected guard={isSignedIn && !termsAccepted}>
+          <Stack.Screen name="accept-terms" options={{ headerShown: false }} />
+        </Stack.Protected>
+        {/* Readable by anyone, signed in or out: also the public page jointeamin.com/terms. */}
+        <Stack.Screen name="terms" options={{ title: 'Terms & Guidelines' }} />
+        <Stack.Protected guard={canUseApp}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="messages" options={{ title: 'Messages' }} />
           <Stack.Screen name="directory/index" options={{ title: 'Find people' }} />

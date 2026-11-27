@@ -1,16 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import React from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { AppText, Card, Screen } from '@/components';
+import { SUPPORT_EMAIL } from '@/lib/terms';
 import { useTheme } from '@/theme';
-
-// Placeholder until the launch domain (joinnapp.com vs joinn.app) is finalized per the plan's open dependencies.
-const SUPPORT_EMAIL = 'support@jointeamin.com';
 
 export default function HelpScreen() {
   const theme = useTheme();
+  const router = useRouter();
 
   return (
     <Screen background="secondary">
@@ -37,6 +36,31 @@ export default function HelpScreen() {
               {SUPPORT_EMAIL}
             </AppText>
           </View>
+        </Pressable>
+      </Card>
+
+      <SectionTitle>Rules</SectionTitle>
+      <Card padded={false} style={{ marginBottom: theme.space[7] }}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Terms of Use and Community Guidelines"
+          onPress={() => router.push('/terms')}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.space[4],
+            padding: theme.space[5],
+            backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.action.ghost.background,
+          })}
+        >
+          <Ionicons name="document-text-outline" size={theme.space[6]} color={theme.color.icon.secondary} />
+          <View style={{ flex: 1 }}>
+            <AppText variant="bodyStrong">Terms & Community Guidelines</AppText>
+            <AppText variant="bodySmall" color="secondary">
+              What's allowed, how reports work
+            </AppText>
+          </View>
+          <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
         </Pressable>
       </Card>
 

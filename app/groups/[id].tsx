@@ -17,6 +17,7 @@ import {
   Location,
   LocationPicker,
   MemberRow,
+  ReportSheet,
   resolveLocation,
   Screen,
   Sheet,
@@ -32,6 +33,8 @@ import { haptics } from '@/lib/haptics';
 import { sizedImageUrl } from '@/lib/imageSize';
 import { imageUploadErrorText } from '@/lib/imageUpload';
 import { useMessages } from '@/lib/messages';
+import { moderationErrorText } from '@/lib/moderation';
+import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
@@ -53,6 +56,8 @@ export default function GroupDetailScreen() {
 
   const [editingLocation, setEditingLocation] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [reportingGroup, setReportingGroup] = useState(false);
+  const { report } = useSafety();
   const [confirm, setConfirm] = useState<
     { kind: 'admin' | 'remove'; member: GroupMember } | { kind: 'leave' | 'delete' } | null
   >(null);
@@ -273,7 +278,18 @@ export default function GroupDetailScreen() {
         ) : (
           <Button label="Leave group" variant="secondary" onPress={() => setConfirm({ kind: 'leave' })} />
         )}
+        {group.myRole && !isAdmin && isSupabaseConfigured ? (
+          <Button label="Report group" variant="ghost" size="sm" onPress={() => setReportingGroup(true)} />
+        ) : null}
       </View>
+
+      <ReportSheet
+        visible={reportingGroup}
+        title={`Report ${group.name}`}
+        target="group"
+        onClose={() => setReportingGroup(false)}
+        onSubmit={(input) => report({ type: 'group', id: group.id }, input)}
+      />
 
       {group.myRole ? (
         <InviteSheet
@@ -423,8 +439,8 @@ function GroupLocationSheet({
       const coords = await resolveLocation(name, picked, mapRemoved);
       await onSave({ locationName: name, latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null });
       onClose();
-    } catch {
-      setError('Could not save the location. Try again.');
+    } catch (e) {
+      setError(moderationErrorText(e) ?? 'Could not save the location. Try again.');
     } finally {
       setBusy(false);
     }

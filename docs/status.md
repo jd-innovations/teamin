@@ -87,6 +87,10 @@ is launch work (see the last sections), not features.
 - OpenStreetMap credit under web maps. City name from Apple's geocoder on iOS and Nominatim on
   web; BigDataCloud removed.
 - "Take photo" (iOS camera, 1.0.3+) in chat, listing photos and the profile photo.
+- Moderation for App Review 1.2 (docs/moderation-design.md): Terms of Use and Community Guidelines
+  (accepted in the app, public at jointeamin.com/terms), objectionable-word filter on shared text and
+  slurs in chat, report categories, reports on groups, events, announcements and files, moderator
+  alert emails to support@, and a "we reviewed your report" notice to the reporter.
 - Images: screens load resized copies through Supabase image transformations (a 2 MB listing photo
   loads as ~110 KB in a card). Web uploads are resized before upload. iOS upload resizing waits for 1.0.4.
 - app.json `version` 1.0.3, with the expo-calendar, expo-font, expo-image-picker (camera, no
@@ -99,15 +103,15 @@ Nothing outstanding: every feature has been tried on a device or account.
 
 ## Before App Store submission
 
-1. **Build 1.0.3** (version already bumped): `eas build --profile preview --platform ios`, then
-   install it. Add to Calendar turns on, and the 1.0.3 runtime starts receiving updates. Still
-   pending, on purpose:
-   - 11 Expo patch updates (see CLAUDE.md before running `expo install --fix`)
-2. **TestFlight and the App Store listing:** production build, screenshots, description, privacy
-   details (App Privacy questionnaire), age rating.
-3. **support@jointeamin.com** (parked). The Help screen and the App Store listing need a working
-   support address.
-4. **Signed-in pass at Extra Large text** on every screen, light and dark (PRD section 8).
+1. **TestFlight and the App Store listing:** production build, screenshots, description, privacy
+   details (App Privacy questionnaire), age rating. Support URL/email: support@jointeamin.com.
+2. **Build 1.0.4** (optional before launch): resize iPhone photos before upload
+   (expo-image-manipulator) and the 11 pending Expo patch updates (see CLAUDE.md before running
+   `expo install --fix`).
+
+Done on 2026-11-27: build 1.0.3 installed and receiving updates; support@jointeamin.com created
+(mail at Hostinger, already linked from Help & Support); signed-in pass at Extra Large text, light
+and dark.
 
 ## Parked or optional
 

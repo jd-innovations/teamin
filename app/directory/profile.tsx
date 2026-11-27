@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { haptics } from '@/lib/haptics';
 import { AppText, Button, Card, ChipGrid, LocationPicker, OptionList, Screen, SettingsGroup, TextField, Toggle, resolveLocation, type PickedLocation } from '@/components';
 import { ROLE_LABEL, ROLES, SKILL_LABEL, SKILLS, SPORTS, useMyDirectoryProfile, type MyDirectoryProfile, type Skill, type Sport } from '@/lib/directory';
+import { moderationErrorText } from '@/lib/moderation';
 import { useTheme } from '@/theme';
 
 const MAX_SPORTS = 8;
@@ -61,8 +62,8 @@ export default function DirectoryProfileEditScreen() {
       const coords = await resolveLocation(draft.areaName, picked, mapRemoved);
       await save({ ...draft, latitude: coords?.latitude ?? null, longitude: coords?.longitude ?? null });
       router.back();
-    } catch {
-      setError('Could not save. Check your connection and try again.');
+    } catch (e) {
+      setError(moderationErrorText(e) ?? 'Could not save. Check your connection and try again.');
     } finally {
       setSaving(false);
     }

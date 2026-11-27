@@ -13,6 +13,7 @@ import {
   EventKindBadge,
   Location,
   ReminderToggle,
+  ReportSheet,
   ResponsePicker,
   Screen,
   TextField,
@@ -25,6 +26,7 @@ import { formatEventDate, formatEventTimeRange } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
 import { haptics } from '@/lib/haptics';
 import { LIVE_ACTIVITY_WINDOW_MS, useLiveActivity } from '@/lib/liveActivity';
+import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
@@ -38,7 +40,9 @@ export default function EventDetailScreen() {
   const { getGroup, getMembers } = useGroups();
   const { user } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { report } = useSafety();
 
   const event = getEvent(id);
   const group = event ? getGroup(event.groupId) : undefined;
@@ -76,22 +80,26 @@ export default function EventDetailScreen() {
     }
   }
 
-  const menuOptions: ActionMenuOption[] = [
-    { label: 'Edit event', onPress: () => router.push({ pathname: '/events/edit/[id]', params: { id: eventId } }) },
-    ...(event.seriesId
-      ? [
-          { label: 'Delete this event', destructive: true, onPress: () => void remove(false) },
-          { label: 'Delete this and following', destructive: true, onPress: () => void remove(true) },
-        ]
-      : [{ label: 'Delete event', destructive: true, onPress: () => void remove(false) }]),
-  ];
+  // Managers edit and delete; everyone else in the group can report the event.
+  const menuOptions: ActionMenuOption[] = manager
+    ? [
+        { label: 'Edit event', onPress: () => router.push({ pathname: '/events/edit/[id]', params: { id: eventId } }) },
+        ...(event.seriesId
+          ? [
+              { label: 'Delete this event', destructive: true, onPress: () => void remove(false) },
+              { label: 'Delete this and following', destructive: true, onPress: () => void remove(true) },
+            ]
+          : [{ label: 'Delete event', destructive: true, onPress: () => void remove(false) }]),
+      ]
+    : [{ label: 'Report event', destructive: true, onPress: () => setReporting(true) }];
+  const showMenu = manager || (group?.myRole != null && isSupabaseConfigured);
 
   return (
     <Screen background="secondary">
       <Stack.Screen
         options={{
           title: event.title,
-          headerRight: manager
+          headerRight: showMenu
             ? () => (
                 <Pressable
                   accessibilityRole="button"
@@ -108,9 +116,17 @@ export default function EventDetailScreen() {
       />
       <ActionMenu
         visible={menuOpen}
-        title={event.seriesId ? 'This event repeats' : undefined}
+        title={manager && event.seriesId ? 'This event repeats' : undefined}
         options={menuOptions}
         onClose={() => setMenuOpen(false)}
+      />
+      <ReportSheet
+        visible={reporting}
+        title="Report event"
+        target="event"
+        quote={event.title}
+        onClose={() => setReporting(false)}
+        onSubmit={(input) => report({ type: 'event', id: eventId }, input)}
       />
       {deleteError ? (
         <AppText variant="bodySmall" style={{ marginBottom: theme.space[4] }}>

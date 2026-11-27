@@ -1,11 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
+import { reportReason, type ReportInput } from '@/lib/reports';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 /**
- * Safety data layer: blocking users and reporting listings or users.
- * (Message reports stay in lib/messages next to the rest of the chat code.)
+ * Safety data layer: blocking users and reporting members, listings and group content (groups,
+ * events, announcements, files). Message reports stay in lib/messages next to the chat code.
+ * The database fills in who is being reported from the target and checks group membership
+ * (docs/moderation-design.md).
  *
  * Blocking is enforced by the database: views hide a blocked person's
  * messages, listings and direct conversations, and direct messages between
@@ -23,9 +26,26 @@ interface SafetyRepository {
   loadBlocked(user: SessionUser): Promise<BlockedUser[]>;
   block(target: BlockedUser, user: SessionUser): Promise<void>;
   unblock(targetId: string, user: SessionUser): Promise<void>;
-  reportUser(targetId: string, reason: string, user: SessionUser): Promise<void>;
-  reportListing(listingId: string, reason: string, user: SessionUser): Promise<void>;
+  report(target: ContentReportTarget, input: ReportInput, user: SessionUser): Promise<void>;
 }
+
+/** Everything reportable through content_reports. */
+export type ContentReportTarget =
+  | { type: 'user'; id: string }
+  | { type: 'listing'; id: string }
+  | { type: 'group'; id: string }
+  | { type: 'event'; id: string }
+  | { type: 'announcement'; id: string }
+  | { type: 'group_file'; id: string };
+
+const TARGET_COLUMN: Record<ContentReportTarget['type'], string> = {
+  user: 'reported_user_id',
+  listing: 'listing_id',
+  group: 'group_id',
+  event: 'event_id',
+  announcement: 'announcement_id',
+  group_file: 'file_id',
+};
 
 function createMockRepository(): SafetyRepository {
   let blocked: BlockedUser[] = [];
@@ -39,10 +59,7 @@ function createMockRepository(): SafetyRepository {
     async unblock(targetId) {
       blocked = blocked.filter((b) => b.id !== targetId);
     },
-    async reportUser() {
-      // Mock: nothing to store.
-    },
-    async reportListing() {
+    async report() {
       // Mock: nothing to store.
     },
   };
@@ -73,14 +90,15 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): SafetyR
       const { error } = await client.from('user_blocks').delete().match({ blocker_id: user.id, blocked_id: targetId });
       if (error) throw error;
     },
-    async reportUser(targetId, reason, user) {
-      ignoreDuplicate(
-        (await client.from('content_reports').insert({ reporter_id: user.id, target_type: 'user', reported_user_id: targetId, reason })).error,
-      );
-    },
-    async reportListing(listingId, reason, user) {
-      // The database fills in the seller from the listing.
-      ignoreDuplicate((await client.from('content_reports').insert({ reporter_id: user.id, target_type: 'listing', listing_id: listingId, reason })).error);
+    async report(target, input, user) {
+      const row = {
+        reporter_id: user.id,
+        target_type: target.type,
+        [TARGET_COLUMN[target.type]]: target.id,
+        category: input.category,
+        reason: reportReason(input),
+      };
+      ignoreDuplicate((await client.from('content_reports').insert(row)).error);
     },
   };
 }
@@ -92,8 +110,9 @@ interface SafetyContextValue {
   blockedIds: Set<string>;
   block: (target: BlockedUser) => Promise<void>;
   unblock: (targetId: string) => Promise<void>;
-  reportUser: (targetId: string, reason: string) => Promise<void>;
-  reportListing: (listingId: string, reason: string) => Promise<void>;
+  report: (target: ContentReportTarget, input: ReportInput) => Promise<void>;
+  reportUser: (targetId: string, input: ReportInput) => Promise<void>;
+  reportListing: (listingId: string, input: ReportInput) => Promise<void>;
 }
 
 const SafetyContext = createContext<SafetyContextValue | null>(null);
@@ -126,14 +145,15 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
-  const reportUser = useCallback((targetId: string, reason: string) => repository.reportUser(targetId, reason, user), [user]);
-  const reportListing = useCallback((listingId: string, reason: string) => repository.reportListing(listingId, reason, user), [user]);
+  const report = useCallback((target: ContentReportTarget, input: ReportInput) => repository.report(target, input, user), [user]);
+  const reportUser = useCallback((targetId: string, input: ReportInput) => report({ type: 'user', id: targetId }, input), [report]);
+  const reportListing = useCallback((listingId: string, input: ReportInput) => report({ type: 'listing', id: listingId }, input), [report]);
 
   const blockedIds = useMemo(() => new Set(blocked.map((b) => b.id)), [blocked]);
 
   const value = useMemo<SafetyContextValue>(
-    () => ({ blocked, blockedIds, block, unblock, reportUser, reportListing }),
-    [blocked, blockedIds, block, unblock, reportUser, reportListing],
+    () => ({ blocked, blockedIds, block, unblock, report, reportUser, reportListing }),
+    [blocked, blockedIds, block, unblock, report, reportUser, reportListing],
   );
 
   return <SafetyContext.Provider value={value}>{children}</SafetyContext.Provider>;

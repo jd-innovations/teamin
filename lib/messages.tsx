@@ -18,6 +18,8 @@ import { imageTransform } from '@/lib/imageSize';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { OBJECTIONABLE_CHAT_TEXT, isObjectionableError, moderationErrorText } from '@/lib/moderation';
+import { reportReason, type ReportInput } from '@/lib/reports';
 
 export type { Conversation, Message, MessageKind, Offer, Reaction, SpotMeta };
 
@@ -74,7 +76,7 @@ interface MessagesRepository {
   respondToOffer(offerId: string, action: 'accept' | 'decline' | 'counter' | 'withdraw', amountCents?: number): Promise<void>;
   toggleReaction(messageId: string, emoji: string, user: SessionUser, add: boolean): Promise<void>;
   deleteMessage(messageId: string, user: SessionUser): Promise<void>;
-  report(messageId: string, reason: string, user: SessionUser): Promise<void>;
+  report(messageId: string, input: ReportInput, user: SessionUser): Promise<void>;
   markRead(conversationId: string, user: SessionUser): Promise<string | null>;
   setViewing(conversationId: string, viewing: boolean): Promise<void>;
   openDirect(otherUserId: string, user: SessionUser): Promise<string>;
@@ -82,6 +84,9 @@ interface MessagesRepository {
 
 /** A send failure in user words. */
 export function sendErrorText(e: unknown): string {
+  if (isObjectionableError(e)) return OBJECTIONABLE_CHAT_TEXT;
+  const moderation = moderationErrorText(e);
+  if (moderation) return moderation;
   const code = (e as { code?: string } | null)?.code;
   if (code === '54000') return 'Too many messages. Wait a minute.';
   if (code === '42501') return "You can't message this person.";
@@ -432,8 +437,10 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
       const { error } = await client.from('messages').update({ deleted_at: new Date().toISOString() }).eq('id', messageId);
       if (error) throw error;
     },
-    async report(messageId, reason, user) {
-      const { error } = await client.from('message_reports').insert({ message_id: messageId, reporter_id: user.id, reason });
+    async report(messageId, input, user) {
+      const { error } = await client
+        .from('message_reports')
+        .insert({ message_id: messageId, reporter_id: user.id, category: input.category, reason: reportReason(input) });
       if (error && error.code !== '23505') throw error;
     },
     async markRead(conversationId) {
@@ -518,7 +525,7 @@ interface MessagesContextValue {
   loadOlder: (conversationId: string) => Promise<void>;
   toggleReaction: (message: Message, emoji: string) => Promise<void>;
   deleteMessage: (message: Message) => Promise<void>;
-  report: (message: Message, reason: string) => Promise<void>;
+  report: (message: Message, input: ReportInput) => Promise<void>;
   openDirect: (otherUserId: string) => Promise<string>;
   notifyTyping: (conversationId: string) => void;
   setViewing: (conversationId: string, viewing: boolean) => void;
@@ -943,7 +950,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
-  const report = useCallback(async (message: Message, reason: string) => repository.report(message.id, reason, user), [user]);
+  const report = useCallback(async (message: Message, input: ReportInput) => repository.report(message.id, input, user), [user]);
 
   const openDirect = useCallback(
     async (otherUserId: string) => {

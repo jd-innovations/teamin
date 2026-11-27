@@ -453,3 +453,18 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   UIScrollView's own `maximumZoomScale` (no gesture library, no native build) plus double-tap via
   `scrollResponderZoomTo`; web (`PhotoViewer.tsx`) uses DOM pointer events for pinch, wheel, double-tap, drag and
   swipe. Pass URLs sized with `'zoom'` (2560 px). Chat opens with the bubble's copy and swaps in the zoom copy.
+
+## Moderation notes (terms, filter, reports)
+
+- Design: `docs/moderation-design.md` (App Review 1.2). Terms text lives only in `lib/terms.ts`; `app/terms.tsx` is outside
+  both `Stack.Protected` groups, so it is also the public page jointeamin.com/terms. Acceptance: `user_terms`, written only
+  by `accept_terms(p_version)`; the root layout shows `app/accept-terms.tsx` until `termsAccepted`. Changing the terms:
+  bump `TERMS_VERSION` and `app.current_terms_version()` together. `app.assert_not_banned()` also raises P0021 when the
+  current terms aren't accepted (migration 20260929000003, applied by hand after the app update).
+- Text filter: `app.moderation_terms` (app schema, no grants; add words with SQL), `app.moderate_text` triggers named
+  `<table>_zz_moderate`. `hate` is blocked everywhere including chat, `profanity` only in shared text. P0020; clients map
+  it through `lib/moderation.ts` (every `*ErrorText` helper checks it first). New user-facing text columns need a trigger.
+- Reports: `ReportSheet` takes a `target` and returns `{ category, details }` (`lib/reports.ts`). `content_reports` covers
+  user, listing, group, event, announcement, group_file; the fill trigger derives the reported user and requires group
+  membership. New reports email `MODERATION_EMAIL` (default support@jointeamin.com) via `notify` `report_filed`; resolving
+  one sends the reporter `report_resolved` (push or email, no outcome details).

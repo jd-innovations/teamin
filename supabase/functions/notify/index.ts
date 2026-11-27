@@ -18,7 +18,10 @@
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 // Env (optional, email): RESEND_API_KEY_TEAM_IN or RESEND_API_KEY, EMAIL_FROM ("TeamIn <updates@example.com>"),
-//   EMAIL_TIME_ZONE (default America/Chicago), APP_URL (web app origin for links)
+//   EMAIL_TIME_ZONE (default America/Chicago), APP_URL (web app origin for links),
+//   MODERATION_EMAIL (moderator inbox for report alerts; default support@jointeamin.com)
+// report_filed emails the moderator inbox (docs/moderation-design.md, section 3); report_resolved tells
+// the reporter their report was reviewed (section 6), never what action was taken or against whom.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -32,7 +35,9 @@ type Event =
   | { event: 'listing_expiring'; payload: { id: string } }
   | { event: 'announcement'; payload: { id: string } }
   | { event: 'event_created'; payload: { id: string } }
-  | { event: 'event_updated'; payload: { id: string } };
+  | { event: 'event_updated'; payload: { id: string } }
+  | { event: 'report_filed'; payload: { kind: 'message' | 'content'; id: string } }
+  | { event: 'report_resolved'; payload: { kind: 'message' | 'content'; id: string } };
 
 interface Email {
   to: string;
@@ -88,6 +93,13 @@ function parseEvent(raw: unknown): Event | null {
     isId(payload.id)
   ) {
     return { event, payload: { id: payload.id } };
+  }
+  if (
+    (event === 'report_filed' || event === 'report_resolved') &&
+    (payload.kind === 'message' || payload.kind === 'content') &&
+    isId(payload.id)
+  ) {
+    return { event, payload: { kind: payload.kind, id: payload.id } };
   }
   if (event === 'group_join' && isId(payload.group_id) && isId(payload.user_id)) {
     return { event, payload: { group_id: payload.group_id, user_id: payload.user_id } };
@@ -296,6 +308,91 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
   return none;
 }
 
+// --- Moderation ------------------------------------------------------------------------------------
+
+const CATEGORY_LABEL: Record<string, string> = {
+  spam: 'Spam',
+  scam: 'Scam or fraud',
+  harassment: 'Harassment or bullying',
+  hate: 'Hate speech',
+  sexual: 'Sexual content',
+  violence: 'Violence or threats',
+  prohibited_item: 'Prohibited item',
+  impersonation: 'Impersonation',
+  other: 'Something else',
+};
+
+const TARGET_LABEL: Record<string, string> = {
+  message: 'a chat message',
+  listing: 'a listing',
+  user: 'a member',
+  group: 'a group',
+  event: 'an event',
+  announcement: 'an announcement',
+  group_file: 'a group file',
+};
+
+interface ReportRow {
+  reporter_id: string;
+  category: string;
+  reason: string;
+  status: 'open' | 'actioned' | 'dismissed';
+  created_at: string;
+  resolved_at: string | null;
+  target_type?: string;
+}
+
+async function readReport(kind: 'message' | 'content', id: string): Promise<(ReportRow & { target: string }) | null> {
+  const base = 'reporter_id, category, reason, status, created_at, resolved_at';
+  const { data } =
+    kind === 'message'
+      ? await supabase.from('message_reports').select(base).eq('id', id).maybeSingle()
+      : await supabase.from('content_reports').select(`${base}, target_type`).eq('id', id).maybeSingle();
+  if (!data) return null;
+  const row = data as unknown as ReportRow;
+  return { ...row, target: kind === 'message' ? 'message' : (row.target_type ?? 'user') };
+}
+
+/** One email to the moderator inbox: category, what was reported and the details. No reporter identity. */
+async function buildReportAlert(input: Extract<Event, { event: 'report_filed' }>): Promise<Email[]> {
+  const report = await readReport(input.payload.kind, input.payload.id);
+  if (!report || !isFresh(report.created_at)) return [];
+  const to = Deno.env.get('MODERATION_EMAIL') || 'support@jointeamin.com';
+  const category = CATEGORY_LABEL[report.category] ?? 'Something else';
+  const target = TARGET_LABEL[report.target] ?? 'content';
+  const appUrl = Deno.env.get('APP_URL');
+  const link = appUrl ? `${appUrl.replace(/\/$/, '')}/admin/reports` : null;
+  const heading = `New report: ${category}`;
+  const lines = [`A member reported ${target}.`, `Details: ${clip(report.reason, 500)}`, 'Please review it within 24 hours.'];
+  const text = [heading, '', ...lines, '', link ? `Review: ${link}` : 'Review it in the admin dashboard.'].join('\n');
+  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
+<h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
+${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
+${link ? `<p><a href="${escapeHtml(link)}">Open the report queue</a></p>` : '<p>Review it in the admin dashboard.</p>'}</div>`;
+  return [{ to, subject: `TeamIn report: ${category} (${target})`, text, html }];
+}
+
+/** Push, or email if push can't reach them, to the reporter. Says only that it was reviewed. */
+async function buildReportFeedback(input: Extract<Event, { event: 'report_resolved' }>): Promise<Outgoing> {
+  const none: Outgoing = { push: [], emails: [] };
+  const report = await readReport(input.payload.kind, input.payload.id);
+  if (!report || report.status === 'open' || !isFresh(report.resolved_at)) return none;
+  const title = 'Thanks for your report';
+  const body =
+    report.status === 'actioned' ? 'We reviewed it and took action.' : "We reviewed it and didn't find a violation of our Community Guidelines.";
+  const tokens = await tokensFor([report.reporter_id]);
+  const push: PushMessage[] = (tokens.get(report.reporter_id) ?? []).map((to) => ({
+    to,
+    title,
+    body,
+    data: { url: '/settings/privacy' },
+    sound: 'default',
+  }));
+  const addresses = await emailFallback([report.reporter_id], tokens);
+  const emails = addresses.map((to) => emailFor(to, title, title, [body, 'Thank you for helping keep TeamIn safe.'], '/settings/privacy'));
+  return { push, emails };
+}
+
 /** The Resend key. This project stores it as RESEND_API_KEY_TEAM_IN; the generic name also works. */
 function resendKey(): string | undefined {
   return Deno.env.get('RESEND_API_KEY_TEAM_IN') || Deno.env.get('RESEND_API_KEY') || undefined;
@@ -438,7 +535,14 @@ Deno.serve(async (req) => {
   try {
     let messages: PushMessage[];
     let emailed = 0;
-    if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated') {
+    if (input.event === 'report_filed') {
+      return Response.json({ sent: 0, emailed: await sendEmails(await buildReportAlert(input)) });
+    }
+    if (input.event === 'report_resolved') {
+      const out = await buildReportFeedback(input);
+      messages = out.push;
+      emailed = await sendEmails(out.emails);
+    } else if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated') {
       const out = await buildGroupNotice(input);
       messages = out.push;
       emailed = await sendEmails(out.emails);

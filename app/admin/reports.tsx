@@ -6,15 +6,21 @@ import {
   banUser,
   listContentReports,
   listReports,
+  deleteGroup,
+  removeAnnouncement,
+  removeEvent,
+  removeGroupFile,
   removeMessage,
   resolveContentReport,
   resolveReport,
   setDirectoryHidden,
   setListingStatus,
   type AdminContentReport,
+  type AdminContentTarget,
   type AdminReport,
 } from '@/lib/admin';
 import { formatEventDate } from '@/lib/format';
+import { REPORT_CATEGORY_LABEL } from '@/lib/reports';
 import { useSession } from '@/lib/session';
 import { useAsync } from '@/lib/useAsync';
 import { useTheme } from '@/theme';
@@ -54,7 +60,7 @@ export default function AdminReports() {
       )}
 
       <AppText variant="title" style={{ marginTop: theme.space[8], marginBottom: theme.space[5] }}>
-        Listing and user reports
+        Member, listing and group reports
       </AppText>
       {content.isLoading ? (
         <ActivityIndicator color={theme.color.icon.secondary} />
@@ -100,7 +106,8 @@ function ReportRow({ report, onChanged }: { report: AdminReport; onChanged: () =
         <AppText variant="label" color="secondary">
           {report.reporterName.toUpperCase()} REPORTED · {formatEventDate(report.reportedAt)} · {report.status.toUpperCase()}
         </AppText>
-        <AppText variant="bodyStrong">“{report.reason}”</AppText>
+        <AppText variant="bodyStrong">{REPORT_CATEGORY_LABEL[report.category]}</AppText>
+        {report.reason !== REPORT_CATEGORY_LABEL[report.category] ? <AppText color="secondary">“{report.reason}”</AppText> : null}
       </View>
       <View style={{ padding: theme.space[4], borderRadius: theme.radius.md, backgroundColor: theme.color.surface.sunken, gap: theme.space[1] }}>
         <AppText variant="caption" color="tertiary">
@@ -149,18 +156,88 @@ function ReportRow({ report, onChanged }: { report: AdminReport; onChanged: () =
   );
 }
 
+const TARGET_LABEL: Record<AdminContentTarget, string> = {
+  listing: 'A LISTING',
+  user: 'A MEMBER',
+  group: 'A GROUP',
+  event: 'AN EVENT',
+  announcement: 'AN ANNOUNCEMENT',
+  group_file: 'A GROUP FILE',
+};
+
+const OWNER_LABEL: Record<AdminContentTarget, string> = {
+  listing: 'Seller: ',
+  user: '',
+  group: 'Created by ',
+  event: 'Created by ',
+  announcement: 'Posted by ',
+  group_file: 'Uploaded by ',
+};
+
+/** What was reported, in a line, or null when it has already been taken down. */
+function targetText(r: AdminContentReport): string | null {
+  switch (r.targetType) {
+    case 'listing':
+      return r.listingTitle ? `${r.listingTitle}${r.listingStatus === 'removed' ? ' (removed)' : ''}` : null;
+    case 'group':
+      return r.targetGroupName;
+    case 'event':
+      return r.eventTitle;
+    case 'announcement':
+      return r.announcementExcerpt;
+    case 'group_file':
+      return r.fileName;
+    default:
+      return null;
+  }
+}
+
+/** The take-down action for the reported thing itself, if it's still there. */
+function removalFor(r: AdminContentReport): { label: string; action: () => Promise<void> } | null {
+  if (r.targetType === 'listing' && r.listingId && r.listingStatus !== 'removed') {
+    const id = r.listingId;
+    return { label: 'Remove listing', action: () => setListingStatus(id, 'removed') };
+  }
+  if (r.targetType === 'event' && r.eventId) {
+    const id = r.eventId;
+    return { label: 'Remove event', action: () => removeEvent(id) };
+  }
+  if (r.targetType === 'announcement' && r.announcementId) {
+    const id = r.announcementId;
+    return { label: 'Remove announcement', action: () => removeAnnouncement(id) };
+  }
+  if (r.targetType === 'group_file' && r.fileId) {
+    const id = r.fileId;
+    return { label: 'Remove file', action: () => removeGroupFile(id, r.filePath) };
+  }
+  if (r.targetType === 'group' && r.targetGroupId) {
+    const id = r.targetGroupId;
+    return { label: 'Delete group', action: () => deleteGroup(id) };
+  }
+  return null;
+}
+
 function ContentReportRow({ report, onChanged }: { report: AdminContentReport; onChanged: () => Promise<void> }) {
   const theme = useTheme();
   const { user } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const open = report.status === 'open';
   const isListing = report.targetType === 'listing';
+  const isUser = report.targetType === 'user';
+  const text = targetText(report);
+  const removal = removalFor(report);
+  const inGroup = report.targetType !== 'group' && report.targetGroupName ? ` · in ${report.targetGroupName}` : '';
+  const category = REPORT_CATEGORY_LABEL[report.category];
 
   async function run(key: string, action: () => Promise<void>) {
     setBusy(key);
+    setError(null);
     try {
       await action();
       await onChanged();
+    } catch {
+      setError("That didn't work. Refresh and try again.");
     } finally {
       setBusy(null);
     }
@@ -170,40 +247,42 @@ function ContentReportRow({ report, onChanged }: { report: AdminContentReport; o
     <Card style={{ gap: theme.space[4] }}>
       <View style={{ gap: theme.space[1] }}>
         <AppText variant="label" color="secondary">
-          {report.reporterName.toUpperCase()} REPORTED {isListing ? 'A LISTING' : 'A USER'} · {formatEventDate(report.reportedAt)} · {report.status.toUpperCase()}
+          {report.reporterName.toUpperCase()} REPORTED {TARGET_LABEL[report.targetType]} · {formatEventDate(report.reportedAt)} · {report.status.toUpperCase()}
         </AppText>
-        <AppText variant="bodyStrong">“{report.reason}”</AppText>
+        <AppText variant="bodyStrong">{category}</AppText>
+        {report.reason !== category ? <AppText color="secondary">“{report.reason}”</AppText> : null}
       </View>
       <View style={{ padding: theme.space[4], borderRadius: theme.radius.md, backgroundColor: theme.color.surface.sunken, gap: theme.space[1] }}>
-        {isListing ? (
-          <AppText>
-            {report.listingTitle ?? 'Listing'}
-            {report.listingStatus === 'removed' ? ' (removed)' : ''}
+        {!isUser ? (
+          <AppText color={text ? 'primary' : 'tertiary'} style={text ? undefined : { fontStyle: 'italic' }}>
+            {text ?? 'Already removed'}
           </AppText>
         ) : null}
         <AppText variant="caption" color="tertiary">
-          {isListing ? 'Seller: ' : ''}
+          {OWNER_LABEL[report.targetType]}
           {report.reportedUserName}
           {report.reportedUserBannedAt ? ' (banned)' : ''}
+          {inGroup}
         </AppText>
       </View>
+      {error ? <AppText variant="bodySmall">{error}</AppText> : null}
       {open ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-          {isListing && report.listingId && report.listingStatus !== 'removed' ? (
+          {removal ? (
             <Button
-              label="Remove listing"
+              label={removal.label}
               variant="secondary"
               size="sm"
               loading={busy === 'remove'}
               onPress={() =>
                 void run('remove', async () => {
-                  await setListingStatus(report.listingId!, 'removed');
+                  await removal.action();
                   await resolveContentReport(report.reportId, 'actioned', user.id);
                 })
               }
             />
           ) : null}
-          {!isListing && !report.reportedUserBannedAt ? (
+          {isUser && !report.reportedUserBannedAt ? (
             <Button
               label="Hide from directory"
               variant="secondary"
@@ -220,13 +299,13 @@ function ContentReportRow({ report, onChanged }: { report: AdminContentReport; o
           ) : null}
           {!report.reportedUserBannedAt ? (
             <Button
-              label={isListing ? 'Ban seller' : 'Ban user'}
+              label={isListing ? 'Ban seller' : isUser ? 'Ban member' : 'Ban the poster'}
               variant="destructive"
               size="sm"
               loading={busy === 'ban'}
               onPress={() =>
                 void run('ban', async () => {
-                  await banUser(report.reportedUserId, `Report: ${report.reason}`);
+                  await banUser(report.reportedUserId, `Report: ${category}`);
                   await resolveContentReport(report.reportId, 'actioned', user.id);
                 })
               }

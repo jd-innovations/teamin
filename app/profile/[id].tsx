@@ -233,7 +233,7 @@ export default function ProfileScreen() {
               ...(p.blockedByMe ? [] : [{ label: `Block ${p.displayName}`, destructive: true, onPress: () => setBlocking(true) }]),
             ]}
           />
-          <ReportSheet visible={reporting} title={`Report ${p.displayName}`} onClose={() => setReporting(false)} onSubmit={(reason) => reportUser(p.id, reason)} />
+          <ReportSheet visible={reporting} title={`Report ${p.displayName}`} target="user" onClose={() => setReporting(false)} onSubmit={(input) => reportUser(p.id, input)} />
           <BlockUserSheet
             name={blocking ? p.displayName : null}
             onClose={() => setBlocking(false)}

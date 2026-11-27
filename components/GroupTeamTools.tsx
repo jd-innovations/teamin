@@ -8,6 +8,8 @@ import type { GroupMember } from '@/lib/groups';
 import { haptics } from '@/lib/haptics';
 import { canPickDocuments, pickGroupFile } from '@/lib/pickFile';
 import { formatRecord, resultLabel, seasonRecord } from '@/lib/recurrence';
+import { useSafety } from '@/lib/safety';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import {
   ANNOUNCEMENT_MAX,
   deleteAnnouncement,
@@ -32,6 +34,7 @@ import { ActionMenu } from './ActionMenu';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
+import { ReportSheet } from './ReportSheet';
 import { Sheet } from './Sheet';
 import { TextField } from './TextField';
 
@@ -62,6 +65,10 @@ export function GroupAnnouncements({ groupId, myId, members, canPost }: { groupI
   const [items, setItems] = useState<Announcement[] | null>(null);
   const [composing, setComposing] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // Members who can't post can report an announcement; managers remove them instead.
+  const [reporting, setReporting] = useState<Announcement | null>(null);
+  const { report } = useSafety();
+  const canReport = !canPost && isSupabaseConfigured;
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +130,9 @@ export function GroupAnnouncements({ groupId, myId, members, canPost }: { groupI
             </AppText>
           </View>
           <AppText>{latest.body}</AppText>
+          {canReport && latest.authorId !== myId ? (
+            <Button label="Report" variant="ghost" size="sm" onPress={() => setReporting(latest)} />
+          ) : null}
           {items.length > 1 ? (
             <Button label={`See all ${items.length}`} variant="ghost" size="sm" onPress={() => setShowAll(true)} />
           ) : null}
@@ -158,10 +168,30 @@ export function GroupAnnouncements({ groupId, myId, members, canPost }: { groupI
             <AppText variant="caption" color="secondary">{`${nameOf(members, a.authorId)} · ${timeAgo(a.createdAt)}`}</AppText>
             <AppText>{a.body}</AppText>
             {canPost ? <Button label="Remove" variant="ghost" size="sm" onPress={() => void remove(a.id)} /> : null}
+            {canReport && a.authorId !== myId ? (
+              <Button
+                label="Report"
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  setShowAll(false);
+                  setReporting(a);
+                }}
+              />
+            ) : null}
           </View>
         ))}
         <Button label="Close" variant="ghost" onPress={() => setShowAll(false)} />
       </Sheet>
+
+      <ReportSheet
+        visible={reporting !== null}
+        title="Report announcement"
+        target="announcement"
+        quote={reporting?.body}
+        onClose={() => setReporting(null)}
+        onSubmit={(input) => report({ type: 'announcement', id: reporting!.id }, input)}
+      />
     </View>
   );
 }
@@ -237,6 +267,10 @@ export function GroupFiles({ groupId, myId, canEdit }: { groupId: string; myId: 
   const [uploading, setUploading] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<GroupFile | null>(null);
+  // Managers remove files; other members can report one.
+  const [reporting, setReporting] = useState<GroupFile | null>(null);
+  const { report } = useSafety();
+  const hasMenu = canEdit || isSupabaseConfigured;
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -309,7 +343,7 @@ export function GroupFiles({ groupId, myId, canEdit }: { groupId: string; myId: 
               accessibilityRole="button"
               accessibilityLabel={`${f.name}, ${formatBytes(f.sizeBytes)}. Open`}
               onPress={() => void open(f)}
-              onLongPress={canEdit ? () => setMenuFor(f) : undefined}
+              onLongPress={hasMenu ? () => setMenuFor(f) : undefined}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -329,7 +363,7 @@ export function GroupFiles({ groupId, myId, canEdit }: { groupId: string; myId: 
                 </AppText>
               </View>
               {opening === f.id ? <ActivityIndicator color={theme.color.icon.secondary} /> : null}
-              {canEdit ? (
+              {hasMenu ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={`Options for ${f.name}`} hitSlop={theme.space[2]} onPress={() => setMenuFor(f)}>
                   <Ionicons name="ellipsis-horizontal" size={theme.space[5]} color={theme.color.icon.secondary} />
                 </Pressable>
@@ -344,8 +378,22 @@ export function GroupFiles({ groupId, myId, canEdit }: { groupId: string; myId: 
       <ActionMenu
         visible={menuFor !== null}
         title={menuFor?.name}
-        options={menuFor ? [{ label: 'Remove file', destructive: true, onPress: () => void remove(menuFor) }] : []}
+        options={
+          menuFor
+            ? canEdit
+              ? [{ label: 'Remove file', destructive: true, onPress: () => void remove(menuFor) }]
+              : [{ label: 'Report file', destructive: true, onPress: () => setReporting(menuFor) }]
+            : []
+        }
         onClose={() => setMenuFor(null)}
+      />
+      <ReportSheet
+        visible={reporting !== null}
+        title="Report file"
+        target="group_file"
+        quote={reporting?.name}
+        onClose={() => setReporting(null)}
+        onSubmit={(input) => report({ type: 'group_file', id: reporting!.id }, input)}
       />
     </View>
   );

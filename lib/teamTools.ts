@@ -4,6 +4,7 @@ import type { GroupRole } from '@/lib/groups';
 import { readGroupFile, type GroupFileType } from '@/lib/imageUpload';
 import { INVITE_ORIGIN } from '@/lib/invite';
 import { supabase } from '@/lib/supabase';
+import { moderationErrorText } from '@/lib/moderation';
 
 /**
  * Team tools data access (docs/team-tools-design.md): attendance, game results, sign-up slots,
@@ -297,6 +298,8 @@ export async function saveEmailEnabled(userId: string, enabled: boolean): Promis
 
 /** User copy for a failed group-file upload. */
 export function fileUploadErrorText(e: unknown): string {
+  const moderation = moderationErrorText(e);
+  if (moderation) return moderation;
   const err = e as { message?: string; statusCode?: string | number } | null;
   const msg = err?.message ?? '';
   if (e instanceof Error && msg === 'unsupported_image') return "That file type isn't supported. Use a PDF, JPEG or PNG.";
@@ -306,6 +309,8 @@ export function fileUploadErrorText(e: unknown): string {
 }
 
 export function teamToolsErrorText(e: unknown): string {
+  const moderation = moderationErrorText(e);
+  if (moderation) return moderation;
   const err = e as { code?: string; message?: string } | null;
   const msg = err?.message ?? '';
   if (msg.includes('slot_full') || err?.code === 'P0014') return 'That slot just filled up.';

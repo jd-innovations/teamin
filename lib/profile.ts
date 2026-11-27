@@ -1,5 +1,6 @@
 import { readUploadImage, UPLOAD_MAX_SIDE } from '@/lib/uploadImage';
 import { supabase } from '@/lib/supabase';
+import { moderationErrorText } from '@/lib/moderation';
 
 const BUCKET = 'avatars';
 
@@ -135,6 +136,8 @@ export async function saveProfile(userId: string, input: ProfileUpdate): Promise
 }
 
 export function profileErrorText(e: unknown): string {
+  const moderation = moderationErrorText(e);
+  if (moderation) return moderation;
   const msg = (e as { message?: string } | null)?.message ?? '';
   const code = (e as { code?: string } | null)?.code;
   if (msg.includes('reserved_name')) return "Names can't include words like Admin, Moderator or TeamIn.";

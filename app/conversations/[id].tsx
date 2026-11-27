@@ -410,15 +410,17 @@ export default function ConversationScreen() {
       <ReportSheet
         visible={reporting !== null}
         title="Report message"
+        target="message"
         quote={reporting?.body}
         onClose={() => setReporting(null)}
-        onSubmit={(reason) => report(reporting!, reason)}
+        onSubmit={(input) => report(reporting!, input)}
       />
       <ReportSheet
         visible={reportingUser}
         title={`Report ${otherUser?.displayName ?? 'user'}`}
+        target="user"
         onClose={() => setReportingUser(false)}
-        onSubmit={(reason) => reportUser(otherUser!.id, reason)}
+        onSubmit={(input) => reportUser(otherUser!.id, input)}
       />
       <BlockUserSheet
         name={blocking?.displayName ?? null}

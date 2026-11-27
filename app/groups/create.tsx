@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { haptics } from '@/lib/haptics';
 import { AppText, Button, LocationPicker, resolveLocation, Screen, TextField, type PickedLocation } from '@/components';
 import { useGroups } from '@/lib/groups';
+import { moderationErrorText } from '@/lib/moderation';
 import { useTheme } from '@/theme';
 
 export default function CreateGroupScreen() {
@@ -36,9 +37,9 @@ export default function CreateGroupScreen() {
       // Replace the modal with the new group's detail so back returns to the list.
       haptics.success();
       router.replace({ pathname: '/groups/[id]', params: { id: group.id } });
-    } catch {
+    } catch (e) {
       haptics.error();
-      setSubmitError('Could not create the group. Check your connection and try again.');
+      setSubmitError(moderationErrorText(e) ?? 'Could not create the group. Check your connection and try again.');
       setSaving(false);
     }
   }
