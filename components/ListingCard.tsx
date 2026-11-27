@@ -4,6 +4,7 @@ import { Link } from 'expo-router';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
+import { sizedImageUrl } from '@/lib/imageSize';
 import { CONDITION_LABEL, STATUS_LABEL, formatPrice, type Listing } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
@@ -36,7 +37,7 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
           <Card padded={false} style={{ opacity: pressed ? theme.opacity.pressed : 1 }}>
             <View style={{ aspectRatio: 4 / 3, backgroundColor: theme.color.surface.sunken, alignItems: 'center', justifyContent: 'center' }}>
               {cover ? (
-                <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} accessibilityIgnoresInvertColors />
+                <Image source={{ uri: sizedImageUrl(cover, 'thumb') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} accessibilityIgnoresInvertColors />
               ) : (
                 <Ionicons name="image-outline" size={theme.space[9]} color={theme.color.icon.disabled} />
               )}

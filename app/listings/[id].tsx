@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } f
 
 import { haptics } from '@/lib/haptics';
 import { AppText, Avatar, BlockUserSheet, Button, Card, Location, ReportSheet, Screen, SoldSheet } from '@/components';
+import { sizedImageUrl } from '@/lib/imageSize';
 import { CONDITION_LABEL, MAX_RENEWALS, STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingAction } from '@/lib/listings';
 import { useMessages } from '@/lib/messages';
 import { useSafety } from '@/lib/safety';
@@ -87,7 +88,7 @@ export default function ListingDetailScreen() {
           {listing.imageUrls.map((uri, i) => (
             <Image
               key={uri}
-              source={{ uri }}
+              source={{ uri: sizedImageUrl(uri, 'large') }}
               accessibilityLabel={`Photo ${i + 1} of ${listing.imageUrls.length}`}
               style={{ width: imageWidth, aspectRatio: 4 / 3, borderRadius: theme.radius.lg, marginRight: theme.space[3], backgroundColor: theme.color.surface.sunken }}
               contentFit="cover"

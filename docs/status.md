@@ -57,6 +57,13 @@ is launch work (see the last sections), not features.
   - native date and time pickers
   - header spacing
 - Universal Links: an invite link tapped in iMessage opens TeamIn (2026-11-27).
+- Calendar feed: subscribed from Me → Calendar sync with a jointeamin.com link; events show in
+  Apple Calendar (2026-11-27).
+- Add to Calendar on iOS 1.0.3 (system sheet) and web (.ics and Google Calendar) (2026-11-27).
+- Email fallback for a member without push (2026-11-27).
+- WeatherKit on iOS and web, with the Apple Weather mark (2026-11-27).
+- "Take photo" on iOS 1.0.3 in a chat (sent to the tester account), a listing and the profile photo
+  (2026-11-27).
 - Two accounts:
   - direct messages both ways
   - push to the iPhone account (`notify` returned `{"sent":1}`)
@@ -80,15 +87,15 @@ is launch work (see the last sections), not features.
 - OpenStreetMap credit under web maps. City name from Apple's geocoder on iOS and Nominatim on
   web; BigDataCloud removed.
 - "Take photo" (iOS camera, 1.0.3+) in chat, listing photos and the profile photo.
+- Images: screens load resized copies through Supabase image transformations (a 2 MB listing photo
+  loads as ~110 KB in a card). Web uploads are resized before upload. iOS upload resizing waits for 1.0.4.
 - app.json `version` 1.0.3, with the expo-calendar, expo-font, expo-image-picker (camera, no
   microphone) and expo-location plugins. Every iOS permission text is specific to TeamIn. `npm ci`, typecheck,
   74 tests and the web export pass.
 
 ## Still to test
 
-- Email fallback: a group announcement or new event should email a member with no registered phone.
-- Calendar feed: subscribe from Me → Calendar sync; events should appear in Apple Calendar.
-- Add to Calendar on web (.ics download and Google Calendar). iOS waits for build 1.0.3.
+Nothing outstanding: every feature has been tried on a device or account.
 
 ## Before App Store submission
 

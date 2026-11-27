@@ -27,6 +27,7 @@ import {
 import { CAMERA_DENIED_TEXT, canTakePhoto, takePhoto } from '@/lib/camera';
 import { haptics } from '@/lib/haptics';
 import { formatChatSeparator, formatReadReceipt } from '@/lib/format';
+import { sizedImageUrl } from '@/lib/imageSize';
 import { formatPrice, listingImageUrl } from '@/lib/listings';
 import { offerErrorText, useConversation, useMessages, type Conversation, type Message, type Offer } from '@/lib/messages';
 import { useSafety, type BlockedUser } from '@/lib/safety';
@@ -663,7 +664,7 @@ function ListingStrip({ conversation, isSeller, onOpen }: { conversation: Conver
     >
       <View style={{ width: theme.space[10], height: theme.space[10], borderRadius: theme.radius.md, overflow: 'hidden', backgroundColor: theme.color.surface.sunken }}>
         {listing.coverPath ? (
-          <Image source={{ uri: listingImageUrl(listing.coverPath) }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
+          <Image source={{ uri: sizedImageUrl(listingImageUrl(listing.coverPath), 'thumb') }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
         ) : null}
       </View>
       <View style={{ flex: 1, gap: theme.space[1] }}>

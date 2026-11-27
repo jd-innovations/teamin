@@ -438,3 +438,13 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `npx expo install --fix` on 2026-11-27 pulled react-native-reanimated 4.8 (needs RN 0.87+), which breaks `npm ci`
   (what EAS runs). It was rolled back; 11 Expo patch updates remain deliberately pending. Verify with
   `rm -rf node_modules && npm ci` after any dependency change.
+
+## Image sizing notes
+
+- Display: `lib/imageSize.ts` `sizedImageUrl(url, 'avatar' | 'thumb' | 'large')` rewrites this project's public
+  Storage URLs to Supabase image transformations (Pro plan; billed per distinct original image a month, cached by
+  the CDN). Any new screen that shows a stored photo should go through it. Chat photos use the same widths in their
+  signed URLs (`photoUrl` in `lib/messages.tsx`). Other URLs (local picks, mock data) pass through unchanged.
+- Upload: `lib/uploadImage` `readUploadImage(uri, UPLOAD_MAX_SIDE.*)` (listing 2048, cover 1600, avatar 512 px).
+  Web redraws through a canvas to JPEG (drops EXIF, falls back to the original bytes if the browser can't decode
+  it). iOS reads as-is until build 1.0.4 adds expo-image-manipulator. Chat photos keep `lib/chatPhoto`.

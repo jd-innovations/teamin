@@ -8,7 +8,8 @@ import {
   type ListingCondition,
   type ListingStatus,
 } from '@/lib/mock/listings';
-import { imageUploadErrorText, isImageUploadError, readImage } from '@/lib/imageUpload';
+import { imageUploadErrorText, isImageUploadError } from '@/lib/imageUpload';
+import { readUploadImage, UPLOAD_MAX_SIDE } from '@/lib/uploadImage';
 import { MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
@@ -333,7 +334,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       for (let i = 0; i < input.imageUris.length; i++) {
         onProgress?.(i, input.imageUris.length);
         const uri = input.imageUris[i]!;
-        const image = await readImage(uri);
+        const image = await readUploadImage(uri, UPLOAD_MAX_SIDE.listing);
         const path = `${user.id}/${listingId}/${i}-${Date.now().toString(36)}.${image.ext}`;
         const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
         if (upErr) throw upErr;
@@ -380,7 +381,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       let position = current.reduce((max, r) => Math.max(max, r.position), -1) + 1;
       for (let i = 0; i < added.length; i++) {
         onProgress?.(i, added.length);
-        const image = await readImage(added[i]!.uri);
+        const image = await readUploadImage(added[i]!.uri, UPLOAD_MAX_SIDE.listing);
         const path = `${user.id}/${id}/${position}-${Date.now().toString(36)}.${image.ext}`;
         const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
         if (upErr) throw upErr;

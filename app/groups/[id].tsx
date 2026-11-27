@@ -29,6 +29,7 @@ import { useEvents } from '@/lib/events';
 import { membershipErrorText, useGroups, type GroupLocationInput, type GroupMember } from '@/lib/groups';
 import { uploadGroupCover } from '@/lib/groupPhoto';
 import { haptics } from '@/lib/haptics';
+import { sizedImageUrl } from '@/lib/imageSize';
 import { imageUploadErrorText } from '@/lib/imageUpload';
 import { useMessages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
@@ -493,7 +494,7 @@ function CoverHeader({
   return (
     <View style={{ height: coverHeight, backgroundColor: theme.color.surface.inverse }}>
       {group.coverImageUrl ? (
-        <Image source={{ uri: group.coverImageUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={{ uri: sizedImageUrl(group.coverImageUrl, 'large') }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
       ) : null}
 
       <Pressable

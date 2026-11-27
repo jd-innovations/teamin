@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, View } from 'react-native';
 
+import { sizedImageUrl } from '@/lib/imageSize';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -28,7 +29,7 @@ export function Avatar({ name, uri, size = 'md' }: AvatarProps) {
   if (uri) {
     return (
       <Image
-        source={{ uri }}
+        source={{ uri: sizedImageUrl(uri, 'avatar') }}
         accessibilityLabel={name}
         style={{ width: dimension, height: dimension, borderRadius: theme.radius.full }}
       />

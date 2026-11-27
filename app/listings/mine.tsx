@@ -5,6 +5,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import { AppText, Button, Card, ChipGrid, Screen } from '@/components';
+import { sizedImageUrl } from '@/lib/imageSize';
 import { STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingStatus } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
@@ -139,7 +140,7 @@ function Row({ listing, renewing, error, onOpen, onRenew }: { listing: Listing; 
       >
         <View style={{ width: theme.space[11], height: theme.space[11], borderRadius: theme.radius.md, overflow: 'hidden', backgroundColor: theme.color.surface.sunken, alignItems: 'center', justifyContent: 'center' }}>
           {cover ? (
-            <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
+            <Image source={{ uri: sizedImageUrl(cover, 'thumb') }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
           ) : (
             <Ionicons name="image-outline" size={theme.space[6]} color={theme.color.icon.disabled} />
           )}

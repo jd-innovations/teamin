@@ -6,6 +6,7 @@ import { Pressable, View } from 'react-native';
 
 import { CAMERA_DENIED_TEXT, canTakePhoto, takePhoto } from '@/lib/camera';
 import { haptics } from '@/lib/haptics';
+import { sizedImageUrl } from '@/lib/imageSize';
 import { CONDITION_LABEL, useListings, type ListingCondition, type ListingPhoto } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
@@ -126,7 +127,7 @@ export function ListingForm({ initial, submitLabel, onSubmit, onCancel }: Listin
             onPress={() => setPhotos((prev) => prev.filter((p) => p.uri !== photo.uri))}
             style={{ width: theme.space[11] + theme.space[8], aspectRatio: 1, borderRadius: theme.radius.md, overflow: 'hidden' }}
           >
-            <Image source={{ uri: photo.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+            <Image source={{ uri: sizedImageUrl(photo.uri, 'thumb') }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
             <View style={{ position: 'absolute', top: theme.space[1], right: theme.space[1], borderRadius: theme.radius.full, backgroundColor: theme.color.surface.inverse, padding: theme.space[1] }}>
               <Ionicons name="close" size={theme.space[5]} color={theme.color.icon.inverse} />
             </View>
