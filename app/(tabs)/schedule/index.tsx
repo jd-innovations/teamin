@@ -29,6 +29,12 @@ export default function ScheduleScreen() {
     [events, groupNames, date, kind],
   );
 
+  // Dots on the week strip: days with events from my groups (matching the type filter).
+  const markedDays = useMemo(
+    () => new Set(events.filter((e) => groupNames.has(e.groupId) && (kind === null || e.kind === kind)).map((e) => toDateKey(e.startsAt))),
+    [events, groupNames, kind],
+  );
+
   const hasAnyUpcoming = useMemo(() => events.some((e) => groupNames.has(e.groupId)), [events, groupNames]);
 
   return (
@@ -37,8 +43,8 @@ export default function ScheduleScreen() {
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={
           // Inside the list so the whole screen scrolls as one (lets the large title collapse).
-          <View style={{ marginHorizontal: -theme.space[5], paddingBottom: theme.space[3], gap: theme.space[3] }}>
-            <DateStrip value={date} onChange={setDate} />
+          <View style={{ marginHorizontal: -theme.space[5], paddingTop: theme.space[2], paddingBottom: theme.space[3], gap: theme.space[4] }}>
+            <DateStrip value={date} onChange={setDate} marked={markedDays} />
             <CategoryChips categories={KIND_FILTERS} value={kind} onChange={setKind} />
           </View>
         }
