@@ -416,3 +416,11 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - QR codes: `components/QrCode` (pure-JS `qrcode-generator`, drawn with Views) and the `color.qr` token (dark on
   light in both themes). Icons/text on `color.overlay` or a photo use `icon.onOverlay` / `text.onOverlay` (white in
   both themes), never `inverse`, which flips to black in dark mode.
+
+## Group membership notes
+
+- Design: `docs/membership-design.md`. Clients can't UPDATE/DELETE `group_members` directly; `leave_group`,
+  `remove_group_member`, `set_group_member_role` (SECURITY DEFINER, row-locked per group) are the only paths. The last
+  admin can't leave while others remain (P0011 `last_admin`), the last member deletes the group instead (P0012).
+  Admins can't be removed or demoted. Errors map through `membershipErrorText` in `lib/groups.tsx` (P0011 here is not
+  the attendance P0011 of team tools; match on the message).

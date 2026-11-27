@@ -26,7 +26,7 @@ import {
 } from '@/components';
 import { GroupAnnouncements, GroupFiles, GroupRecord } from '@/components/GroupTeamTools';
 import { useEvents } from '@/lib/events';
-import { useGroups, type GroupLocationInput, type GroupMember } from '@/lib/groups';
+import { membershipErrorText, useGroups, type GroupLocationInput, type GroupMember } from '@/lib/groups';
 import { uploadGroupCover } from '@/lib/groupPhoto';
 import { haptics } from '@/lib/haptics';
 import { imageUploadErrorText } from '@/lib/imageUpload';
@@ -44,14 +44,17 @@ function coverHeightOf(theme: ReturnType<typeof useTheme>): number {
 export default function GroupDetailScreen() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGroup, getMembers, setCoverImage, setLocation, setMemberRole, regenerateJoinCode } = useGroups();
+  const { getGroup, getMembers, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode } = useGroups();
   const { user } = useSession();
-  const { conversations } = useMessages();
-  const { events } = useEvents();
+  const { conversations, refreshConversations } = useMessages();
+  const { events, refresh: refreshEvents } = useEvents();
   const router = useRouter();
 
   const [editingLocation, setEditingLocation] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [confirm, setConfirm] = useState<
+    { kind: 'admin' | 'remove'; member: GroupMember } | { kind: 'leave' | 'delete' } | null
+  >(null);
   const [memberMenu, setMemberMenu] = useState<GroupMember | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -82,6 +85,29 @@ export default function GroupDetailScreen() {
   function openProfile(member: GroupMember) {
     router.push({ pathname: '/profile/[id]', params: { id: member.userId } });
   }
+
+  /** After leaving or deleting: go back to Groups and drop the group's chat and events. */
+  function afterGone() {
+    router.replace('/groups');
+    void refreshConversations();
+    void refreshEvents();
+  }
+
+  async function runConfirm() {
+    if (!confirm) return;
+    if (confirm.kind === 'admin') await setMemberRole(groupId, confirm.member.userId, 'admin');
+    else if (confirm.kind === 'remove') await removeMember(groupId, confirm.member.userId);
+    else if (confirm.kind === 'leave') {
+      await leaveGroup(groupId);
+      afterGone();
+    } else {
+      await deleteGroup(groupId);
+      afterGone();
+    }
+  }
+
+  const otherAdmins = members.filter((m) => m.role === 'admin' && m.userId !== user.id).length;
+  const soleMember = group.memberCount === 1 && group.myRole !== null;
 
   async function changeRole(member: GroupMember, role: 'member' | 'manager') {
     setRoleError(null);
@@ -213,7 +239,7 @@ export default function GroupDetailScreen() {
           </Card>
           {isAdmin ? (
             <AppText variant="caption" color="tertiary">
-              Tap a member to make them a co-manager. Co-managers run the schedule, scores, attendance, sign-ups, files and announcements.
+              Tap a member to make them a co-manager or admin, or to remove them. Co-managers run the schedule, scores, attendance, sign-ups, files and announcements.
             </AppText>
           ) : null}
           {roleError ? <AppText variant="bodySmall">{roleError}</AppText> : null}
@@ -229,6 +255,8 @@ export default function GroupDetailScreen() {
                   memberMenu.role === 'manager'
                     ? { label: 'Remove co-manager', onPress: () => void changeRole(memberMenu, 'member') }
                     : { label: 'Make co-manager', onPress: () => void changeRole(memberMenu, 'manager') },
+                  { label: 'Make admin', onPress: () => setConfirm({ kind: 'admin', member: memberMenu }) },
+                  { label: 'Remove from group', destructive: true, onPress: () => setConfirm({ kind: 'remove', member: memberMenu }) },
                 ]
               : []
           }
@@ -239,7 +267,11 @@ export default function GroupDetailScreen() {
           <AppText variant="bodySmall" color="tertiary">
             You are not a member of this group.
           </AppText>
-        ) : null}
+        ) : soleMember && isAdmin ? (
+          <Button label="Delete group" variant="secondary" onPress={() => setConfirm({ kind: 'delete' })} />
+        ) : (
+          <Button label="Leave group" variant="secondary" onPress={() => setConfirm({ kind: 'leave' })} />
+        )}
       </View>
 
       {group.myRole ? (
@@ -252,6 +284,41 @@ export default function GroupDetailScreen() {
         />
       ) : null}
 
+      <ConfirmSheet
+        visible={confirm !== null}
+        onClose={() => setConfirm(null)}
+        onConfirm={runConfirm}
+        {...(confirm?.kind === 'admin'
+          ? {
+              title: `Make ${confirm.member.displayName} an admin?`,
+              body: "Admins can change group settings, roles and the join code, and remove members. Admins can't be removed or changed later, so only choose someone you trust.",
+              confirmLabel: 'Make admin',
+            }
+          : confirm?.kind === 'remove'
+            ? {
+                title: `Remove ${confirm.member.displayName}?`,
+                body: 'They leave the group and its chat. They can rejoin with the code or a link unless you make a new code.',
+                confirmLabel: 'Remove',
+              }
+            : confirm?.kind === 'delete'
+              ? {
+                  title: `Delete ${group.name}?`,
+                  body: "You're the only member. Deleting removes the group, its chat, schedule, announcements and files for good.",
+                  confirmLabel: 'Delete group',
+                }
+              : isAdmin && otherAdmins === 0
+                ? {
+                    title: "You're the only admin",
+                    body: 'Make someone else an admin before you leave: tap them in the member list and choose Make admin.',
+                    confirmLabel: undefined,
+                  }
+                : {
+                    title: `Leave ${group.name}?`,
+                    body: "You'll leave the group's chat and schedule. You can rejoin with the code or a link.",
+                    confirmLabel: 'Leave group',
+                  })}
+      />
+
       {isAdmin ? (
         <GroupLocationSheet
           visible={editingLocation}
@@ -263,6 +330,56 @@ export default function GroupDetailScreen() {
         />
       ) : null}
     </Screen>
+  );
+}
+
+/** A yes/no sheet for membership changes; shows the server's reason if it refuses. */
+function ConfirmSheet({
+  visible,
+  title,
+  body,
+  confirmLabel,
+  onConfirm,
+  onClose,
+}: {
+  visible: boolean;
+  title: string;
+  body: string;
+  /** Omitted: an explanation only, with an OK button. */
+  confirmLabel?: string;
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (visible) setError(null);
+  }, [visible]);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm();
+      haptics.success();
+      onClose();
+    } catch (e) {
+      haptics.error();
+      setError(membershipErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <AppText variant="heading">{title}</AppText>
+      <AppText color="secondary">{body}</AppText>
+      {error ? <AppText variant="bodySmall">{error}</AppText> : null}
+      {confirmLabel ? <Button label={confirmLabel} variant="destructive" onPress={() => void confirm()} loading={busy} /> : null}
+      <Button label={confirmLabel ? 'Cancel' : 'OK'} variant="ghost" onPress={onClose} disabled={busy} />
+    </Sheet>
   );
 }
 

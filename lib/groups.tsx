@@ -50,8 +50,14 @@ interface GroupsContextValue {
   setCoverImage: (groupId: string, url: string) => Promise<Group>;
   /** Group admins only (enforced by RLS). Empty name + null coordinates clears it. */
   setLocation: (groupId: string, location: GroupLocationInput) => Promise<Group>;
-  /** Group admins only (RLS): switch someone between member and co-manager. */
-  setMemberRole: (groupId: string, userId: string, role: 'member' | 'manager') => Promise<void>;
+  /** Group admins only (set_group_member_role): make a non-admin a member, co-manager or admin. */
+  setMemberRole: (groupId: string, userId: string, role: GroupRole) => Promise<void>;
+  /** Group admins only (remove_group_member): take a non-admin out of the group. */
+  removeMember: (groupId: string, userId: string) => Promise<void>;
+  /** Leave a group (leave_group). Refused for the last admin (P0011) and the last member (P0012). */
+  leaveGroup: (groupId: string) => Promise<void>;
+  /** Group admins only (RLS): delete the group and everything in it. */
+  deleteGroup: (groupId: string) => Promise<void>;
   /** Group admins only (enforced by the RPC): replace the join code; old links stop working. */
   regenerateJoinCode: (groupId: string) => Promise<string>;
 }
@@ -79,7 +85,10 @@ interface GroupsRepository {
   join(code: string, user: SessionUser): Promise<JoinResult>;
   setCoverImage(groupId: string, url: string): Promise<Group>;
   setLocation(groupId: string, location: GroupLocationInput): Promise<Group>;
-  setMemberRole(groupId: string, userId: string, role: 'member' | 'manager'): Promise<void>;
+  setMemberRole(groupId: string, userId: string, role: GroupRole): Promise<void>;
+  removeMember(groupId: string, userId: string): Promise<void>;
+  leaveGroup(groupId: string, userId: string): Promise<void>;
+  deleteGroup(groupId: string): Promise<void>;
   regenerateJoinCode(groupId: string): Promise<string>;
 }
 
@@ -167,6 +176,21 @@ function createMockRepository(): GroupsRepository {
     },
     async setMemberRole(groupId, userId, role) {
       members = members.map((m) => (m.groupId === groupId && m.userId === userId ? { ...m, role } : m));
+    },
+    async removeMember(groupId, userId) {
+      members = members.filter((m) => !(m.groupId === groupId && m.userId === userId));
+    },
+    async leaveGroup(groupId, userId) {
+      const roster = members.filter((m) => m.groupId === groupId);
+      const me = roster.find((m) => m.userId === userId);
+      const others = roster.filter((m) => m.userId !== userId);
+      if (others.length === 0) throw Object.assign(new Error('last_member'), { code: 'P0012' });
+      if (me?.role === 'admin' && !others.some((m) => m.role === 'admin')) throw Object.assign(new Error('last_admin'), { code: 'P0011' });
+      members = members.filter((m) => !(m.groupId === groupId && m.userId === userId));
+    },
+    async deleteGroup(groupId) {
+      groups = groups.filter((g) => g.id !== groupId);
+      members = members.filter((m) => m.groupId !== groupId);
     },
     async regenerateJoinCode(groupId) {
       const joinCode = generateJoinCode();
@@ -292,10 +316,22 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       return toGroup(data as GroupRow);
     },
     async setMemberRole(groupId, userId, role) {
-      // RLS only lets admins update roster rows; zero rows back means it wasn't allowed.
-      const { data, error } = await client.from('group_members').update({ role }).eq('group_id', groupId).eq('user_id', userId).select('user_id');
+      const { error } = await client.rpc('set_group_member_role', { p_group: groupId, p_user: userId, p_role: role });
       if (error) throw error;
-      if (!data || data.length === 0) throw new Error('not_allowed');
+    },
+    async removeMember(groupId, userId) {
+      const { error } = await client.rpc('remove_group_member', { p_group: groupId, p_user: userId });
+      if (error) throw error;
+    },
+    async leaveGroup(groupId) {
+      const { error } = await client.rpc('leave_group', { p_group: groupId });
+      if (error) throw error;
+    },
+    async deleteGroup(groupId) {
+      // RLS lets only the group's admins delete it; zero rows back means it wasn't allowed.
+      const { data, error } = await client.from('groups').delete().eq('id', groupId).select('id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw Object.assign(new Error('not_allowed'), { code: '42501' });
     },
     async regenerateJoinCode(groupId) {
       const { data, error } = await client.rpc('regenerate_join_code', { p_group: groupId });
@@ -397,10 +433,36 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     return updated;
   }, []);
 
-  const setMemberRole = useCallback(async (groupId: string, userId: string, role: 'member' | 'manager') => {
+  const setMemberRole = useCallback(async (groupId: string, userId: string, role: GroupRole) => {
     await repository.setMemberRole(groupId, userId, role);
     setMembers((prev) => prev.map((m) => (m.groupId === groupId && m.userId === userId ? { ...m, role } : m)));
   }, []);
+
+  const removeMember = useCallback(async (groupId: string, userId: string) => {
+    await repository.removeMember(groupId, userId);
+    setMembers((prev) => prev.filter((m) => !(m.groupId === groupId && m.userId === userId)));
+  }, []);
+
+  const forget = useCallback((groupId: string) => {
+    setGroups((prev) => prev.filter((g) => g.id !== groupId));
+    setMembers((prev) => prev.filter((m) => m.groupId !== groupId));
+  }, []);
+
+  const leaveGroup = useCallback(
+    async (groupId: string) => {
+      await repository.leaveGroup(groupId, user.id);
+      forget(groupId);
+    },
+    [user.id, forget],
+  );
+
+  const deleteGroup = useCallback(
+    async (groupId: string) => {
+      await repository.deleteGroup(groupId);
+      forget(groupId);
+    },
+    [forget],
+  );
 
   const regenerateJoinCode = useCallback(async (groupId: string): Promise<string> => {
     const joinCode = await repository.regenerateJoinCode(groupId);
@@ -418,8 +480,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, regenerateJoinCode }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, regenerateJoinCode],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;
@@ -429,4 +491,17 @@ export function useGroups(): GroupsContextValue {
   const ctx = useContext(GroupsContext);
   if (!ctx) throw new Error('useGroups must be used within GroupsProvider');
   return ctx;
+}
+
+/** User-facing text for leave / remove / role / delete failures. */
+export function membershipErrorText(e: unknown): string {
+  const err = e as { code?: string; message?: string } | null;
+  const msg = err?.message ?? '';
+  if (msg.includes('last_admin')) return "You're the only admin. Make someone else an admin first: tap them in the member list.";
+  if (msg.includes('last_member')) return "You're the last member. Delete the group instead.";
+  if (msg.includes('cannot_remove_admin') || msg.includes('cannot_change_admin')) return "Admins can't be removed or changed.";
+  if (msg.includes('not_member')) return 'They are no longer in this group.';
+  if (msg.includes('account_banned')) return 'Your account is suspended.';
+  if (err?.code === '42501' || msg.includes('not_allowed')) return "You don't have permission to do that.";
+  return 'Something went wrong. Check your connection and try again.';
 }
