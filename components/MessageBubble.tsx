@@ -8,6 +8,7 @@ import { useTheme } from '@/theme';
 import { AppText } from './AppText';
 import { Avatar } from './Avatar';
 import { ChatPhoto } from './ChatPhoto';
+import { LinkedText } from './LinkedText';
 import { Location } from './Location';
 
 export interface MessageBubbleProps {
@@ -97,7 +98,7 @@ export function MessageBubble({ message, reactions, isMine, continued, currentUs
                 Message deleted
               </AppText>
             ) : (
-              <AppText color={isMine ? 'inverse' : 'primary'}>{message.body}</AppText>
+              <LinkedText color={isMine ? 'inverse' : 'primary'}>{message.body}</LinkedText>
             )}
           </View>
         )}
