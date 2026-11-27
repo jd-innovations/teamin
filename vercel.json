@@ -1,7 +1,13 @@
 {
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/((?!\\.well-known/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    {
+      "source": "/calendar/:token([A-Za-z0-9_-]{43})",
+      "destination": "https://kgdljbqjioigdrcminlq.supabase.co/functions/v1/calendar?t=:token"
+    },
+    { "source": "/((?!\\.well-known/).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/.well-known/apple-app-site-association",

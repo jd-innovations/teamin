@@ -56,6 +56,7 @@ is launch work (see the last sections), not features.
   - Live Activity on the Lock Screen
   - native date and time pickers
   - header spacing
+- Universal Links: an invite link tapped in iMessage opens TeamIn (2026-11-27).
 - Two accounts:
   - direct messages both ways
   - push to the iPhone account (`notify` returned `{"sent":1}`)
@@ -85,7 +86,6 @@ is launch work (see the last sections), not features.
 
 ## Still to test
 
-- Universal Links on the iPhone: an invite link tapped in iMessage should open TeamIn, not Safari.
 - Email fallback: a group announcement or new event should email a member with no registered phone.
 - Calendar feed: subscribe from Me → Calendar sync; events should appear in Apple Calendar.
 - Add to Calendar on web (.ics download and Google Calendar). iOS waits for build 1.0.3.
@@ -113,5 +113,5 @@ is launch work (see the last sections), not features.
 
 ## Development sign-in
 
-Dev user in the `team-joined` Supabase project: `jordan@example.com` / `devpassword123` (admin).
+A dev user exists in the `team-joined` Supabase project; its password is kept outside the repo.
 The email and password form only appears in `__DEV__` builds.

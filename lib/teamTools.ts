@@ -2,6 +2,7 @@ import * as Crypto from 'expo-crypto';
 
 import type { GroupRole } from '@/lib/groups';
 import { readGroupFile, type GroupFileType } from '@/lib/imageUpload';
+import { INVITE_ORIGIN } from '@/lib/invite';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -249,10 +250,14 @@ export function formatBytes(bytes: number): string {
 
 // Calendar link --------------------------------------------------------------------------------
 
-/** https URL of a calendar feed token. Calendar apps subscribe through webcal:// (see webcalUrl). */
+/**
+ * https URL of a calendar feed token, on our own domain: vercel.json rewrites /calendar/<token> to the
+ * `calendar` edge function (?t=<token>), so subscribers never see the Supabase host. Links made before
+ * 2026-11-27 point at the function directly and keep working. Calendar apps subscribe through
+ * webcal:// (see webcalUrl).
+ */
 export function calendarFeedUrl(token: string): string {
-  const base = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-  return `${base.replace(/\/$/, '')}/functions/v1/calendar?t=${encodeURIComponent(token)}`;
+  return `${INVITE_ORIGIN}/calendar/${encodeURIComponent(token)}`;
 }
 
 export const webcalUrl = (httpsUrl: string) => httpsUrl.replace(/^https:\/\//, 'webcal://');

@@ -72,7 +72,11 @@ first because everything else depends on them.
 
 ## Feature 5: calendar sync
 
-- Each person can create a private subscription link: `/functions/v1/calendar?t=<token>`. The
+- Each person can create a private subscription link: `https://jointeamin.com/calendar/<token>`.
+  `vercel.json` proxies it (token must match `[A-Za-z0-9_-]{43}`) to the edge function at
+  `/functions/v1/calendar?t=<token>`, so the Supabase host never shows. Links made before
+  2026-11-27 use the function URL directly and still work. Vercel request logs now also see the
+  path, like Supabase's logs already saw the query string. The
   token is 32 random bytes (base64url) from the database's CSPRNG. Only its SHA-256 hash is stored
   (`calendar_feeds`). The raw token is returned once, when created or reset.
 - The `calendar` edge function is public, since calendar apps can't send a login. It hashes the

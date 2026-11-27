@@ -218,8 +218,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   Apple = `expo-apple-authentication` + `signInWithIdToken` on iOS, `signInWithOAuth` on web. Without a
   configured Supabase project the provider still returns the mock user.
 - Root layout uses `Stack.Protected` to wall the app behind `app/sign-in.tsx`. The email/password form
-  there is `__DEV__` only. A dev user exists in this project: jordan@example.com / devpassword123
-  (same UUID as the old mock user, so seeded data stays attached).
+  there is `__DEV__` only. A dev user exists in this project (same UUID as the old mock user, so seeded
+  data stays attached); its password is kept outside the repo.
 - Sessions persist via `lib/storage` (SecureStore chunked above 2 KB on iOS; localStorage on web).
 - `lib/settingsSync.ts` hydrates theme/font scale from `user_settings` on sign-in and upserts changes.
 - Still on the user: enable the Apple provider in Supabase Auth (Services ID, key, team id), add the
@@ -377,7 +377,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   that reason). `announcements_notify` fires `announcement`; those pushes ignore chat mute but honor blocks and
   push-off. Email fallback in `notify` needs function secrets `RESEND_API_KEY_TEAM_IN` (or `RESEND_API_KEY`) + `EMAIL_FROM` (optional
   `APP_URL`, `EMAIL_TIME_ZONE`); until set, email is skipped. `@example.com` addresses are never emailed.
-- Calendar: `calendar` edge function, deployed with verify_jwt off; tokens are hashed (`calendar_feeds`), resolved
+- Calendar: links are `https://jointeamin.com/calendar/<token>`, proxied by a `vercel.json` rewrite to the
+  `calendar` edge function, deployed with verify_jwt off; tokens are hashed (`calendar_feeds`), resolved
   only by the service-role RPC `calendar_feed_user`. `.ics` builder in `supabase/functions/calendar/ics.ts` (tested).
 - Files: private bucket `group-files`, path `<group>/<uuid>.<ext>` enforced by the storage policy regex, 10 MB,
   PDF/JPEG/PNG/WebP. `lib/pickFile.ts` uses expo-document-picker only when its native module exists (builds after
