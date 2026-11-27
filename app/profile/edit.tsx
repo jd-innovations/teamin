@@ -4,8 +4,9 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { CAMERA_DENIED_TEXT, canTakePhoto, takePhoto } from '@/lib/camera';
 import { haptics } from '@/lib/haptics';
-import { AppText, Avatar, Button, ChipGrid, Screen, TextField } from '@/components';
+import { ActionMenu, AppText, Avatar, Button, ChipGrid, Screen, TextField } from '@/components';
 import { SPORTS } from '@/lib/directory';
 import { imageUploadErrorText, isImageUploadError } from '@/lib/imageUpload';
 import { BIO_MAX, CITY_MAX, PROFILE_SPORTS_MAX, loadMyDetails, profileErrorText, saveProfile, uploadAvatar } from '@/lib/profile';
@@ -26,6 +27,7 @@ export default function EditProfileScreen() {
   const [bio, setBio] = useState('');
   const [sports, setSports] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,15 +54,26 @@ export default function EditProfileScreen() {
     setSports((prev) => (prev.includes(sport) ? prev.filter((s) => s !== sport) : prev.length >= PROFILE_SPORTS_MAX ? prev : [...prev, sport]));
   }
 
-  async function changePhoto() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) return;
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [1, 1] });
-    if (result.canceled || !result.assets[0]) return;
+  async function changePhoto(source: 'library' | 'camera' = 'library') {
+    let uri: string | null = null;
+    if (source === 'camera') {
+      const photo = await takePhoto({ allowsEditing: true, aspect: [1, 1] });
+      if (photo === 'denied') {
+        setError(CAMERA_DENIED_TEXT);
+        return;
+      }
+      uri = photo?.uri ?? null;
+    } else {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) return;
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [1, 1] });
+      uri = result.canceled ? null : (result.assets[0]?.uri ?? null);
+    }
+    if (!uri) return;
     setUploading(true);
     setError(null);
     try {
-      await uploadAvatar(result.assets[0].uri, user.id);
+      await uploadAvatar(uri, user.id);
       await refreshProfile();
     } catch (e) {
       haptics.error();
@@ -107,7 +120,7 @@ export default function EditProfileScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Change profile photo"
-          onPress={isSupabaseConfigured ? () => void changePhoto() : undefined}
+          onPress={isSupabaseConfigured ? () => (canTakePhoto ? setPhotoMenuOpen(true) : void changePhoto()) : undefined}
           disabled={!isSupabaseConfigured || uploading}
         >
           <Avatar name={user.displayName} uri={user.avatarUrl} size="lg" />
@@ -132,6 +145,16 @@ export default function EditProfileScreen() {
           ) : null}
         </Pressable>
       </View>
+
+      <ActionMenu
+        visible={photoMenuOpen}
+        title="Profile photo"
+        options={[
+          { label: 'Take photo', onPress: () => void changePhoto('camera') },
+          { label: 'Choose from library', onPress: () => void changePhoto('library') },
+        ]}
+        onClose={() => setPhotoMenuOpen(false)}
+      />
 
       <TextField label="Name" value={displayName} onChangeText={setDisplayName} error={submitted ? nameError : undefined} maxLength={80} autoComplete="name" style={{ marginBottom: theme.space[5] }} />
       <TextField

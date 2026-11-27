@@ -15,7 +15,7 @@
         "applinks:jointeamin.com"
       ],
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "TeamIn uses your photos for marketplace listings and group pictures.",
+        "NSPhotoLibraryUsageDescription": "TeamIn uses photos you choose for chats, marketplace listings, your profile and group covers.",
         "NSLocationWhenInUseUsageDescription": "TeamIn uses your location to show today's weather on the home screen.",
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -38,12 +38,34 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "TeamIn does not use Face ID."
+        }
+      ],
       "expo-dev-client",
       "expo-splash-screen",
       "expo-image",
       "expo-apple-authentication",
       "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "TeamIn uses your location to show today's weather on the home screen.",
+          "locationAlwaysAndWhenInUsePermission": "TeamIn only uses your location while the app is open, to show local weather.",
+          "locationAlwaysPermission": "TeamIn only uses your location while the app is open, to show local weather.",
+          "motionUsagePermission": "TeamIn does not use motion data."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TeamIn uses photos you choose for chats, marketplace listings, your profile and group covers.",
+          "cameraPermission": "TeamIn uses the camera when you choose Take photo for a chat, listing or profile picture.",
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-calendar",
         {

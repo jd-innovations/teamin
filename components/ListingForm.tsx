@@ -4,10 +4,12 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { CAMERA_DENIED_TEXT, canTakePhoto, takePhoto } from '@/lib/camera';
 import { haptics } from '@/lib/haptics';
 import { CONDITION_LABEL, useListings, type ListingCondition, type ListingPhoto } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
+import { ActionMenu } from './ActionMenu';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { LocationPicker, resolveLocation, type PickedLocation } from './LocationPicker';
@@ -56,6 +58,7 @@ export function ListingForm({ initial, submitLabel, onSubmit, onCancel }: Listin
   );
   const [mapRemoved, setMapRemoved] = useState(false);
   const [photos, setPhotos] = useState<ListingPhoto[]>(initial?.photos ?? []);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -69,6 +72,12 @@ export function ListingForm({ initial, submitLabel, onSubmit, onCancel }: Listin
   };
   const hasErrors = Object.values(errors).some(Boolean);
   const show = (key: keyof typeof errors) => (submitted ? errors[key] : undefined);
+
+  async function shootPhoto() {
+    const photo = await takePhoto();
+    if (photo === 'denied') setSubmitError(CAMERA_DENIED_TEXT);
+    else if (photo) setPhotos((prev) => [...prev, { uri: photo.uri, path: null }].slice(0, MAX_PHOTOS));
+  }
 
   async function addPhotos() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -134,7 +143,7 @@ export function ListingForm({ initial, submitLabel, onSubmit, onCancel }: Listin
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add photos"
-            onPress={() => void addPhotos()}
+            onPress={() => (canTakePhoto ? setAddMenuOpen(true) : void addPhotos())}
             style={({ pressed }) => ({
               width: theme.space[11] + theme.space[8],
               aspectRatio: 1,
@@ -154,6 +163,16 @@ export function ListingForm({ initial, submitLabel, onSubmit, onCancel }: Listin
           </Pressable>
         ) : null}
       </View>
+
+      <ActionMenu
+        visible={addMenuOpen}
+        title="Add photos"
+        options={[
+          { label: 'Take photo', onPress: () => void shootPhoto() },
+          { label: 'Choose from library', onPress: () => void addPhotos() },
+        ]}
+        onClose={() => setAddMenuOpen(false)}
+      />
 
       <SectionTitle>Details</SectionTitle>
       <TextField label="Title" placeholder="Youth soccer cleats, size 4" value={title} onChangeText={setTitle} error={show('title')} style={{ marginBottom: theme.space[5] }} />

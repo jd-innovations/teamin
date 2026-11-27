@@ -78,7 +78,9 @@ is launch work (see the last sections), not features.
   function secrets are set.
 - OpenStreetMap credit under web maps. City name from Apple's geocoder on iOS and Nominatim on
   web; BigDataCloud removed.
-- app.json `version` 1.0.3, with the expo-calendar and expo-font plugins. `npm ci`, typecheck,
+- "Take photo" (iOS camera, 1.0.3+) in chat, listing photos and the profile photo.
+- app.json `version` 1.0.3, with the expo-calendar, expo-font, expo-image-picker (camera, no
+  microphone) and expo-location plugins. Every iOS permission text is specific to TeamIn. `npm ci`, typecheck,
   74 tests and the web export pass.
 
 ## Still to test
@@ -93,7 +95,6 @@ is launch work (see the last sections), not features.
 1. **Build 1.0.3** (version already bumped): `eas build --profile preview --platform ios`, then
    install it. Add to Calendar turns on, and the 1.0.3 runtime starts receiving updates. Still
    pending, on purpose:
-   - "Take photo" in chat (no camera code yet, so no camera permission is declared)
    - 11 Expo patch updates (see CLAUDE.md before running `expo install --fix`)
 2. **TestFlight and the App Store listing:** production build, screenshots, description, privacy
    details (App Privacy questionnaire), age rating.

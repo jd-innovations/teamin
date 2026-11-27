@@ -24,6 +24,7 @@ import {
   type MessageMenuAction,
   type PickedLocation,
 } from '@/components';
+import { CAMERA_DENIED_TEXT, canTakePhoto, takePhoto } from '@/lib/camera';
 import { haptics } from '@/lib/haptics';
 import { formatChatSeparator, formatReadReceipt } from '@/lib/format';
 import { formatPrice, listingImageUrl } from '@/lib/listings';
@@ -144,6 +145,14 @@ export default function ConversationScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, exif: false });
     const asset = result.canceled ? null : result.assets[0];
     if (asset) sendPhoto(id, { uri: asset.uri, width: asset.width, height: asset.height });
+  }
+
+  async function shootPhoto() {
+    setShareOpen(false);
+    setPhotoError(null);
+    const photo = await takePhoto();
+    if (photo === 'denied') setPhotoError(CAMERA_DENIED_TEXT);
+    else if (photo) sendPhoto(id, photo);
   }
 
   function actionsFor(message: Message): MessageMenuAction[] {
@@ -454,7 +463,8 @@ export default function ConversationScreen() {
             }}
           />
         ) : null}
-        <Button label="Photo library" variant="secondary" onPress={() => void pickPhoto()} />
+        {canTakePhoto ? <Button label="Take photo" icon="camera-outline" variant="secondary" onPress={() => void shootPhoto()} /> : null}
+        <Button label="Photo library" icon="images-outline" variant="secondary" onPress={() => void pickPhoto()} />
         <Button
           label="Suggest meet-up spot"
           variant="secondary"
