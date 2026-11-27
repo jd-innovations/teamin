@@ -35,7 +35,7 @@ export interface CreateGroupInput extends GroupLocationInput {
 
 export type JoinResult =
   | { ok: true; group: Group; members: GroupMember[] }
-  | { ok: false; reason: 'not_found' | 'already_member' };
+  | { ok: false; reason: 'not_found' | 'already_member' | 'rate_limited' };
 
 interface GroupsContextValue {
   /** Groups the current user belongs to, newest first. */
@@ -52,6 +52,8 @@ interface GroupsContextValue {
   setLocation: (groupId: string, location: GroupLocationInput) => Promise<Group>;
   /** Group admins only (RLS): switch someone between member and co-manager. */
   setMemberRole: (groupId: string, userId: string, role: 'member' | 'manager') => Promise<void>;
+  /** Group admins only (enforced by the RPC): replace the join code; old links stop working. */
+  regenerateJoinCode: (groupId: string) => Promise<string>;
 }
 
 const ROLE_ORDER: Record<GroupRole, number> = { admin: 0, manager: 1, member: 2 };
@@ -78,6 +80,7 @@ interface GroupsRepository {
   setCoverImage(groupId: string, url: string): Promise<Group>;
   setLocation(groupId: string, location: GroupLocationInput): Promise<Group>;
   setMemberRole(groupId: string, userId: string, role: 'member' | 'manager'): Promise<void>;
+  regenerateJoinCode(groupId: string): Promise<string>;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
@@ -164,6 +167,11 @@ function createMockRepository(): GroupsRepository {
     },
     async setMemberRole(groupId, userId, role) {
       members = members.map((m) => (m.groupId === groupId && m.userId === userId ? { ...m, role } : m));
+    },
+    async regenerateJoinCode(groupId) {
+      const joinCode = generateJoinCode();
+      groups = groups.map((g) => (g.id === groupId ? { ...g, joinCode } : g));
+      return joinCode;
     },
   };
 }
@@ -256,6 +264,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       const { data, error } = await client.rpc('join_group_by_code', { p_code: normalizeJoinCode(code) });
       if (error) {
         if (error.code === 'P0002') return { ok: false, reason: 'not_found' };
+        if (error.code === '54000') return { ok: false, reason: 'rate_limited' };
         throw error;
       }
       const row = (data as (GroupRow & { already_member: boolean })[])[0];
@@ -287,6 +296,11 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       const { data, error } = await client.from('group_members').update({ role }).eq('group_id', groupId).eq('user_id', userId).select('user_id');
       if (error) throw error;
       if (!data || data.length === 0) throw new Error('not_allowed');
+    },
+    async regenerateJoinCode(groupId) {
+      const { data, error } = await client.rpc('regenerate_join_code', { p_group: groupId });
+      if (error) throw error;
+      return data as string;
     },
   };
 }
@@ -388,6 +402,12 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     setMembers((prev) => prev.map((m) => (m.groupId === groupId && m.userId === userId ? { ...m, role } : m)));
   }, []);
 
+  const regenerateJoinCode = useCallback(async (groupId: string): Promise<string> => {
+    const joinCode = await repository.regenerateJoinCode(groupId);
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, joinCode } : g)));
+    return joinCode;
+  }, []);
+
   const joinByCode = useCallback(
     async (code: string): Promise<JoinResult> => {
       const result = await repository.join(code, user);
@@ -398,8 +418,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, regenerateJoinCode }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, regenerateJoinCode],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

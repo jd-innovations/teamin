@@ -1,7 +1,8 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
 import { haptics } from '@/lib/haptics';
+import { parseInviteCode } from '@/lib/invite';
 import { AppText, Button, Screen, TextField } from '@/components';
 import { normalizeJoinCode, useGroups } from '@/lib/groups';
 import { useTheme } from '@/theme';
@@ -12,8 +13,11 @@ export default function JoinGroupScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { joinByCode } = useGroups();
+  // Invite links (jointeamin.com/groups/join?code=…) fill the code in; joining still takes a tap.
+  const params = useLocalSearchParams<{ code?: string }>();
+  const invited = parseInviteCode(params.code);
 
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(invited ?? '');
   const [error, setError] = useState<string | undefined>();
   const [joining, setJoining] = useState(false);
 
@@ -33,7 +37,9 @@ export default function JoinGroupScreen() {
         setError(
           result.reason === 'already_member'
             ? 'You are already a member of that group.'
-            : 'No group matches that code. Check it and try again.',
+            : result.reason === 'rate_limited'
+              ? 'Too many wrong codes. Wait an hour and try again.'
+              : 'No group matches that code. Check it and try again.',
         );
         return;
       }
@@ -50,7 +56,7 @@ export default function JoinGroupScreen() {
   return (
     <Screen background="secondary">
       <AppText color="secondary" style={{ marginBottom: theme.space[6] }}>
-        Enter the code your coach or organizer shared with you.
+        {invited ? "You've been invited to a group on TeamIn. Tap Join group to join it." : 'Enter the code your coach or organizer shared with you.'}
       </AppText>
 
       <TextField
@@ -63,7 +69,7 @@ export default function JoinGroupScreen() {
         }}
         error={error}
         hint={error ? undefined : `${CODE_LENGTH} letters and numbers, not case sensitive.`}
-        autoFocus
+        autoFocus={!invited}
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={CODE_LENGTH + 2}

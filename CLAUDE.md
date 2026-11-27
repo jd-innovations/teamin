@@ -404,3 +404,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `components/EventEditor.tsx` is shared by `app/events/create.tsx` and `app/events/edit/[id].tsx` (from the event's "…"
   menu). The events cache reloads when the app returns to the foreground (at most once a minute), and
   `useReminderSync` (root layout) re-times or cancels local reminders whose event moved or disappeared.
+
+## Group invite notes
+
+- Design: `docs/invite-design.md`. Every member sees the join code and the invite sheet (`components/InviteSheet`: QR,
+  Messages, share sheet, code); admins also get New code (`regenerate_join_code`). Links are
+  `https://jointeamin.com/groups/join?code=…` (`lib/invite.ts`); they prefill the join screen, never auto-join. A link
+  opened while signed out is kept (code only) and reopened after sign-in by the root layout.
+- `join_group_by_code` returns no rows for a wrong code (it no longer raises P0002) so the attempt row in
+  `group_join_attempts` persists; 10 wrong codes an hour → SQLSTATE 54000.
+- QR codes: `components/QrCode` (pure-JS `qrcode-generator`, drawn with Views) and the `color.qr` token (dark on
+  light in both themes). Icons/text on `color.overlay` or a photo use `icon.onOverlay` / `text.onOverlay` (white in
+  both themes), never `inverse`, which flips to black in dark mode.

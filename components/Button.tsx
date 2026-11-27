@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { ActivityIndicator, Pressable, type PressableProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, View, type PressableProps, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/theme';
 
@@ -10,6 +11,8 @@ export interface ButtonProps extends Omit<PressableProps, 'style' | 'children'> 
   variant?: 'primary' | 'secondary' | 'ghost' | 'destructive';
   size?: 'md' | 'sm';
   loading?: boolean;
+  /** Optional Ionicons glyph before the label. */
+  icon?: keyof typeof Ionicons.glyphMap;
   /** Stretch to the container width. Default true for md, false for sm. */
   fullWidth?: boolean;
   /** Layout-only overrides (margins, flex). */
@@ -22,6 +25,7 @@ export function Button({
   variant = 'primary',
   size = 'md',
   loading = false,
+  icon,
   fullWidth = size === 'md',
   disabled,
   style,
@@ -56,9 +60,12 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={theme.color.text[textColor]} />
       ) : (
-        <AppText variant={size === 'md' ? 'bodyStrong' : 'label'} color={textColor}>
-          {label}
-        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+          {icon ? <Ionicons name={icon} size={size === 'md' ? theme.space[5] : theme.space[4]} color={theme.color.text[textColor]} /> : null}
+          <AppText variant={size === 'md' ? 'bodyStrong' : 'label'} color={textColor}>
+            {label}
+          </AppText>
+        </View>
       )}
     </Pressable>
   );

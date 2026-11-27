@@ -182,6 +182,8 @@ export interface SemanticColors {
     disabled: string;
     /** Text on `surface.inverse` / `action.primary.background`. */
     inverse: string;
+    /** Text on `overlay` or a photo: white in both themes. */
+    onOverlay: string;
     link: string;
   };
   icon: {
@@ -189,6 +191,8 @@ export interface SemanticColors {
     secondary: string;
     disabled: string;
     inverse: string;
+    /** Icons on `overlay` or a photo: white in both themes. */
+    onOverlay: string;
   };
   border: {
     subtle: string;
@@ -216,6 +220,8 @@ export interface SemanticColors {
     itemInactive: string;
   };
   overlay: string;
+  /** QR codes: always dark on light in both themes, so phone cameras can read them. */
+  qr: { foreground: string; background: string };
 }
 
 export const lightColors: SemanticColors = {
@@ -236,6 +242,7 @@ export const lightColors: SemanticColors = {
     tertiary: gray[500],
     disabled: gray[400],
     inverse: gray[0],
+    onOverlay: gray[0],
     link: gray[900],
   },
   icon: {
@@ -243,6 +250,7 @@ export const lightColors: SemanticColors = {
     secondary: gray[600],
     disabled: gray[400],
     inverse: gray[0],
+    onOverlay: gray[0],
   },
   border: {
     subtle: gray[100],
@@ -269,6 +277,7 @@ export const lightColors: SemanticColors = {
     itemInactive: gray[500],
   },
   overlay: 'rgba(0, 0, 0, 0.5)',
+  qr: { foreground: gray[1000], background: gray[0] },
 };
 
 export const darkColors: SemanticColors = {
@@ -289,6 +298,7 @@ export const darkColors: SemanticColors = {
     tertiary: gray[500],
     disabled: gray[600],
     inverse: gray[950],
+    onOverlay: gray[0],
     link: gray[50],
   },
   icon: {
@@ -296,6 +306,7 @@ export const darkColors: SemanticColors = {
     secondary: gray[400],
     disabled: gray[600],
     inverse: gray[950],
+    onOverlay: gray[0],
   },
   border: {
     subtle: gray[900],
@@ -322,6 +333,7 @@ export const darkColors: SemanticColors = {
     itemInactive: gray[500],
   },
   overlay: 'rgba(0, 0, 0, 0.7)',
+  qr: { foreground: gray[1000], background: gray[0] },
 };
 
 // ---------------------------------------------------------------------------

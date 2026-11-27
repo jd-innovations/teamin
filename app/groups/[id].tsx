@@ -13,6 +13,7 @@ import {
   Card,
   EventCard,
   GroupActionGrid,
+  InviteSheet,
   Location,
   LocationPicker,
   MemberRow,
@@ -43,13 +44,14 @@ function coverHeightOf(theme: ReturnType<typeof useTheme>): number {
 export default function GroupDetailScreen() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGroup, getMembers, setCoverImage, setLocation, setMemberRole } = useGroups();
+  const { getGroup, getMembers, setCoverImage, setLocation, setMemberRole, regenerateJoinCode } = useGroups();
   const { user } = useSession();
   const { conversations } = useMessages();
   const { events } = useEvents();
   const router = useRouter();
 
   const [editingLocation, setEditingLocation] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [memberMenu, setMemberMenu] = useState<GroupMember | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -129,6 +131,7 @@ export default function GroupDetailScreen() {
         group={group}
         isAdmin={isAdmin}
         onBack={() => router.back()}
+        onInvite={group.myRole ? () => setInviteOpen(true) : undefined}
         onUploaded={(url) => setCoverImage(group.id, url)}
       />
 
@@ -184,7 +187,7 @@ export default function GroupDetailScreen() {
 
         {isSupabaseConfigured ? <GroupFiles groupId={group.id} myId={user.id} canEdit={isManager} /> : null}
 
-        {isAdmin ? <JoinCodeCard code={group.joinCode} /> : null}
+        {group.myRole ? <JoinCodeCard code={group.joinCode} onInvite={() => setInviteOpen(true)} /> : null}
 
         <View
           style={{ gap: theme.space[3] }}
@@ -238,6 +241,16 @@ export default function GroupDetailScreen() {
           </AppText>
         ) : null}
       </View>
+
+      {group.myRole ? (
+        <InviteSheet
+          visible={inviteOpen}
+          onClose={() => setInviteOpen(false)}
+          groupName={group.name}
+          code={group.joinCode}
+          onNewCode={isAdmin && isSupabaseConfigured ? async () => void (await regenerateJoinCode(group.id)) : undefined}
+        />
+      ) : null}
 
       {isAdmin ? (
         <GroupLocationSheet
@@ -323,11 +336,14 @@ function CoverHeader({
   group,
   isAdmin,
   onBack,
+  onInvite,
   onUploaded,
 }: {
   group: { id: string; name: string; sport: string; coverImageUrl: string | null };
   isAdmin: boolean;
   onBack: () => void;
+  /** Members only: opens the invite sheet (QR code, link, code). */
+  onInvite?: () => void;
   onUploaded: (url: string) => Promise<unknown>;
 }) {
   const theme = useTheme();
@@ -379,8 +395,30 @@ function CoverHeader({
           justifyContent: 'center',
         }}
       >
-        <Ionicons name="chevron-back" size={theme.space[6]} color={theme.color.icon.inverse} />
+        <Ionicons name="chevron-back" size={theme.space[6]} color={theme.color.icon.onOverlay} />
       </Pressable>
+
+      {onInvite ? (
+        <Pressable
+          onPress={onInvite}
+          accessibilityRole="button"
+          accessibilityLabel="Invite people"
+          style={({ pressed }) => ({
+            position: 'absolute',
+            top: theme.space[4],
+            right: theme.space[4],
+            width: theme.layout.minTouchTarget,
+            height: theme.layout.minTouchTarget,
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.color.overlay,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? theme.opacity.disabled : 1,
+          })}
+        >
+          <Ionicons name="qr-code-outline" size={theme.space[5]} color={theme.color.icon.onOverlay} />
+        </Pressable>
+      ) : null}
 
       <View
         style={{
@@ -393,7 +431,7 @@ function CoverHeader({
           backgroundColor: theme.color.overlay,
         }}
       >
-        <AppText variant="caption" color="inverse">
+        <AppText variant="caption" color="onOverlay">
           {group.sport.toUpperCase()}
         </AppText>
       </View>
@@ -407,14 +445,14 @@ function CoverHeader({
             position: 'absolute',
             top: theme.space[4],
             left: theme.space[4] + theme.layout.minTouchTarget + theme.space[3],
-            right: theme.space[4],
+            right: theme.space[4] + theme.layout.minTouchTarget + theme.space[3],
             paddingHorizontal: theme.space[4],
             paddingVertical: theme.space[2],
             borderRadius: theme.radius.md,
             backgroundColor: theme.color.overlay,
           }}
         >
-          <AppText variant="bodySmall" color="inverse">
+          <AppText variant="bodySmall" color="onOverlay">
             {uploadError}
           </AppText>
         </Pressable>
@@ -439,7 +477,7 @@ function CoverHeader({
             opacity: uploading ? theme.opacity.disabled : 1,
           }}
         >
-          <Ionicons name="camera-outline" size={theme.space[6]} color={theme.color.icon.inverse} />
+          <Ionicons name="camera-outline" size={theme.space[6]} color={theme.color.icon.onOverlay} />
         </Pressable>
       ) : null}
     </View>
@@ -477,8 +515,8 @@ function AvatarStack({ members }: { members: { userId: string; displayName: stri
   );
 }
 
-/** Admin-only: shows the shareable join code with a copy action. */
-function JoinCodeCard({ code }: { code: string }) {
+/** Every member: the join code with Copy, and Invite people (QR code, Messages, share sheet). */
+function JoinCodeCard({ code, onInvite }: { code: string; onInvite: () => void }) {
   const theme = useTheme();
   const [copied, setCopied] = useState(false);
 
@@ -507,9 +545,10 @@ function JoinCodeCard({ code }: { code: string }) {
           }}
         />
       </View>
-      <AppText variant="bodySmall" color="tertiary" style={{ marginTop: theme.space[3] }}>
-        Share this code so players and parents can join.
+      <AppText variant="bodySmall" color="tertiary" style={{ marginTop: theme.space[3], marginBottom: theme.space[4] }}>
+        Share this code, a link or a QR code so players and parents can join.
       </AppText>
+      <Button label="Invite people" icon="qr-code-outline" onPress={onInvite} />
     </Card>
   );
 }

@@ -1,0 +1,57 @@
+import { storage } from './storage';
+
+/**
+ * Group invite links (docs/invite-design.md). A link only carries the join code people already
+ * share by hand; opening it fills in the join screen, and joining still takes a tap.
+ */
+
+/** Always the public domain, so the link is a Universal Link on iOS and works in any browser. */
+export const INVITE_ORIGIN = 'https://jointeamin.com';
+
+const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+
+/** A join code from a link, QR scan or typing: normalized, or null if it can't be a code. */
+export function parseInviteCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return CODE.test(code) ? code : null;
+}
+
+export function inviteUrl(code: string): string {
+  return `${INVITE_ORIGIN}/groups/join?code=${encodeURIComponent(code)}`;
+}
+
+export function inviteMessage(groupName: string, code: string): string {
+  return `Join ${groupName} on TeamIn: ${inviteUrl(code)}\n\nOr open TeamIn and enter code ${code}.`;
+}
+
+/** The invite code in a URL (any origin or the app scheme), if the URL is a join link. */
+export function inviteCodeFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*\/?(?:--\/)?groups\/join\/?\?(.*)$/i.exec(url) ?? /^[a-z][a-z0-9+.-]*:\/\/groups\/join\/?\?(.*)$/i.exec(url);
+  if (!match) return null;
+  for (const pair of match[1].split('#')[0].split('&')) {
+    const [key, value = ''] = pair.split('=');
+    if (key === 'code') {
+      try {
+        return parseInviteCode(decodeURIComponent(value));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+// A link opened while signed out is kept until sign-in finishes (it survives the web OAuth reload).
+const PENDING_KEY = 'pending_invite_code';
+
+export async function savePendingInvite(code: string): Promise<void> {
+  await storage.setItem(PENDING_KEY, code);
+}
+
+export async function takePendingInvite(): Promise<string | null> {
+  const code = parseInviteCode(await storage.getItem(PENDING_KEY));
+  await storage.removeItem(PENDING_KEY);
+  return code;
+}

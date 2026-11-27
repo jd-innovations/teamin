@@ -1,3 +1,4 @@
+import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -6,6 +7,7 @@ import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { inviteCodeFromUrl, savePendingInvite, takePendingInvite } from '@/lib/invite';
 import { registerForPush, unregisterPush, urlFromNotification } from '@/lib/push';
 import { PushPreferenceProvider, usePushPreference } from '@/lib/pushPreference';
 import { NEW_MEMBER_NAME, useSession } from '@/lib/session';
@@ -85,6 +87,21 @@ function ThemedNavigator() {
     const t = setTimeout(() => router.push('/profile/edit'), 300);
     return () => clearTimeout(t);
   }, [isReady, isSignedIn, user.displayName, router]);
+
+  // Invite links opened while signed out: the sign-in wall would drop the destination, so keep
+  // the code (validated) and open the join screen once sign-in finishes.
+  const incomingUrl = Linking.useURL();
+  useEffect(() => {
+    if (!sessionReady || isSignedIn) return;
+    const code = inviteCodeFromUrl(incomingUrl);
+    if (code) void savePendingInvite(code);
+  }, [incomingUrl, sessionReady, isSignedIn]);
+  useEffect(() => {
+    if (!isReady || !isSignedIn) return;
+    void takePendingInvite().then((code) => {
+      if (code) setTimeout(() => router.push({ pathname: '/groups/join', params: { code } }), 300);
+    });
+  }, [isReady, isSignedIn, router]);
 
   // Push (iOS): register or unregister the device per the user's preference,
   // and route notification taps. No-op on web.
