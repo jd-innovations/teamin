@@ -62,6 +62,29 @@ export default function HelpScreen() {
           </View>
           <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
         </Pressable>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Privacy Policy"
+          onPress={() => router.push('/privacy')}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.space[4],
+            padding: theme.space[5],
+            borderTopWidth: theme.borderWidth.thin,
+            borderTopColor: theme.color.border.subtle,
+            backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.action.ghost.background,
+          })}
+        >
+          <Ionicons name="lock-closed-outline" size={theme.space[6]} color={theme.color.icon.secondary} />
+          <View style={{ flex: 1 }}>
+            <AppText variant="bodyStrong">Privacy Policy</AppText>
+            <AppText variant="bodySmall" color="secondary">
+              What we collect and who sees it
+            </AppText>
+          </View>
+          <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
+        </Pressable>
       </Card>
 
       <SectionTitle>Common questions</SectionTitle>

@@ -210,6 +210,10 @@ export default function SignInScreen() {
           <AppText variant="caption" color="secondary" accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
             Terms of Use and Community Guidelines
           </AppText>
+          {' '}and see our{' '}
+          <AppText variant="caption" color="secondary" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ textDecorationLine: 'underline' }}>
+            Privacy Policy
+          </AppText>
           . There is no tolerance for objectionable content or abusive users.
         </AppText>
       </Card>

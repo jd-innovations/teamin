@@ -32,6 +32,18 @@ export function TermsText() {
   );
 }
 
+/** A list of policy sections in one card (used by the Privacy Policy page). */
+export function PolicySections({ sections }: { sections: TermsSection[] }) {
+  const theme = useTheme();
+  return (
+    <Card style={{ gap: theme.space[5], marginBottom: theme.space[6] }}>
+      {sections.map((s) => (
+        <Section key={s.title} section={s} />
+      ))}
+    </Card>
+  );
+}
+
 function Section({ section }: { section: TermsSection }) {
   const theme = useTheme();
   return (

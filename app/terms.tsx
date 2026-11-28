@@ -53,6 +53,15 @@ export default function TermsScreen() {
       >
         Contact {SUPPORT_EMAIL}
       </AppText>
+      <AppText
+        variant="bodySmall"
+        color="secondary"
+        accessibilityRole="link"
+        onPress={() => router.push('/privacy')}
+        style={{ textDecorationLine: 'underline', marginBottom: theme.space[6] }}
+      >
+        Privacy Policy
+      </AppText>
 
       <Button
         label={mustAccept || router.canGoBack() ? 'Back' : 'Open TeamIn'}

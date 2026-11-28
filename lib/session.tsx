@@ -15,7 +15,10 @@ import { TERMS_VERSION } from '@/lib/terms';
  * with the session and re-read when auth state changes.
  */
 
-export type UserRole = 'member' | 'admin';
+export type UserRole = 'member' | 'moderator' | 'admin';
+
+/** Admins and moderators can open the dashboard (web only). */
+export const isStaffRole = (role: UserRole) => role === 'admin' || role === 'moderator';
 
 export interface SessionUser {
   id: string;
@@ -218,8 +221,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = useCallback(async (): Promise<SignInResult> => {
     if (!supabase) return { ok: true };
-    const { error } = await supabase.rpc('delete_my_account');
-    if (error) return { ok: false, message: error.message };
+    // The delete-account edge function removes the account's files and data, then the sign-in
+    // (docs/account-deletion-design.md).
+    const { error } = await supabase.functions.invoke('delete-account', { body: {} });
+    if (error) return { ok: false, message: "Couldn't delete your account. Check your connection and try again." };
     await supabase.auth.signOut();
     return { ok: true };
   }, []);

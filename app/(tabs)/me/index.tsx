@@ -12,7 +12,7 @@ import { imageUploadErrorText } from '@/lib/imageUpload';
 import { uploadAvatar } from '@/lib/profile';
 import { usePushPreference } from '@/lib/pushPreference';
 import { useGroups } from '@/lib/groups';
-import { useSession } from '@/lib/session';
+import { useSession, isStaffRole } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useLiveActivity } from '@/lib/liveActivity';
 import { loadEmailEnabled, saveEmailEnabled } from '@/lib/teamTools';
@@ -160,7 +160,7 @@ export default function MeScreen() {
         <SettingsRow icon="information-circle-outline" label="Version" value={VERSION_LABEL} showDivider={false} />
       </SettingsGroup>
 
-      {user.role === 'admin' && Platform.OS === 'web' ? (
+      {isStaffRole(user.role) && Platform.OS === 'web' ? (
         <Link href="/admin" asChild>
           <Button label="Open admin dashboard" variant="secondary" style={{ marginBottom: theme.space[7] }} />
         </Link>
@@ -263,7 +263,7 @@ function DeleteAccount() {
       <SectionTitle>Danger zone</SectionTitle>
       <Card style={{ gap: theme.space[3] }}>
         <AppText variant="bodySmall" color="secondary">
-          Deleting your account removes your profile, memberships, responses and wallet. Your messages show as deleted. This cannot be undone.
+          Deleting your account permanently deletes your profile, photos, messages, listings and everything else you added, and removes you from your groups. Groups where you're the only member are deleted; elsewhere another member becomes admin. This can't be undone.
         </AppText>
         {confirming ? (
           <>

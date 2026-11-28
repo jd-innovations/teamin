@@ -2,10 +2,12 @@ import type { ReportCategory } from '@/lib/reports';
 import { supabase } from '@/lib/supabase';
 
 /**
- * Admin dashboard operations (Phase 6.5). Web-only UI; every call is gated
- * server-side by app.is_admin() policies, so this file is a thin typed
- * wrapper. There is no mock: the dashboard requires a Supabase project.
+ * Admin dashboard operations. Web-only UI; every call is gated server-side by app.is_admin() (admins) or
+ * app.is_staff() (admins and moderators) in policies and functions, with two-step sign-in once required
+ * (docs/admin-foundation-design.md). There is no mock: the dashboard requires a Supabase project.
  */
+
+export type SiteRole = 'member' | 'moderator' | 'admin';
 
 function client() {
   if (!supabase) throw new Error('The admin dashboard needs Supabase configured (see .env.example).');
@@ -103,7 +105,7 @@ export async function setPromoCodeActive(id: string, active: boolean): Promise<v
 export interface AdminUser {
   id: string;
   displayName: string;
-  role: 'member' | 'admin';
+  role: SiteRole;
   bannedAt: string | null;
   bannedReason: string | null;
   createdAt: string;
@@ -114,7 +116,7 @@ export interface AdminUser {
 interface UserRow {
   id: string;
   display_name: string;
-  role: 'member' | 'admin';
+  role: SiteRole;
   banned_at: string | null;
   banned_reason: string | null;
   created_at: string;
@@ -137,7 +139,7 @@ export async function listUsers(): Promise<AdminUser[]> {
   }));
 }
 
-export async function updateUser(id: string, patch: { displayName?: string; role?: 'member' | 'admin' }): Promise<void> {
+export async function updateUser(id: string, patch: { displayName?: string; role?: SiteRole }): Promise<void> {
   const { error } = await client()
     .from('profiles')
     .update({ ...(patch.displayName !== undefined ? { display_name: patch.displayName } : {}), ...(patch.role ? { role: patch.role } : {}) })
@@ -155,9 +157,9 @@ export async function unbanUser(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Hard delete. Cascades memberships, messages remain attributed until Phase 8 adds anonymisation. */
+/** Deletes the account, its files and its data, same as the member's own Delete account (admin only). */
 export async function deleteUser(id: string): Promise<void> {
-  const { error } = await client().from('profiles').delete().eq('id', id);
+  const { error } = await client().functions.invoke('delete-account', { body: { user_id: id } });
   if (error) throw error;
 }
 
@@ -544,4 +546,76 @@ export async function listOffers(): Promise<AdminOffer[]> {
     createdAt: r.created_at,
     respondedAt: r.responded_at,
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Activity log, settings, search (phase 1)
+// ---------------------------------------------------------------------------
+
+export interface AdminActivity {
+  id: number;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: string | null;
+  action: 'insert' | 'update' | 'delete';
+  tableName: string;
+  recordId: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export async function listActivity(limit = 500): Promise<AdminActivity[]> {
+  const { data, error } = await client().from('admin_activity').select('*').order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data as Record<string, unknown>[]).map((r) => ({
+    id: Number(r.id),
+    actorId: (r.actor_id as string | null) ?? null,
+    actorName: (r.actor_name as string | null) ?? null,
+    actorRole: (r.actor_role as string | null) ?? null,
+    action: r.action as AdminActivity['action'],
+    tableName: String(r.table_name),
+    recordId: (r.record_id as string | null) ?? null,
+    before: (r.before as Record<string, unknown> | null) ?? null,
+    after: (r.after as Record<string, unknown> | null) ?? null,
+    createdAt: String(r.created_at),
+  }));
+}
+
+/** Field names whose values differ between before and after (all fields for inserts and deletes). */
+export function changedFields(entry: Pick<AdminActivity, 'before' | 'after'>): string[] {
+  const keys = new Set([...Object.keys(entry.before ?? {}), ...Object.keys(entry.after ?? {})]);
+  if (!entry.before || !entry.after) return [...keys];
+  return [...keys].filter((k) => JSON.stringify(entry.before![k]) !== JSON.stringify(entry.after![k]));
+}
+
+export async function getSetting<T>(key: string): Promise<T | null> {
+  const { data, error } = await client().from('app_settings').select('value').eq('key', key).maybeSingle();
+  if (error) throw error;
+  return ((data as { value: T } | null)?.value ?? null) as T | null;
+}
+
+export async function setSetting(key: string, value: unknown, userId: string): Promise<void> {
+  const { data, error } = await client()
+    .from('app_settings')
+    .update({ value, updated_at: new Date().toISOString(), updated_by: userId })
+    .eq('key', key)
+    .select('key');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('not_allowed');
+}
+
+export interface AdminSearchResult {
+  kind: 'person' | 'group' | 'listing' | 'report';
+  id: string;
+  title: string;
+  subtitle: string | null;
+}
+
+export async function adminSearch(query: string): Promise<AdminSearchResult[]> {
+  const term = query.trim();
+  if (term.length < 2) return [];
+  const { data, error } = await client().rpc('admin_search', { p_query: term.slice(0, 100) });
+  if (error) throw error;
+  return (data as AdminSearchResult[]) ?? [];
 }

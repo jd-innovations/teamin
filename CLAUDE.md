@@ -468,3 +468,28 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   user, listing, group, event, announcement, group_file; the fill trigger derives the reported user and requires group
   membership. New reports email `MODERATION_EMAIL` (default support@jointeamin.com) via `notify` `report_filed`; resolving
   one sends the reporter `report_resolved` (push or email, no outcome details).
+
+## Account deletion notes
+
+- Design: `docs/account-deletion-design.md`. `profiles` has no FK to `auth.users`, so deleting the sign-in alone leaves
+  data. Me > Delete account and the admin dashboard both call the `delete-account` edge function: it removes the
+  account's storage files (rows from `account_file_paths()` plus the `avatars/<uid>/` and `listing-images/<uid>/`
+  folders; SQL can't delete storage objects), then `erase_account_service()` → `app.erase_account()` deletes or hands
+  over everything in one transaction. `delete_my_account()` remains for older builds (database only).
+- New tables holding user data must cascade from `profiles`, or `app.erase_account` must clear them. New storage
+  buckets with user files must be added to the edge function and `account_file_paths()`.
+- Privacy Policy text lives in `lib/privacy.ts` (public at /privacy); keep it in step with what the code collects.
+
+## Admin dashboard notes (phase 1: roles, two-step, activity log)
+
+- Plan: `docs/admin-dashboard-plan.md`; design: `docs/admin-foundation-design.md`. Site roles `member | moderator |
+  admin` (`profiles.role`). Database checks: `app.is_admin()` and `app.is_staff()` (admin or moderator); both also
+  require an `aal2` session once `app_settings.admin_mfa_required` is true. Use `is_staff()` for safety work and
+  `is_admin()` for roles, accounts, promo codes, settings and the activity log.
+- Moderators may change only ban fields, only on members (`app.profile_guard`). Storage policies stay admin-only.
+- `admin_activity` is append-only and written by `app.log_staff_change` triggers (skips own rows, groups the actor
+  manages, and cascades). New admin-editable tables need a trigger there. The delete-account function logs admin
+  deletions itself.
+- Dashboard shell: `app/admin/_layout.tsx` (staff gate → `AdminMfaGate` enroll/verify → 30-minute idle lock, sidebar
+  from `layout.sidebarBreakpoint`, Ctrl+K `AdminSearch` over `admin_search()`). Lists use `components/DataTable`
+  (filter, sort, pages, CSV via `lib/csv.ts`, which defuses spreadsheet formulas).
