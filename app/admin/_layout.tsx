@@ -9,7 +9,7 @@ import { isStaffRole, useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useTheme } from '@/theme';
 
-type Href = '/admin' | '/admin/reports' | '/admin/directory' | '/admin/users' | '/admin/groups' | '/admin/listings' | '/admin/offers' | '/admin/codes' | '/admin/activity' | '/admin/security';
+type Href = '/admin' | '/admin/reports' | '/admin/appeals' | '/admin/filter' | '/admin/directory' | '/admin/users' | '/admin/groups' | '/admin/listings' | '/admin/offers' | '/admin/codes' | '/admin/activity' | '/admin/security';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 interface NavItem {
@@ -25,7 +25,9 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Safety',
     items: [
-      { href: '/admin/reports', label: 'Reports', icon: 'flag-outline' },
+      { href: '/admin/reports', label: 'Report queue', icon: 'flag-outline' },
+      { href: '/admin/appeals', label: 'Appeals', icon: 'chatbox-ellipses-outline' },
+      { href: '/admin/filter', label: 'Word filter', icon: 'funnel-outline' },
       { href: '/admin/directory', label: 'Directory', icon: 'people-circle-outline' },
     ],
   },

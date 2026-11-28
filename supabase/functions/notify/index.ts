@@ -37,7 +37,10 @@ type Event =
   | { event: 'event_created'; payload: { id: string } }
   | { event: 'event_updated'; payload: { id: string } }
   | { event: 'report_filed'; payload: { kind: 'message' | 'content'; id: string } }
-  | { event: 'report_resolved'; payload: { kind: 'message' | 'content'; id: string } };
+  | { event: 'report_resolved'; payload: { kind: 'message' | 'content'; id: string } }
+  | { event: 'sanction'; payload: { id: string } }
+  | { event: 'appeal_filed'; payload: { id: string } }
+  | { event: 'appeal_resolved'; payload: { id: string } };
 
 interface Email {
   to: string;
@@ -89,7 +92,10 @@ function parseEvent(raw: unknown): Event | null {
       event === 'listing_expiring' ||
       event === 'announcement' ||
       event === 'event_created' ||
-      event === 'event_updated') &&
+      event === 'event_updated' ||
+      event === 'sanction' ||
+      event === 'appeal_filed' ||
+      event === 'appeal_resolved') &&
     isId(payload.id)
   ) {
     return { event, payload: { id: payload.id } };
@@ -393,6 +399,65 @@ async function buildReportFeedback(input: Extract<Event, { event: 'report_resolv
   return { push, emails };
 }
 
+// --- Sanctions and appeals (docs/safety-center-design.md) -------------------------------------------
+
+/** Push, or email if push can't reach them, to one person. */
+async function toPerson(userId: string, title: string, body: string, lines: string[], path: string): Promise<Outgoing> {
+  const tokens = await tokensFor([userId]);
+  const push: PushMessage[] = (tokens.get(userId) ?? []).map((to) => ({ to, title, body, data: { url: path }, sound: 'default' }));
+  const emails = (await emailFallback([userId], tokens)).map((to) => emailFor(to, title, title, lines, path));
+  return { push, emails };
+}
+
+const formatDate = (iso: string) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: Deno.env.get('EMAIL_TIME_ZONE') || 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+
+/** Tells someone their account was suspended or banned, with the message staff chose (never a report quote). */
+async function buildSanctionNotice(userId: string): Promise<Outgoing> {
+  const none: Outgoing = { push: [], emails: [] };
+  const { data } = await supabase.from('profiles').select('banned_at, suspended_until, suspended_at, sanction_message').eq('id', userId).maybeSingle();
+  const p = data as { banned_at: string | null; suspended_until: string | null; suspended_at: string | null; sanction_message: string | null } | null;
+  if (!p) return none;
+  const banned = !!p.banned_at && isFresh(p.banned_at);
+  const suspended = !banned && !!p.suspended_until && !!p.suspended_at && isFresh(p.suspended_at);
+  if (!banned && !suspended) return none;
+  const title = banned ? 'Your TeamIn account was banned' : 'Your TeamIn account is suspended';
+  const what = banned ? 'You can no longer post on TeamIn.' : `You can't post until ${formatDate(p.suspended_until!)}.`;
+  const reason = p.sanction_message ? `Reason: ${p.sanction_message}` : 'It broke our Community Guidelines.';
+  return toPerson(userId, title, `${what} You can appeal from Me.`, [what, reason, 'If you think this is a mistake, you can appeal once from the Me tab.'], '/me');
+}
+
+/** Emails the moderation inbox about a new appeal. The appeal text is the person's own words about their own account. */
+async function buildAppealAlert(appealId: string): Promise<Email[]> {
+  const { data } = await supabase.from('moderation_appeals').select('sanction_kind, message, created_at').eq('id', appealId).maybeSingle();
+  const a = data as { sanction_kind: string; message: string; created_at: string } | null;
+  if (!a || !isFresh(a.created_at)) return [];
+  const to = Deno.env.get('MODERATION_EMAIL') || 'support@jointeamin.com';
+  const appUrl = Deno.env.get('APP_URL');
+  const link = appUrl ? `${appUrl.replace(/\/$/, '')}/admin/appeals` : null;
+  const heading = `New appeal against a ${a.sanction_kind}`;
+  const lines = [`Appeal: ${clip(a.message, 1000)}`, 'Please review it within 24 hours.'];
+  const text = [heading, '', ...lines, '', link ? `Review: ${link}` : 'Review it in the admin dashboard.'].join('\n');
+  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
+<h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
+${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
+${link ? `<p><a href="${escapeHtml(link)}">Open appeals</a></p>` : '<p>Review it in the admin dashboard.</p>'}</div>`;
+  return [{ to, subject: `TeamIn appeal (${a.sanction_kind})`, text, html }];
+}
+
+/** Tells the person how their appeal was decided, with the moderator's response. */
+async function buildAppealDecision(appealId: string): Promise<Outgoing> {
+  const none: Outgoing = { push: [], emails: [] };
+  const { data } = await supabase.from('moderation_appeals').select('user_id, status, response, resolved_at').eq('id', appealId).maybeSingle();
+  const a = data as { user_id: string; status: string; response: string | null; resolved_at: string | null } | null;
+  if (!a || a.status === 'open' || !isFresh(a.resolved_at)) return none;
+  const overturned = a.status === 'overturned';
+  const title = overturned ? 'Your appeal was accepted' : 'Your appeal was reviewed';
+  const body = overturned ? 'Your account is back to normal.' : 'The decision stays in place.';
+  const lines = [body, ...(a.response ? [`From the moderator: ${a.response}`] : [])];
+  return toPerson(a.user_id, title, body, lines, '/me');
+}
+
 /** The Resend key. This project stores it as RESEND_API_KEY_TEAM_IN; the generic name also works. */
 function resendKey(): string | undefined {
   return Deno.env.get('RESEND_API_KEY_TEAM_IN') || Deno.env.get('RESEND_API_KEY') || undefined;
@@ -538,7 +603,14 @@ Deno.serve(async (req) => {
     if (input.event === 'report_filed') {
       return Response.json({ sent: 0, emailed: await sendEmails(await buildReportAlert(input)) });
     }
-    if (input.event === 'report_resolved') {
+    if (input.event === 'appeal_filed') {
+      return Response.json({ sent: 0, emailed: await sendEmails(await buildAppealAlert(input.payload.id)) });
+    }
+    if (input.event === 'sanction' || input.event === 'appeal_resolved') {
+      const out = input.event === 'sanction' ? await buildSanctionNotice(input.payload.id) : await buildAppealDecision(input.payload.id);
+      messages = out.push;
+      emailed = await sendEmails(out.emails);
+    } else if (input.event === 'report_resolved') {
       const out = await buildReportFeedback(input);
       messages = out.push;
       emailed = await sendEmails(out.emails);

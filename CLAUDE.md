@@ -493,3 +493,17 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Dashboard shell: `app/admin/_layout.tsx` (staff gate → `AdminMfaGate` enroll/verify → 30-minute idle lock, sidebar
   from `layout.sidebarBreakpoint`, Ctrl+K `AdminSearch` over `admin_search()`). Lists use `components/DataTable`
   (filter, sort, pages, CSV via `lib/csv.ts`, which defuses spreadsheet formulas).
+
+## Safety center notes (admin phase 2)
+
+- Design: `docs/safety-center-design.md`. Queue: `admin_safety_queue()` (staff; message + content reports in one shape
+  with due = filed + 24 h, assignee, history counts, evidence) behind `app/admin/reports.tsx` (keyboard J/K/A/D/R/S/B).
+- Evidence: `report_evidence`, written by AFTER INSERT triggers on both report tables, staff-only; member reports keep only
+  the public name and photo. Cascades with the report.
+- Suspensions: `profiles.suspended_until/suspended_at/sanction_message`; `assert_not_banned` refuses posting
+  (`account_suspended`). `sanction_message` is shown to the person: use `SANCTION_MESSAGES` (lib/adminSafety.ts), never a
+  report quote. The person sees it via `my_sanction()` on Me (`components/SanctionCard`).
+- Appeals: `moderation_appeals`, one per sanction start; `submit_appeal()` (caller only) and `resolve_appeal()` (staff;
+  overturn clears the sanction). notify events `sanction`, `appeal_filed` (moderation inbox), `appeal_resolved`.
+- Word filter screen: `admin_list_terms / admin_upsert_term / admin_set_term_active / admin_test_text`; terms are never
+  deleted (`active`). Counting blocked posts isn't possible inside the failing transaction; deferred.

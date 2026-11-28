@@ -22,9 +22,15 @@ export function isTermsRequiredError(e: unknown): boolean {
   return code === 'P0021' || message.includes('terms_not_accepted');
 }
 
+export const SUSPENDED_TEXT = 'Your account is suspended, so you can’t post right now. See Me for details and to appeal.';
+export const BANNED_TEXT = 'Your account was banned, so you can’t post. See Me for details and to appeal.';
+
 /** The moderation message for this error, or null when it's some other failure. */
 export function moderationErrorText(e: unknown): string | null {
   if (isObjectionableError(e)) return OBJECTIONABLE_TEXT;
   if (isTermsRequiredError(e)) return TERMS_REQUIRED_TEXT;
+  const { message } = codeAndMessage(e);
+  if (message.includes('account_suspended')) return SUSPENDED_TEXT;
+  if (message.includes('account_banned')) return BANNED_TEXT;
   return null;
 }

@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
-import { AppearancePicker, AppText, Avatar, Button, Card, Screen, SettingsGroup, SettingsRow, TextSizePicker, Toggle } from '@/components';
+import { AppearancePicker, AppText, Avatar, Button, Card, Screen, SettingsGroup, SettingsRow, SanctionCard, TextSizePicker, Toggle } from '@/components';
 import { imageUploadErrorText } from '@/lib/imageUpload';
 import { uploadAvatar } from '@/lib/profile';
 import { usePushPreference } from '@/lib/pushPreference';
@@ -68,6 +68,8 @@ export default function MeScreen() {
   return (
     <Screen background="secondary">
       <ProfileHeader />
+
+      {isSupabaseConfigured ? <SanctionCard /> : null}
 
       <SettingsGroup label="Profile">
         <SettingsRow icon="person-circle-outline" label="View my profile" onPress={() => router.push({ pathname: '/profile/[id]', params: { id: user.id } })} />
