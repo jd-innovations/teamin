@@ -5,7 +5,7 @@
  */
 import type { TermsSection } from '@/lib/terms';
 
-export const PRIVACY_UPDATED = 'November 27, 2026';
+export const PRIVACY_UPDATED = 'November 28, 2026';
 
 export const PRIVACY_POLICY: TermsSection[] = [
   {
@@ -46,6 +46,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
     bullets: [
       'To provide TeamIn: show your groups, schedules, chats and listings to the people they are shared with.',
       'To send notifications and, if push can’t reach you, email updates you can turn off.',
+      'To send service announcements about TeamIn, and offers and news only if you turn on Offers and news in Me. Every promotional email has an unsubscribe link.',
       'To keep TeamIn safe: review reports, remove content that breaks our rules, filter objectionable words, prevent abuse with rate limits, and enforce bans.',
       'To answer support requests.',
     ],
@@ -87,6 +88,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
     bullets: [
       'Your account information is kept while your account is open.',
       'Weather lookups are cached for up to a day without your identity.',
+      'A record of each notification we send you (type, push or email, delivered or failed) is kept for 90 days to check delivery.',
       'When you delete your account, we delete your sign-in, profile, details, directory entry, photos, listings, messages, reports you filed and other content you added, and remove you from your groups. Groups where you were the only member are deleted; in other groups another member becomes admin and the events you created stay with the group.',
       'Our hosting providers keep backups and technical logs for a limited time before they are deleted.',
     ],

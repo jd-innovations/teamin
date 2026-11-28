@@ -2,7 +2,7 @@ import { Link, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, HomeMessagesButton, HomeWeatherCard, Screen } from '@/components';
+import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeMessagesButton, HomeWeatherCard, Screen } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
@@ -45,6 +45,8 @@ export default function HomeScreen() {
         </AppText>
         <HomeMessagesButton />
       </View>
+
+      <HomeBanner />
 
       <View style={{ marginBottom: theme.space[7] }}>
         <HomeWeatherCard />

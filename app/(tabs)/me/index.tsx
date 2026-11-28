@@ -15,7 +15,7 @@ import { useGroups } from '@/lib/groups';
 import { useSession, isStaffRole } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useLiveActivity } from '@/lib/liveActivity';
-import { loadEmailEnabled, saveEmailEnabled } from '@/lib/teamTools';
+import { loadEmailEnabled, loadMarketingOptIn, saveEmailEnabled, saveMarketingOptIn } from '@/lib/teamTools';
 import { useWallet } from '@/lib/wallet';
 import { useTheme } from '@/theme';
 
@@ -44,6 +44,7 @@ export default function MeScreen() {
   const pushPref = usePushPreference();
   const router = useRouter();
   const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
+  const [offers, setOffers] = useState<boolean | null>(null);
   const live = useLiveActivity();
 
   useEffect(() => {
@@ -52,6 +53,9 @@ export default function MeScreen() {
     loadEmailEnabled(user.id)
       .then((v) => active && setEmailEnabled(v))
       .catch(() => active && setEmailEnabled(true));
+    loadMarketingOptIn(user.id)
+      .then((v) => active && setOffers(v))
+      .catch(() => active && setOffers(false));
     return () => {
       active = false;
     };
@@ -63,6 +67,14 @@ export default function MeScreen() {
     haptics.selection();
     setEmailEnabled(next);
     saveEmailEnabled(user.id, next).catch(() => setEmailEnabled(!next));
+  }
+
+  function toggleOffers() {
+    if (offers === null) return;
+    const next = !offers;
+    haptics.selection();
+    setOffers(next);
+    saveMarketingOptIn(user.id, next).catch(() => setOffers(!next));
   }
 
   return (
@@ -128,6 +140,25 @@ export default function MeScreen() {
               </AppText>
             </View>
             <Toggle on={emailEnabled === true} />
+          </Pressable>
+        ) : null}
+        {isSupabaseConfigured ? (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: offers === true, disabled: offers === null }}
+            accessibilityLabel="Offers and news"
+            onPress={toggleOffers}
+            disabled={offers === null}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
+          >
+            <Ionicons name={offers ? 'pricetag' : 'pricetag-outline'} size={theme.space[6]} color={theme.color.icon.secondary} />
+            <View style={{ flex: 1 }}>
+              <AppText>Offers and news</AppText>
+              <AppText variant="caption" color="secondary">
+                Occasional deals from partners and TeamIn news, by push or email. Off unless you turn it on.
+              </AppText>
+            </View>
+            <Toggle on={offers === true} />
           </Pressable>
         ) : null}
         {live.supported ? (

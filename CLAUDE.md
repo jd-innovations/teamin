@@ -507,3 +507,21 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   overturn clears the sanction). notify events `sanction`, `appeal_filed` (moderation inbox), `appeal_resolved`.
 - Word filter screen: `admin_list_terms / admin_upsert_term / admin_set_term_active / admin_test_text`; terms are never
   deleted (`active`). Counting blocked posts isn't possible inside the failing transaction; deferred.
+
+## Messages notes (admin phase 4: broadcasts, banners, notification log)
+
+- Design: `docs/messages-design.md`. `broadcasts` (admin only; `app.broadcast_guard` keeps clients to draft / scheduled /
+  cancelled and locks sent content). Send: `admin_send_broadcast` → status queued → `app.notify('broadcast')`; scheduled
+  ones are queued by the `broadcast-scheduler` cron job (every minute). The notify function claims a broadcast once
+  (`broadcast_claim`), sends push then email in batches, checks for Stop between batches, and records counts
+  (`broadcast_finish`). Test sends go only to the admin (`admin_test_broadcast`).
+- Audience and consent: `app.broadcast_audience` (banned people and accounts without sign-in excluded; push and email
+  settings respected). Promotions need `user_settings.marketing_opt_in` (Me → Offers and news, off by default) and, for
+  email, `app_settings.mailing_address` (admin-only, set on the Broadcasts page, never in code). Promotional email has
+  an unsubscribe link (`unsubscribe` edge function, verify_jwt off, HMAC token with the notify secret; vercel.json
+  rewrites `/unsubscribe/<token>`) plus List-Unsubscribe headers.
+- Links in broadcasts and banners must be in-app paths (`/...`, not `//`), enforced in the database and `isInAppLink`.
+- `notification_log`: every push (Expo ticket result) and email (Resend batch result) from notify, tagged by event, kept
+  90 days (`notification-log-prune` job from migration 20260930000007). Pushes carry `_user` for the log; it's stripped
+  before sending.
+- `app_banners`: members read current ones; `components/HomeBanner` shows the newest on Home, dismissible per device.

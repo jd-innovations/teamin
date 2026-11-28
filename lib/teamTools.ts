@@ -294,6 +294,22 @@ export async function saveEmailEnabled(userId: string, enabled: boolean): Promis
   if (error) throw error;
 }
 
+// "Offers and news" (promotional broadcasts, docs/messages-design.md): off until the person turns it on.
+
+export async function loadMarketingOptIn(userId: string): Promise<boolean> {
+  const { data, error } = await client().from('user_settings').select('marketing_opt_in').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return (data as { marketing_opt_in: boolean } | null)?.marketing_opt_in ?? false;
+}
+
+export async function saveMarketingOptIn(userId: string, enabled: boolean): Promise<void> {
+  const now = new Date().toISOString();
+  const { error } = await client()
+    .from('user_settings')
+    .upsert({ user_id: userId, marketing_opt_in: enabled, marketing_opt_in_at: enabled ? now : null, updated_at: now });
+  if (error) throw error;
+}
+
 // Errors ---------------------------------------------------------------------------------------
 
 /** User copy for a failed group-file upload. */

@@ -9,7 +9,7 @@ import { isStaffRole, useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useTheme } from '@/theme';
 
-type Href = '/admin' | '/admin/reports' | '/admin/appeals' | '/admin/filter' | '/admin/directory' | '/admin/users' | '/admin/groups' | '/admin/listings' | '/admin/offers' | '/admin/codes' | '/admin/activity' | '/admin/security';
+type Href = '/admin' | '/admin/broadcasts' | '/admin/banners' | '/admin/notifications' | '/admin/reports' | '/admin/appeals' | '/admin/filter' | '/admin/directory' | '/admin/users' | '/admin/groups' | '/admin/listings' | '/admin/offers' | '/admin/codes' | '/admin/activity' | '/admin/security';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 interface NavItem {
@@ -32,6 +32,14 @@ const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   { section: 'People', items: [{ href: '/admin/users', label: 'Users', icon: 'person-outline' }] },
+  {
+    section: 'Messages',
+    items: [
+      { href: '/admin/broadcasts', label: 'Broadcasts', icon: 'paper-plane-outline', adminOnly: true },
+      { href: '/admin/banners', label: 'Banners', icon: 'megaphone-outline', adminOnly: true },
+      { href: '/admin/notifications', label: 'Notification log', icon: 'notifications-outline', adminOnly: true },
+    ],
+  },
   {
     section: 'Community',
     items: [
