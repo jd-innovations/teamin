@@ -34,3 +34,14 @@ export const supabase: SupabaseClient | null =
     : null;
 
 export const isSupabaseConfigured = supabase !== null;
+
+/**
+ * A short-lived auth client that keeps its session in memory only. Used to check an emailed code and set a
+ * password without touching the app's stored session (docs/password-sign-in-design.md).
+ */
+export function createSetupAuthClient(): SupabaseClient | null {
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'teamin-password-setup' },
+  });
+}

@@ -165,6 +165,7 @@ function ThemedNavigator() {
           <Stack.Screen name="settings/privacy" options={{ title: 'Privacy & Safety' }} />
           <Stack.Screen name="settings/help" options={{ title: 'Help & Support' }} />
           <Stack.Screen name="settings/calendar" options={{ title: 'Calendar sync' }} />
+          <Stack.Screen name="settings/password" options={{ title: 'Password' }} />
           <Stack.Screen name="groups/[id]" options={{ title: 'Group' }} />
           <Stack.Screen name="groups/create" options={{ title: 'New group', presentation: 'modal' }} />
           <Stack.Screen name="groups/join" options={{ title: 'Join a group', presentation: 'modal' }} />

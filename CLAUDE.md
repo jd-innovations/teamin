@@ -217,8 +217,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - `lib/session.tsx`: Supabase Auth session + `current_profile()` RPC for role/ban state. Sign in with
   Apple = `expo-apple-authentication` + `signInWithIdToken` on iOS, `signInWithOAuth` on web. Without a
   configured Supabase project the provider still returns the mock user.
-- Root layout uses `Stack.Protected` to wall the app behind `app/sign-in.tsx`. The email/password form
-  there is `__DEV__` only. A dev user exists in this project (same UUID as the old mock user, so seeded
+- Root layout uses `Stack.Protected` to wall the app behind `app/sign-in.tsx`. Email + password is a
+  regular option there since 2026-11-29 (see Password accounts notes). A dev user exists in this project (same UUID as the old mock user, so seeded
   data stays attached); its password is kept outside the repo.
 - Sessions persist via `lib/storage` (SecureStore chunked above 2 KB on iOS; localStorage on web).
 - `lib/settingsSync.ts` hydrates theme/font scale from `user_settings` on sign-in and upserts changes.
@@ -525,3 +525,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   90 days (`notification-log-prune` job from migration 20260930000007). Pushes carry `_user` for the log; it's stripped
   before sending.
 - `app_banners`: members read current ones; `components/HomeBanner` shows the newest on Home, dismissible per device.
+
+## Password accounts notes
+
+- Design: `docs/password-sign-in-design.md`. Sign-in screen has Email code | Password (`components/PasswordSignIn.tsx`);
+  Me → Password is `app/settings/password.tsx`. Never call `supabase.auth.signUp`: a password is set only after an emailed
+  code proves the inbox (`signInWithOtp` → `setPasswordWithCode`, which verifies and calls `updateUser` on the in-memory
+  `createSetupAuthClient()`, then signs other devices out). Creating an account, forgot password and adding a password to
+  a code/Apple account are that one flow.
+- Backstop trigger `auth_users_drop_unverified_password` (migration 20261001000001) clears a password stored before the
+  email was confirmed by an emailed token. Admin-created, auto-confirmed users (the App Review demo account) keep theirs.
+- Rules in `lib/passwordRules.ts` (8–72, a letter and a number) must match Auth → Providers → Email; leaked password
+  protection is on there. Error text never reveals whether an email has an account.

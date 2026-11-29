@@ -1,8 +1,10 @@
 import type { Session } from '@supabase/supabase-js';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { supabase } from '@/lib/supabase';
+import { codeErrorText, newPasswordErrorText, signInErrorText } from '@/lib/passwordRules';
+import { createSetupAuthClient, supabase } from '@/lib/supabase';
 import { TERMS_VERSION } from '@/lib/terms';
 
 /**
@@ -29,6 +31,7 @@ export interface SessionUser {
 }
 
 export type SignInResult = { ok: true } | { ok: false; message: string };
+export type SetPasswordResult = { ok: true } | { ok: false; stage: 'code' | 'password'; message: string };
 
 interface SessionContextValue {
   user: SessionUser;
@@ -36,8 +39,14 @@ interface SessionContextValue {
   /** False until the persisted session has been checked. */
   isReady: boolean;
   signInWithApple: () => Promise<SignInResult>;
-  /** Development-only email/password sign-in; hidden in production builds. */
+  /** Email + password sign-in (docs/password-sign-in-design.md). */
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
+  /**
+   * Sets a password after checking the code from sendEmailCode: creates the account, resets a forgotten password, or
+   * adds a password to a code/Apple account. Signs other devices out. With `signIn`, signs this device in afterwards.
+   * `stage` says which step failed, so a refused password can be retried without a new code.
+   */
+  setPasswordWithCode: (email: string, code: string, password: string, signIn: boolean) => Promise<SetPasswordResult>;
   /** Email code sign-in: send a 6-digit code, then verify it. */
   sendEmailCode: (email: string) => Promise<SignInResult>;
   verifyEmailCode: (email: string, code: string) => Promise<SignInResult>;
@@ -186,9 +195,49 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithPassword = useCallback(async (email: string, password: string): Promise<SignInResult> => {
     if (!supabase) return { ok: true };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return error ? { ok: false, message: error.message } : { ok: true };
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    return error ? { ok: false, message: signInErrorText(error) } : { ok: true };
   }, []);
+
+  // The verified throwaway session, kept so a refused password can be retried without a new code.
+  const setup = useRef<{ email: string; client: SupabaseClient } | null>(null);
+
+  const setPasswordWithCode = useCallback(
+    async (email: string, code: string, password: string, signIn: boolean): Promise<SetPasswordResult> => {
+      if (!supabase) return { ok: true };
+      const address = email.trim().toLowerCase();
+      let current = setup.current?.email === address ? setup.current : null;
+      if (!current) {
+        const client = createSetupAuthClient();
+        if (!client) return { ok: true };
+        const { error } = await client.auth.verifyOtp({ email: address, token: code.trim(), type: 'email' });
+        if (error) return { ok: false, stage: 'code', message: codeErrorText(error) };
+        current = { email: address, client };
+        setup.current = current;
+      }
+      const { error: pwError } = await current.client.auth.updateUser({ password });
+      if (pwError) {
+        // An expired throwaway session needs a fresh code.
+        if ((pwError as { status?: number }).status === 401) {
+          setup.current = null;
+          return { ok: false, stage: 'code', message: 'That took too long. Request a new code.' };
+        }
+        return { ok: false, stage: 'password', message: newPasswordErrorText(pwError) };
+      }
+      setup.current = null;
+      // Every other device signs out, then the throwaway session ends. From Me (already signed in), "others" is
+      // sent by this device's session so it stays signed in.
+      if (signIn) await current.client.auth.signOut({ scope: 'others' }).catch(() => undefined);
+      await current.client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      if (!signIn) await supabase.auth.signOut({ scope: 'others' }).catch(() => undefined);
+      if (signIn) {
+        const { error } = await supabase.auth.signInWithPassword({ email: address, password });
+        if (error) return { ok: false, stage: 'password', message: 'Your password is saved. Sign in with it now.' };
+      }
+      return { ok: true };
+    },
+    [],
+  );
 
   /**
    * Email code sign-in, step 1: sends a 6-digit code. Creates the account on first use, and answers
@@ -248,6 +297,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       isReady,
       signInWithApple,
       signInWithPassword,
+      setPasswordWithCode,
       sendEmailCode,
       verifyEmailCode,
       signOut,
@@ -256,7 +306,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       termsAccepted: termsVersion >= TERMS_VERSION,
       acceptTerms,
     }),
-    [user, session, isReady, signInWithApple, signInWithPassword, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile, termsVersion, acceptTerms],
+    [user, session, isReady, signInWithApple, signInWithPassword, setPasswordWithCode, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile, termsVersion, acceptTerms],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

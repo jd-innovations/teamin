@@ -6,6 +6,7 @@ export { Card, type CardProps } from './Card';
 export { Screen, type ScreenProps } from './Screen';
 export { SanctionCard } from './SanctionCard';
 export { HomeBanner } from './HomeBanner';
+export { PasswordSignIn, SetPasswordFlow } from './PasswordSignIn';
 export { OptionList, type OptionListProps, type Option } from './OptionList';
 export { HeaderButton, type HeaderButtonProps } from './HeaderButton';
 export { PlaceholderScreen, type PlaceholderScreenProps } from './PlaceholderScreen';

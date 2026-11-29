@@ -183,6 +183,7 @@ export default function MeScreen() {
           </Pressable>
         ) : null}
         {isSupabaseConfigured ? <SettingsRow icon="calendar-outline" label="Calendar sync" onPress={() => router.push('/settings/calendar')} /> : null}
+        {isSupabaseConfigured && user.email ? <SettingsRow icon="key-outline" label="Password" onPress={() => router.push('/settings/password')} /> : null}
         <AppearancePicker />
         <TextSizePicker />
       </SettingsGroup>

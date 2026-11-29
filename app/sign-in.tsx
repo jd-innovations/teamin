@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, Screen, TextField } from '@/components';
+import { AppText, Button, Card, PasswordSignIn, Screen, TextField } from '@/components';
 import { haptics } from '@/lib/haptics';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
@@ -124,33 +124,67 @@ function EmailCodeSignIn({ disabled }: { disabled: boolean }) {
   );
 }
 
+/** Email code or password: two options side by side. */
+function MethodSwitch({ value, onChange }: { value: 'code' | 'password'; onChange: (v: 'code' | 'password') => void }) {
+  const theme = useTheme();
+  const options: { id: 'code' | 'password'; label: string }[] = [
+    { id: 'code', label: 'Email code' },
+    { id: 'password', label: 'Password' },
+  ];
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: 'row', padding: theme.space[1], gap: theme.space[1], borderRadius: theme.radius.md, backgroundColor: theme.color.surface.sunken }}
+    >
+      {options.map((o) => {
+        const selected = o.id === value;
+        return (
+          <Pressable
+            key={o.id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => {
+              haptics.selection();
+              onChange(o.id);
+            }}
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: theme.layout.minTouchTarget - theme.space[2],
+              borderRadius: theme.radius.sm,
+              backgroundColor: selected ? theme.color.surface.elevated : 'transparent',
+              borderWidth: theme.borderWidth.thin,
+              borderColor: selected ? theme.color.border.subtle : 'transparent',
+            }}
+          >
+            <AppText variant={selected ? 'bodyStrong' : 'body'} color={selected ? 'primary' : 'secondary'}>
+              {o.label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /**
- * Sign-in wall: Sign in with Apple, or a one-time code by email (for people without an Apple
- * device). The email/password form is a development aid hidden in release builds.
+ * Sign-in wall: Sign in with Apple, a one-time code by email, or email + password
+ * (docs/password-sign-in-design.md).
  */
 export default function SignInScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { signInWithApple, signInWithPassword } = useSession();
-  const [busy, setBusy] = useState<'apple' | 'password' | null>(null);
+  const { signInWithApple } = useSession();
+  const [busy, setBusy] = useState<'apple' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showDev, setShowDev] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [method, setMethod] = useState<'code' | 'password'>('code');
 
   async function onApple() {
     setBusy('apple');
     setError(null);
     const result = await signInWithApple();
     if (!result.ok && result.message) setError(result.message);
-    setBusy(null);
-  }
-
-  async function onPassword() {
-    setBusy('password');
-    setError(null);
-    const result = await signInWithPassword(email.trim(), password);
-    if (!result.ok) setError(result.message);
     setBusy(null);
   }
 
@@ -203,7 +237,8 @@ export default function SignInScreen() {
           </AppText>
           <View style={{ flex: 1, height: theme.borderWidth.thin, backgroundColor: theme.color.border.subtle }} />
         </View>
-        <EmailCodeSignIn disabled={busy !== null} />
+        <MethodSwitch value={method} onChange={setMethod} />
+        {method === 'code' ? <EmailCodeSignIn disabled={busy !== null} /> : <PasswordSignIn disabled={busy !== null} />}
 
         <AppText variant="caption" color="tertiary" align="center">
           By continuing you agree to the{' '}
@@ -218,22 +253,6 @@ export default function SignInScreen() {
         </AppText>
       </Card>
 
-      {__DEV__ ? (
-        <View style={{ marginTop: theme.space[6] }}>
-          {showDev ? (
-            <Card style={{ gap: theme.space[4] }}>
-              <AppText variant="label" color="secondary">
-                DEVELOPMENT SIGN-IN
-              </AppText>
-              <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" />
-              <TextField label="Password" value={password} onChangeText={setPassword} secureTextEntry />
-              <Button label="Sign in" variant="secondary" onPress={() => void onPassword()} loading={busy === 'password'} disabled={!email || !password} />
-            </Card>
-          ) : (
-            <Button label={`Developer sign-in (${Platform.OS})`} variant="ghost" onPress={() => setShowDev(true)} />
-          )}
-        </View>
-      ) : null}
     </Screen>
   );
 }

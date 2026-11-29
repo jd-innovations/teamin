@@ -5,7 +5,7 @@
  */
 import type { TermsSection } from '@/lib/terms';
 
-export const PRIVACY_UPDATED = 'November 28, 2026';
+export const PRIVACY_UPDATED = 'November 29, 2026';
 
 export const PRIVACY_POLICY: TermsSection[] = [
   {
@@ -20,7 +20,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
   {
     title: 'Information you give us',
     bullets: [
-      'Account: your email address, or your Apple ID sign-in (Apple may give us a private relay address and your name).',
+      'Account: your email address, or your Apple ID sign-in (Apple may give us a private relay address and your name). If you set a password, only a one-way hash of it is stored by our sign-in provider; we never see it.',
       'Profile: display name, photo, and optional about, city and sports.',
       'Groups and schedules: groups you create or join, your role, events you create, RSVPs and guests, attendance, scores, sign-up slots, announcements and files shared with a group.',
       'Messages: chat messages, photos, meet-up spots, reactions and read receipts. Photos are re-encoded before upload so location metadata (EXIF) is removed.',
