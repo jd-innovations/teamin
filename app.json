@@ -83,7 +83,8 @@
           "groupIdentifier": "group.com.jdinnovations.teamjoined"
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

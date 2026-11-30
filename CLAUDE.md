@@ -528,7 +528,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 
 ## Password accounts notes
 
-- Design: `docs/password-sign-in-design.md`. Sign-in screen has Email code | Password (`components/PasswordSignIn.tsx`);
+- Design: `docs/password-sign-in-design.md`. Sign-in screen (`app/sign-in.tsx`): Sign in / Sign up (bottom link), Apple, Google,
+  email + Continue → code, "Use my password instead", and for Sign up an optional password step (`components/SetPasswordFlow.tsx`);
   Me → Password is `app/settings/password.tsx`. Never call `supabase.auth.signUp`: a password is set only after an emailed
   code proves the inbox (`signInWithOtp` → `setPasswordWithCode`, which verifies and calls `updateUser` on the in-memory
   `createSetupAuthClient()`, then signs other devices out). Creating an account, forgot password and adding a password to
@@ -537,3 +538,19 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   email was confirmed by an emailed token. Admin-created, auto-confirmed users (the App Review demo account) keep theirs.
 - Rules in `lib/passwordRules.ts` (8–72, a letter and a number) must match Auth → Providers → Email; leaked password
   protection is on there. Error text never reveals whether an email has an account.
+- Google: `signInWithGoogle` (Supabase OAuth + PKCE). iOS uses `expo-web-browser`'s auth session (native module from build
+  1.0.4) with redirect `teamjoined://auth-callback`; web redirects to the
+  origin. `useGoogleSignIn()` shows the button only when the module exists and Supabase's public /auth/v1/settings says
+  Google is on, so it appears by itself once the provider is configured. The client ID/secret live only in Supabase. `assets/google-g.svg` is Google's mark
+  (the one place brand hex colors are allowed).
+
+## Lessons notes (marketplace coaching)
+
+- Design: `docs/lessons-design.md`. A lesson is a `listings` row with `kind = 'lesson'` plus lesson columns (checked by
+  `listings_kind_fields`); labels, price text and form checks in `lib/lessons.ts`. Marketplace has a Gear | Lessons switch
+  (`filter.kind`; `/marketplace?kind=lesson` opens it); `/listings/create?kind=lesson` preselects it. `ListingForm` handles
+  both kinds; the kind is fixed after posting (insert-only grant plus `app.listing_before_edit`).
+- Lessons pause (status `pending`, label via `statusLabel`) and are never "sold"; `make_offer` refuses them. Lesson chats show
+  `components/LessonSafetyCard` (compact). Report category `child_safety` is due in 2 hours in `admin_safety_queue`.
+- Terms version 2 (lessons). `accept_terms` takes the current or next version; `20261002000003_terms_v2.sql` makes 2 current
+  and is applied after the app update ships.

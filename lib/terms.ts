@@ -5,8 +5,8 @@
  * Changing the meaning of these terms: bump TERMS_VERSION here and app.current_terms_version() in a
  * migration, so everyone is asked to accept again.
  */
-export const TERMS_VERSION = 1;
-export const TERMS_UPDATED = 'November 27, 2026';
+export const TERMS_VERSION = 2;
+export const TERMS_UPDATED = 'November 30, 2026';
 export const SUPPORT_EMAIL = 'support@jointeamin.com';
 
 export interface TermsSection {
@@ -59,6 +59,16 @@ export const COMMUNITY_GUIDELINES: TermsSection[] = [
     ],
   },
   {
+    title: 'Lessons and coaching',
+    paragraphs: ['Anyone offering lessons on TeamIn must be 18 or older and must:'],
+    bullets: [
+      'Describe their experience, prices and what a lesson includes honestly. Don’t claim certifications or background checks you don’t have.',
+      'Coach in public places such as courts, fields and facilities, and welcome a parent or guardian at lessons with anyone under 18.',
+      'Keep messages with young players appropriate and include their parent or guardian.',
+      'Never ask for payment for lessons that haven’t happened yet beyond what was clearly agreed.',
+    ],
+  },
+  {
     title: 'Protect privacy',
     bullets: [
       'Don’t share someone else’s personal information (address, phone number, photos of minors) without permission.',
@@ -78,7 +88,7 @@ export const TERMS_OF_USE: TermsSection[] = [
   {
     title: '1. Agreement',
     paragraphs: [
-      'TeamIn is an app for sports groups: schedules, chat, a gear marketplace and a player and coach directory. By creating an account or using TeamIn you agree to these Terms of Use and the Community Guidelines above. If you don’t agree, don’t use TeamIn.',
+      'TeamIn is an app for sports groups: schedules, chat, a marketplace for gear and lessons, and a player and coach directory. By creating an account or using TeamIn you agree to these Terms of Use and the Community Guidelines above. If you don’t agree, don’t use TeamIn.',
     ],
   },
   {
@@ -115,6 +125,8 @@ export const TERMS_OF_USE: TermsSection[] = [
     title: '7. Marketplace',
     paragraphs: [
       'Marketplace sales are between buyers and sellers. TeamIn isn’t a party to them, doesn’t handle payments, and doesn’t guarantee items, listings or users. Follow the marketplace rules and local laws.',
+      'Lessons are arranged between coaches and the people who book them. TeamIn doesn’t employ, vet, background-check, insure or recommend coaches, isn’t a party to lesson arrangements and doesn’t handle payments. Coaches are responsible for any licenses, insurance and taxes their work requires. Parents and guardians decide whether a coach is right for their child.',
+      'Report any safety concern involving a minor right away. We review those reports first and may remove listings and ban accounts immediately.',
     ],
   },
   {

@@ -5,7 +5,8 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 
 import { sizedImageUrl } from '@/lib/imageSize';
-import { CONDITION_LABEL, STATUS_LABEL, formatPrice, type Listing } from '@/lib/listings';
+import { LESSON_FORMAT_LABEL, LESSON_MODE_LABEL, lessonPriceText, lessonSummary } from '@/lib/lessons';
+import { CONDITION_LABEL, categoryLabel, formatPrice, listingPriceText, statusLabel, type Listing } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -25,13 +26,17 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
   const theme = useTheme();
   const cover = listing.imageUrls[0];
   // Browse shows active and pending; anything else gets a tag (e.g. on My listings).
-  const tag = listing.status === 'active' ? null : STATUS_LABEL[listing.status].toUpperCase();
+  const tag = listing.status === 'active' ? null : statusLabel(listing).toUpperCase();
+  const lesson = listing.lesson;
+  const price = listingPriceText(listing);
+  const badge = lesson ? LESSON_FORMAT_LABEL[lesson.format] : listing.condition ? CONDITION_LABEL[listing.condition] : null;
+  const place = lesson && lesson.mode === 'online' ? LESSON_MODE_LABEL.online : listing.locationText || categoryLabel(listing.categoryName, listing.kind);
 
   return (
     <Link href={{ pathname: '/listings/[id]', params: { id: listing.id } }} asChild>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${listing.title}, ${formatPrice(listing.priceCents)}, ${listing.categoryName}${tag ? `, ${tag.toLowerCase()}` : ''}`}
+        accessibilityLabel={`${lesson ? 'Lesson: ' : ''}${listing.title}, ${price}, ${categoryLabel(listing.categoryName, listing.kind)}${tag ? `, ${tag.toLowerCase()}` : ''}`}
       >
         {({ pressed }) => (
           <Card padded={false} style={{ opacity: pressed ? theme.opacity.pressed : 1 }}>
@@ -39,7 +44,7 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
               {cover ? (
                 <Image source={{ uri: sizedImageUrl(cover, 'thumb') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} accessibilityIgnoresInvertColors />
               ) : (
-                <Ionicons name="image-outline" size={theme.space[9]} color={theme.color.icon.disabled} />
+                <Ionicons name={lesson ? 'school-outline' : 'image-outline'} size={theme.space[9]} color={theme.color.icon.disabled} />
               )}
               {tag ? (
                 <View
@@ -57,7 +62,7 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
                     {tag}
                   </AppText>
                 </View>
-              ) : (
+              ) : badge ? (
                 <View
                   style={{
                     position: 'absolute',
@@ -70,10 +75,10 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
                   }}
                 >
                   <AppText variant="caption" color="inverse">
-                    {CONDITION_LABEL[listing.condition].toUpperCase()}
+                    {badge.toUpperCase()}
                   </AppText>
                 </View>
-              )}
+              ) : null}
               {onToggleFavorite ? (
                 <Pressable
                   accessibilityRole="button"
@@ -102,12 +107,17 @@ export function ListingCard({ listing, isFavorited = false, onToggleFavorite }: 
               ) : null}
             </View>
             <View style={{ padding: theme.space[4], gap: theme.space[1] }}>
-              <AppText variant="bodyStrong">{formatPrice(listing.priceCents)}</AppText>
+              <AppText variant="bodyStrong">{price}</AppText>
               <AppText numberOfLines={2}>{listing.title}</AppText>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
-                <Ionicons name="location-outline" size={theme.space[4]} color={theme.color.icon.secondary} />
+              {lesson ? (
                 <AppText variant="bodySmall" color="secondary" numberOfLines={1}>
-                  {listing.locationText || listing.categoryName}
+                  {lessonSummary(lesson)}
+                </AppText>
+              ) : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
+                <Ionicons name={lesson?.mode === 'online' ? 'videocam-outline' : 'location-outline'} size={theme.space[4]} color={theme.color.icon.secondary} />
+                <AppText variant="bodySmall" color="secondary" numberOfLines={1}>
+                  {place}
                 </AppText>
               </View>
             </View>

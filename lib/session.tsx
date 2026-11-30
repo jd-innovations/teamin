@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { NATIVE_AUTH_REDIRECT, googleSignInAvailable } from '@/lib/googleSignIn';
 import { codeErrorText, newPasswordErrorText, signInErrorText } from '@/lib/passwordRules';
 import { createSetupAuthClient, supabase } from '@/lib/supabase';
 import { TERMS_VERSION } from '@/lib/terms';
@@ -39,6 +40,14 @@ interface SessionContextValue {
   /** False until the persisted session has been checked. */
   isReady: boolean;
   signInWithApple: () => Promise<SignInResult>;
+  /** Google through the system sign-in sheet (iOS) or a redirect (web). Empty message = cancelled. */
+  signInWithGoogle: () => Promise<SignInResult>;
+  /**
+   * Sign up, step 2: checks the code without signing in yet, so the optional "Add a password?" step can run first.
+   * Then finishSignUp(password or null) saves the password (if any) and signs in.
+   */
+  verifySignUpCode: (email: string, code: string) => Promise<SignInResult>;
+  finishSignUp: (password: string | null) => Promise<SignInResult>;
   /** Email + password sign-in (docs/password-sign-in-design.md). */
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
   /**
@@ -193,6 +202,38 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const signInWithGoogle = useCallback(async (): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    if (!googleSignInAvailable) return { ok: false, message: 'Update TeamIn to sign in with Google.' };
+    const failed = { ok: false as const, message: "Google sign-in didn't finish. Try again." };
+    try {
+      if (Platform.OS === 'web') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined, queryParams: { prompt: 'select_account' } },
+        });
+        return error ? failed : { ok: true };
+      }
+      // PKCE: supabase-js keeps the code verifier in this device's storage; only this app can exchange the code.
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: NATIVE_AUTH_REDIRECT, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+      });
+      if (error || !data.url) return failed;
+      const WebBrowser: typeof import('expo-web-browser') = require('expo-web-browser');
+      const result = await WebBrowser.openAuthSessionAsync(data.url, NATIVE_AUTH_REDIRECT);
+      if (result.type !== 'success') return { ok: false, message: '' };
+      const Linking: typeof import('expo-linking') = require('expo-linking');
+      const params = Linking.parse(result.url).queryParams ?? {};
+      const code = typeof params.code === 'string' ? params.code : null;
+      if (!code) return failed;
+      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+      return exchangeError ? failed : { ok: true };
+    } catch {
+      return failed;
+    }
+  }, []);
+
   const signInWithPassword = useCallback(async (email: string, password: string): Promise<SignInResult> => {
     if (!supabase) return { ok: true };
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
@@ -201,6 +242,39 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   // The verified throwaway session, kept so a refused password can be retried without a new code.
   const setup = useRef<{ email: string; client: SupabaseClient } | null>(null);
+
+  const verifySignUpCode = useCallback(async (email: string, code: string): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const address = email.trim().toLowerCase();
+    const client = createSetupAuthClient();
+    if (!client) return { ok: true };
+    const { error } = await client.auth.verifyOtp({ email: address, token: code.trim(), type: 'email' });
+    if (error) return { ok: false, message: codeErrorText(error) };
+    setup.current = { email: address, client };
+    return { ok: true };
+  }, []);
+
+  const finishSignUp = useCallback(async (password: string | null): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const current = setup.current;
+    if (!current) return { ok: false, message: 'That took too long. Go back and request a new code.' };
+    if (password) {
+      const { error } = await current.client.auth.updateUser({ password });
+      if (error) return { ok: false, message: newPasswordErrorText(error) };
+      // An existing account that used Sign up: a new password signs its other devices out.
+      await current.client.auth.signOut({ scope: 'others' }).catch(() => undefined);
+    }
+    const { data } = await current.client.auth.getSession();
+    if (!data.session) {
+      setup.current = null;
+      return { ok: false, message: 'That took too long. Go back and request a new code.' };
+    }
+    // Hand the verified session to the app's client; the throwaway one is dropped without signing out.
+    const { error } = await supabase.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
+    if (error) return { ok: false, message: "Couldn't sign you in. Try again." };
+    setup.current = null;
+    return { ok: true };
+  }, []);
 
   const setPasswordWithCode = useCallback(
     async (email: string, code: string, password: string, signIn: boolean): Promise<SetPasswordResult> => {
@@ -296,6 +370,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       isSignedIn: supabase ? session !== null && user.id !== '' : true,
       isReady,
       signInWithApple,
+      signInWithGoogle,
+      verifySignUpCode,
+      finishSignUp,
       signInWithPassword,
       setPasswordWithCode,
       sendEmailCode,
@@ -306,7 +383,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       termsAccepted: termsVersion >= TERMS_VERSION,
       acceptTerms,
     }),
-    [user, session, isReady, signInWithApple, signInWithPassword, setPasswordWithCode, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile, termsVersion, acceptTerms],
+    [user, session, isReady, signInWithApple, signInWithGoogle, verifySignUpCode, finishSignUp, signInWithPassword, setPasswordWithCode, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile, termsVersion, acceptTerms],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

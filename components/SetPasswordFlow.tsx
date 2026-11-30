@@ -13,7 +13,7 @@ import { TextField } from './TextField';
 const RESEND_SECONDS = 60;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function PasswordField({ label, value, onChangeText, isNew, onSubmit }: { label: string; value: string; onChangeText: (v: string) => void; isNew: boolean; onSubmit?: () => void }) {
+export function PasswordField({ label, value, onChangeText, isNew, onSubmit }: { label: string; value: string; onChangeText: (v: string) => void; isNew: boolean; onSubmit?: () => void }) {
   const theme = useTheme();
   const [shown, setShown] = useState(false);
   return (
@@ -50,12 +50,15 @@ export function SetPasswordFlow({
   submitLabel,
   onDone,
   disabled,
+  signInAfter = !fixedEmail,
 }: {
   /** The signed-in account's email (Me → Password). Omit on the sign-in screen. */
   fixedEmail?: string;
   submitLabel: string;
   onDone?: () => void;
   disabled?: boolean;
+  /** Sign this device in with the new password afterwards (sign-in screen). Default: when no fixedEmail. */
+  signInAfter?: boolean;
 }) {
   const theme = useTheme();
   const { sendEmailCode, setPasswordWithCode } = useSession();
@@ -100,7 +103,7 @@ export function SetPasswordFlow({
     if (problem) return fail(problem);
     setBusy(true);
     setError(null);
-    const result = await setPasswordWithCode(sentTo, code, password, !fixedEmail);
+    const result = await setPasswordWithCode(sentTo, code, password, signInAfter);
     setBusy(false);
     if (!result.ok) return fail(result.message);
     haptics.success();
@@ -152,71 +155,6 @@ export function SetPasswordFlow({
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         {fixedEmail ? <View /> : <Button label="Use another email" variant="ghost" size="sm" onPress={() => setSentTo(null)} disabled={busy} />}
         <Button label={cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'} variant="ghost" size="sm" onPress={() => void send()} disabled={busy || cooldown > 0} />
-      </View>
-    </View>
-  );
-}
-
-/** Sign-in screen password section: sign in, or create an account / reset a forgotten password with a code. */
-export function PasswordSignIn({ disabled }: { disabled: boolean }) {
-  const theme = useTheme();
-  const { signInWithPassword } = useSession();
-  const [mode, setMode] = useState<'signin' | 'create' | 'reset'>('signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function signIn() {
-    if (!EMAIL.test(email.trim()) || !password) {
-      haptics.error();
-      setError('Enter your email and password.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const result = await signInWithPassword(email, password);
-    setBusy(false);
-    if (!result.ok) {
-      haptics.error();
-      setError(result.message);
-    }
-  }
-
-  if (mode !== 'signin') {
-    return (
-      <View style={{ gap: theme.space[3] }}>
-        <AppText variant="bodyStrong">{mode === 'create' ? 'Create an account' : 'Reset your password'}</AppText>
-        <AppText variant="bodySmall" color="secondary">
-          {mode === 'create'
-            ? 'Already use TeamIn with a code or Apple? Use the same email to add a password to that account.'
-            : 'Choose a new password, then enter the code we email you.'}
-        </AppText>
-        <SetPasswordFlow key={mode} submitLabel={mode === 'create' ? 'Create account' : 'Save password and sign in'} disabled={disabled} />
-        <Button label="Back to sign in" variant="ghost" size="sm" onPress={() => setMode('signin')} />
-      </View>
-    );
-  }
-
-  return (
-    <View style={{ gap: theme.space[3] }}>
-      <TextField
-        label="Email"
-        placeholder="you@example.com"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="email"
-        keyboardType="email-address"
-        textContentType="username"
-      />
-      <PasswordField label="Password" value={password} onChangeText={setPassword} isNew={false} onSubmit={() => void signIn()} />
-      {error ? <AppText variant="bodySmall">{error}</AppText> : null}
-      <Button label="Sign in" onPress={() => void signIn()} loading={busy} disabled={disabled || !email.trim() || !password} />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Button label="Forgot password?" variant="ghost" size="sm" onPress={() => setMode('reset')} disabled={busy} />
-        <Button label="Create an account" variant="ghost" size="sm" onPress={() => setMode('create')} disabled={busy} />
       </View>
     </View>
   );

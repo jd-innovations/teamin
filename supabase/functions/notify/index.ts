@@ -331,6 +331,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
 // --- Moderation ------------------------------------------------------------------------------------
 
 const CATEGORY_LABEL: Record<string, string> = {
+  child_safety: 'Safety concern involving a minor',
   spam: 'Spam',
   scam: 'Scam or fraud',
   harassment: 'Harassment or bullying',
@@ -382,14 +383,16 @@ async function buildReportAlert(input: Extract<Event, { event: 'report_filed' }>
   const target = TARGET_LABEL[report.target] ?? 'content';
   const appUrl = Deno.env.get('APP_URL');
   const link = appUrl ? `${appUrl.replace(/\/$/, '')}/admin/reports` : null;
-  const heading = `New report: ${category}`;
-  const lines = [`A member reported ${target}.`, `Details: ${clip(report.reason, 500)}`, 'Please review it within 24 hours.'];
+  // Child-safety reports are due in 2 hours (admin_safety_queue) and say so up front.
+  const urgent = report.category === 'child_safety';
+  const heading = `${urgent ? 'URGENT: ' : ''}New report: ${category}`;
+  const lines = [`A member reported ${target}.`, `Details: ${clip(report.reason, 500)}`, urgent ? 'Please review it within 2 hours.' : 'Please review it within 24 hours.'];
   const text = [heading, '', ...lines, '', link ? `Review: ${link}` : 'Review it in the admin dashboard.'].join('\n');
   const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
 <h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
 ${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
 ${link ? `<p><a href="${escapeHtml(link)}">Open the report queue</a></p>` : '<p>Review it in the admin dashboard.</p>'}</div>`;
-  return [{ to, subject: `TeamIn report: ${category} (${target})`, text, html }];
+  return [{ to, subject: `${urgent ? 'URGENT ' : ''}TeamIn report: ${category} (${target})`, text, html }];
 }
 
 /** Push, or email if push can't reach them, to the reporter. Says only that it was reviewed. */

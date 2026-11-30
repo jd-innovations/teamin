@@ -15,8 +15,10 @@ import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { moderationErrorText } from '@/lib/moderation';
+import { lessonPriceText, type LessonDetails, type LessonFormat, type LessonLevel, type LessonMode, type LessonPriceUnit, type ListingKind } from '@/lib/lessons';
 
 export type { Listing, ListingCategory, ListingCondition, ListingStatus };
+export type { LessonDetails, ListingKind };
 export { CONDITION_LABEL, MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
 
 /** Seller actions, all through the set_listing_status RPC. */
@@ -36,6 +38,17 @@ export const STATUS_LABEL: Record<ListingStatus, string> = {
   expired: 'Expired',
   removed: 'Removed',
 };
+
+/** Lessons pause instead of going "pending" (same status underneath). */
+export function statusLabel(listing: Pick<Listing, 'status' | 'kind'>): string {
+  if (listing.kind === 'lesson' && listing.status === 'pending') return 'Paused';
+  return STATUS_LABEL[listing.status];
+}
+
+/** Category names double as sports for lessons; the catch-all reads "Other equipment" for gear. */
+export function categoryLabel(name: string, kind: ListingKind): string {
+  return kind === 'lesson' && name === 'Other equipment' ? 'Other sport' : name;
+}
 
 const DAY_MS = 86_400_000;
 
@@ -61,6 +74,8 @@ export function listingErrorText(e: unknown): string {
   if (msg.includes('invalid_transition')) return 'That listing changed in the meantime. Pull to refresh.';
   if (msg.includes('listing_not_editable')) return "Sold and removed listings can't be edited.";
   if (msg.includes('invalid_buyer')) return 'That person has no chat about this listing.';
+  if (msg.includes('listing_kind_fixed')) return "A listing can't switch between gear and lessons. Post a new one instead.";
+  if (msg.includes('listings_kind_fields')) return 'Check the lesson details and try again.';
   if (isImageUploadError(e)) return imageUploadErrorText(e);
   return 'Could not update the listing. Check your connection and try again.';
 }
@@ -68,6 +83,8 @@ export function listingErrorText(e: unknown): string {
 /** Marketplace data layer: browse/search/filter, create with photos, mark sold. */
 
 export interface ListingFilter {
+  /** Marketplace shows gear or lessons, never both at once. */
+  kind: ListingKind;
   categoryId: string | null;
   query: string;
 }
@@ -77,7 +94,13 @@ export interface CreateListingInput {
   title: string;
   description: string;
   priceCents: number;
-  condition: ListingCondition;
+  kind: ListingKind;
+  /** Gear only. */
+  condition: ListingCondition | null;
+  /** Lessons only. */
+  lesson: LessonDetails | null;
+  /** Lessons: the poster confirmed they're 18 or older (required by the database). */
+  adultConfirmed: boolean;
   locationText: string;
   /** Approximate pickup area; the database rounds these to ~1 km. */
   latitude: number | null;
@@ -92,7 +115,7 @@ export interface ListingPhoto {
   path: string | null;
 }
 
-export interface UpdateListingInput extends Omit<CreateListingInput, 'imageUris'> {
+export interface UpdateListingInput extends Omit<CreateListingInput, 'imageUris' | 'kind' | 'adultConfirmed'> {
   photos: ListingPhoto[];
 }
 
@@ -121,6 +144,7 @@ function createMockRepository(): ListingsRepository {
   const matches = (l: Listing, filter: ListingFilter, user: SessionUser) => {
     if (l.status !== 'active' && l.status !== 'pending') return false;
     void user;
+    if (l.kind !== filter.kind) return false;
     if (filter.categoryId && l.categoryId !== filter.categoryId) return false;
     const q = filter.query.trim().toLowerCase();
     return !q || l.title.toLowerCase().includes(q) || l.description.toLowerCase().includes(q);
@@ -148,7 +172,9 @@ function createMockRepository(): ListingsRepository {
         title: input.title.trim(),
         description: input.description.trim(),
         priceCents: input.priceCents,
-        condition: input.condition,
+        kind: input.kind,
+        condition: input.kind === 'gear' ? input.condition : null,
+        lesson: input.kind === 'lesson' ? input.lesson : null,
         status: 'active',
         expiresAt: new Date(Date.now() + 30 * DAY_MS).toISOString(),
         renewCount: 0,
@@ -174,7 +200,8 @@ function createMockRepository(): ListingsRepository {
         title: input.title.trim(),
         description: input.description.trim(),
         priceCents: input.priceCents,
-        condition: input.condition,
+        condition: l.kind === 'gear' ? input.condition : null,
+        lesson: l.kind === 'lesson' ? input.lesson : null,
         locationText: input.locationText.trim(),
         latitude: input.latitude === null ? null : Math.round(input.latitude * 100) / 100,
         longitude: input.longitude === null ? null : Math.round(input.longitude * 100) / 100,
@@ -247,9 +274,17 @@ interface CardRow {
   title: string;
   description: string;
   price_cents: number;
-  condition: ListingCondition;
+  condition: ListingCondition | null;
   status: ListingStatus;
   location_text: string;
+  kind: ListingKind | null;
+  lesson_format: LessonFormat | null;
+  lesson_minutes: number | null;
+  price_unit: LessonPriceUnit | null;
+  lesson_sessions: number | null;
+  lesson_levels: LessonLevel[] | null;
+  lesson_mode: LessonMode | null;
+  availability_text: string | null;
   latitude: number | null;
   longitude: number | null;
   created_at: string;
@@ -258,6 +293,19 @@ interface CardRow {
   expires_at: string;
   renew_count: number;
   sold_to: string | null;
+}
+
+/** The lesson columns for an insert or update (all null for gear, as the database requires). */
+function lessonColumns(lesson: LessonDetails | null) {
+  return {
+    lesson_format: lesson?.format ?? null,
+    lesson_minutes: lesson?.minutes ?? null,
+    price_unit: lesson?.priceUnit ?? null,
+    lesson_sessions: lesson?.priceUnit === 'package' ? lesson.sessions : null,
+    lesson_levels: lesson?.levels ?? null,
+    lesson_mode: lesson?.mode ?? null,
+    availability_text: lesson?.availability.trim() ?? '',
+  };
 }
 
 function createSupabaseRepository(client: NonNullable<typeof supabase>): ListingsRepository {
@@ -273,7 +321,20 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
     title: r.title,
     description: r.description,
     priceCents: r.price_cents,
+    kind: r.kind ?? 'gear',
     condition: r.condition,
+    lesson:
+      r.kind === 'lesson'
+        ? {
+            format: r.lesson_format ?? 'private',
+            minutes: r.lesson_minutes ?? 60,
+            priceUnit: r.price_unit ?? 'session',
+            sessions: r.lesson_sessions,
+            levels: r.lesson_levels ?? [],
+            mode: r.lesson_mode ?? 'in_person',
+            availability: r.availability_text ?? '',
+          }
+        : null,
     status: r.status,
     locationText: r.location_text,
     latitude: r.latitude,
@@ -300,7 +361,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
     },
     async search(filter) {
       // Browse shows what can still be bought; your own other listings live under My listings.
-      let q = client.from('listing_cards').select('*').in('status', ['active', 'pending']).order('created_at', { ascending: false }).limit(100);
+      let q = client.from('listing_cards').select('*').eq('kind', filter.kind).in('status', ['active', 'pending']).order('created_at', { ascending: false }).limit(100);
       if (filter.categoryId) q = q.eq('category_id', filter.categoryId);
       const term = filter.query.trim();
       if (term) q = q.or(`title.ilike.%${term.replace(/[%,]/g, ' ')}%,description.ilike.%${term.replace(/[%,]/g, ' ')}%`);
@@ -323,7 +384,10 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
           title: input.title.trim(),
           description: input.description.trim(),
           price_cents: input.priceCents,
-          condition: input.condition,
+          kind: input.kind,
+          condition: input.kind === 'gear' ? input.condition : null,
+          ...lessonColumns(input.kind === 'lesson' ? input.lesson : null),
+          ...(input.kind === 'lesson' ? { adult_confirmed: input.adultConfirmed } : null),
           location_text: input.locationText.trim(),
           latitude: input.latitude,
           longitude: input.longitude,
@@ -359,7 +423,8 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
           title: input.title.trim(),
           description: input.description.trim(),
           price_cents: input.priceCents,
-          condition: input.condition,
+          condition: input.lesson ? null : input.condition,
+          ...lessonColumns(input.lesson),
           location_text: input.locationText.trim(),
           latitude: input.latitude,
           longitude: input.longitude,
@@ -465,7 +530,7 @@ interface ListingsContextValue {
   categories: ListingCategory[];
   listings: Listing[];
   filter: ListingFilter;
-  setFilter: (filter: ListingFilter) => void;
+  setFilter: React.Dispatch<React.SetStateAction<ListingFilter>>;
   isLoading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -497,7 +562,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   const { blockedIds } = useSafety();
   const [categories, setCategories] = useState<ListingCategory[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
-  const [filter, setFilter] = useState<ListingFilter>({ categoryId: null, query: '' });
+  const [filter, setFilter] = useState<ListingFilter>({ kind: 'gear', categoryId: null, query: '' });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cache, setCache] = useState<Record<string, Listing>>({});
@@ -644,6 +709,11 @@ export function useListings(): ListingsContextValue {
   const ctx = useContext(ListingsContext);
   if (!ctx) throw new Error('useListings must be used within ListingsProvider');
   return ctx;
+}
+
+/** Price as shown on cards and the listing screen: "$25" for gear, "$60 / hour" for lessons. */
+export function listingPriceText(listing: Pick<Listing, 'priceCents' | 'lesson'>): string {
+  return listing.lesson ? lessonPriceText(listing.priceCents, listing.lesson.priceUnit, listing.lesson.sessions) : formatPrice(listing.priceCents);
 }
 
 export function formatPrice(cents: number): string {

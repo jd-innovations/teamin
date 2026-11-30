@@ -190,6 +190,7 @@ export async function testFilterText(text: string): Promise<FilterTerm['severity
 
 /** Messages shown to a suspended or banned person, by report category. Fixed text: never a report quote. */
 export const SANCTION_MESSAGES: Record<ReportCategory, string> = {
+  child_safety: 'Behavior that puts minors at risk isn’t allowed on TeamIn.',
   spam: 'Spam and repeated unwanted posts aren’t allowed on TeamIn.',
   scam: 'Scams and misleading listings or offers aren’t allowed on TeamIn.',
   harassment: 'Harassment and bullying aren’t allowed on TeamIn.',

@@ -56,12 +56,16 @@ export default function EditListingScreen() {
       <Stack.Screen options={{ title: 'Edit listing' }} />
       <ListingForm
         submitLabel="Save changes"
+        kindLocked
         initial={{
+          kind: listing.kind,
+          lesson: listing.lesson,
+          adultConfirmed: true,
           categoryId: listing.categoryId,
           title: listing.title,
           description: listing.description,
           priceCents: listing.priceCents,
-          condition: listing.condition,
+          condition: listing.condition ?? undefined,
           locationText: listing.locationText,
           latitude: listing.latitude,
           longitude: listing.longitude,

@@ -1,29 +1,113 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, PasswordSignIn, Screen, TextField } from '@/components';
+import { AppText, Button, PasswordField, Screen, SetPasswordFlow, TextField } from '@/components';
+import { useGoogleSignIn } from '@/lib/googleSignIn';
 import { haptics } from '@/lib/haptics';
+import { passwordProblem } from '@/lib/passwordRules';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
 
 const RESEND_SECONDS = 60;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GOOGLE_G = require('../assets/google-g.svg');
+
+type Mode = 'signin' | 'signup';
+type Step = 'start' | 'code' | 'password' | 'reset' | 'addPassword';
+type Result = { ok: true } | { ok: false; message: string };
+
+/** Sign in with Apple / Google: an outlined button with the provider's mark (each brand's allowed style). */
+function ProviderButton({ provider, label, onPress, busy, disabled }: { provider: 'apple' | 'google'; label: string; onPress: () => void; busy: boolean; disabled: boolean }) {
+  const theme = useTheme();
+  const action = theme.color.action.secondary;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[4],
+        paddingHorizontal: theme.space[5],
+        minHeight: theme.layout.minTouchTarget + theme.space[3],
+        borderRadius: theme.radius.lg,
+        borderWidth: theme.borderWidth.thin,
+        borderColor: action.border,
+        backgroundColor: pressed ? action.backgroundPressed : action.background,
+        opacity: disabled && !busy ? theme.opacity.disabled : 1,
+      })}
+    >
+      {provider === 'apple' ? (
+        <Ionicons name="logo-apple" size={theme.space[6]} color={theme.color.icon.primary} />
+      ) : (
+        <Image source={GOOGLE_G} style={{ width: theme.space[6], height: theme.space[6] }} contentFit="contain" accessibilityIgnoresInvertColors />
+      )}
+      <AppText variant="bodyStrong">{busy ? 'Signing in…' : label}</AppText>
+    </Pressable>
+  );
+}
+
+function Divider({ label }: { label: string }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginVertical: theme.space[1] }}>
+      <View style={{ flex: 1, height: theme.borderWidth.thin, backgroundColor: theme.color.border.subtle }} />
+      <AppText variant="bodySmall" color="tertiary">
+        {label}
+      </AppText>
+      <View style={{ flex: 1, height: theme.borderWidth.thin, backgroundColor: theme.color.border.subtle }} />
+    </View>
+  );
+}
+
+function BackButton({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      onPress={onPress}
+      hitSlop={theme.space[2]}
+      style={{ width: theme.layout.minTouchTarget, height: theme.layout.minTouchTarget, justifyContent: 'center' }}
+    >
+      <Ionicons name="chevron-back" size={theme.space[7]} color={theme.color.icon.primary} />
+    </Pressable>
+  );
+}
+
+function StepTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.space[2], marginBottom: theme.space[2] }}>
+      <AppText variant="title">{title}</AppText>
+      {subtitle ? <AppText color="secondary">{subtitle}</AppText> : null}
+    </View>
+  );
+}
 
 /**
- * Email code sign-in (docs/email-sign-in-design.md): enter an email, get a 6-digit code, type it in.
- * Works the same for new and existing accounts.
+ * Sign-in wall (docs/password-sign-in-design.md): Sign in, or Sign up from the link at the bottom. Apple, Google, or
+ * email (a code first; a password on request). Sign up offers an optional password before entering the app. Both
+ * modes create the account if it doesn't exist; they differ in wording and the optional password step.
  */
-function EmailCodeSignIn({ disabled }: { disabled: boolean }) {
+export default function SignInScreen() {
   const theme = useTheme();
-  const { sendEmailCode, verifyEmailCode } = useSession();
+  const router = useRouter();
+  const { signInWithApple, signInWithGoogle, sendEmailCode, verifyEmailCode, verifySignUpCode, finishSignUp, signInWithPassword } = useSession();
+  const [mode, setMode] = useState<Mode>('signin');
+  const [step, setStep] = useState<Step>('start');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState<'apple' | 'google' | 'email' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+  const showGoogle = useGoogleSignIn();
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -31,47 +115,113 @@ function EmailCodeSignIn({ disabled }: { disabled: boolean }) {
     return () => clearTimeout(t);
   }, [cooldown]);
 
-  async function send() {
-    const address = email.trim();
-    if (!EMAIL.test(address)) {
-      haptics.error();
-      setError('Enter a valid email address.');
-      return;
-    }
-    setBusy(true);
+  const signingUp = mode === 'signup';
+
+  function go(next: Step) {
     setError(null);
-    const result = await sendEmailCode(address);
-    setBusy(false);
-    if (!result.ok) {
-      haptics.error();
-      setError(result.message);
-      return;
-    }
-    setSentTo(address);
-    setCode('');
-    setCooldown(RESEND_SECONDS);
+    setStep(next);
   }
 
-  async function verify() {
-    if (!sentTo || !/^\d{6,10}$/.test(code.trim())) {
-      haptics.error();
-      setError('Enter the code from the email.');
-      return;
-    }
-    setBusy(true);
+  function fail(message: string) {
+    haptics.error();
+    setError(message);
+  }
+
+  async function run(kind: 'apple' | 'google' | 'email', task: () => Promise<Result>): Promise<boolean> {
+    setBusy(kind);
     setError(null);
-    const result = await verifyEmailCode(sentTo, code);
-    setBusy(false);
+    const result = await task();
+    setBusy(null);
     if (!result.ok) {
-      haptics.error();
-      setError(result.message);
+      if (result.message) fail(result.message);
+      return false;
+    }
+    return true;
+  }
+
+  async function sendCode() {
+    if (!EMAIL.test(email.trim())) return fail('Enter a valid email address.');
+    if (await run('email', () => sendEmailCode(email.trim()))) {
+      setCode('');
+      setCooldown(RESEND_SECONDS);
+      go('code');
+    }
+  }
+
+  async function submitCode() {
+    if (!/^\d{6,10}$/.test(code.trim())) return fail('Enter the code from the email.');
+    if (signingUp) {
+      if (await run('email', () => verifySignUpCode(email, code))) {
+        setPassword('');
+        go('addPassword');
+      }
+      return;
     }
     // On success the session changes and the sign-in wall goes away on its own.
+    await run('email', () => verifyEmailCode(email, code));
   }
 
-  if (!sentTo) {
+  async function submitPassword() {
+    if (!password) return fail('Enter your password.');
+    await run('email', () => signInWithPassword(email, password));
+  }
+
+  async function savePassword(skip: boolean) {
+    if (!skip) {
+      const problem = passwordProblem(password, email);
+      if (problem) return fail(problem);
+    }
+    await run('email', () => finishSignUp(skip ? null : password));
+  }
+
+  const errorText = error ? (
+    <AppText variant="bodySmall" align="center" accessibilityLiveRegion="polite">
+      {error}
+    </AppText>
+  ) : null;
+
+  if (step === 'start') {
     return (
-      <View style={{ gap: theme.space[3] }}>
+      <Screen background="secondary" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[9] }}>
+        <View style={{ alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[3] }}>
+          <View
+            style={{
+              width: theme.space[10],
+              height: theme.space[10],
+              borderRadius: theme.radius.lg,
+              backgroundColor: theme.color.surface.inverse,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="people" size={theme.space[8]} color={theme.color.icon.inverse} />
+          </View>
+          <AppText variant="title" align="center">
+            {signingUp ? 'Create your account' : 'Welcome back'}
+          </AppText>
+          <AppText color="secondary" align="center">
+            {signingUp ? 'Free for players, coaches and parents' : 'Sign in to TeamIn'}
+          </AppText>
+        </View>
+
+        <ProviderButton
+          provider="apple"
+          label={signingUp ? 'Sign up with Apple' : 'Sign in with Apple'}
+          onPress={() => void run('apple', signInWithApple)}
+          busy={busy === 'apple'}
+          disabled={busy !== null}
+        />
+        {showGoogle ? (
+          <ProviderButton
+            provider="google"
+            label={signingUp ? 'Sign up with Google' : 'Sign in with Google'}
+            onPress={() => void run('google', signInWithGoogle)}
+            busy={busy === 'google'}
+            disabled={busy !== null}
+          />
+        ) : null}
+
+        <Divider label={signingUp ? 'or sign up with email' : 'or sign in with email'} />
         <TextField
           label="Email"
           placeholder="you@example.com"
@@ -81,178 +231,121 @@ function EmailCodeSignIn({ disabled }: { disabled: boolean }) {
           autoCorrect={false}
           autoComplete="email"
           keyboardType="email-address"
-          textContentType="emailAddress"
-          returnKeyType="send"
-          onSubmitEditing={() => void send()}
+          textContentType="username"
+          returnKeyType="go"
+          onSubmitEditing={() => void sendCode()}
         />
-        {error ? <AppText variant="bodySmall">{error}</AppText> : null}
-        <Button label="Email me a code" variant="secondary" onPress={() => void send()} loading={busy} disabled={disabled || !email.trim()} />
-      </View>
-    );
-  }
-
-  return (
-    <View style={{ gap: theme.space[3] }}>
-      <AppText variant="bodySmall" color="secondary">
-        {`We sent a code to ${sentTo}. It expires in a few minutes.`}
-      </AppText>
-      <TextField
-        label="Code"
-        placeholder="123456"
-        value={code}
-        onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
-        keyboardType="number-pad"
-        autoComplete="one-time-code"
-        textContentType="oneTimeCode"
-        maxLength={10}
-        returnKeyType="done"
-        onSubmitEditing={() => void verify()}
-      />
-      {error ? <AppText variant="bodySmall">{error}</AppText> : null}
-      <Button label="Sign in" onPress={() => void verify()} loading={busy} disabled={disabled || code.trim().length < 6} />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Button label="Use another email" variant="ghost" size="sm" onPress={() => setSentTo(null)} disabled={busy} />
-        <Button
-          label={cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
-          variant="ghost"
-          size="sm"
-          onPress={() => void send()}
-          disabled={busy || cooldown > 0}
-        />
-      </View>
-    </View>
-  );
-}
-
-/** Email code or password: two options side by side. */
-function MethodSwitch({ value, onChange }: { value: 'code' | 'password'; onChange: (v: 'code' | 'password') => void }) {
-  const theme = useTheme();
-  const options: { id: 'code' | 'password'; label: string }[] = [
-    { id: 'code', label: 'Email code' },
-    { id: 'password', label: 'Password' },
-  ];
-  return (
-    <View
-      accessibilityRole="tablist"
-      style={{ flexDirection: 'row', padding: theme.space[1], gap: theme.space[1], borderRadius: theme.radius.md, backgroundColor: theme.color.surface.sunken }}
-    >
-      {options.map((o) => {
-        const selected = o.id === value;
-        return (
-          <Pressable
-            key={o.id}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            onPress={() => {
-              haptics.selection();
-              onChange(o.id);
-            }}
-            style={{
-              flex: 1,
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: theme.layout.minTouchTarget - theme.space[2],
-              borderRadius: theme.radius.sm,
-              backgroundColor: selected ? theme.color.surface.elevated : 'transparent',
-              borderWidth: theme.borderWidth.thin,
-              borderColor: selected ? theme.color.border.subtle : 'transparent',
-            }}
-          >
-            <AppText variant={selected ? 'bodyStrong' : 'body'} color={selected ? 'primary' : 'secondary'}>
-              {o.label}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-/**
- * Sign-in wall: Sign in with Apple, a one-time code by email, or email + password
- * (docs/password-sign-in-design.md).
- */
-export default function SignInScreen() {
-  const theme = useTheme();
-  const router = useRouter();
-  const { signInWithApple } = useSession();
-  const [busy, setBusy] = useState<'apple' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [method, setMethod] = useState<'code' | 'password'>('code');
-
-  async function onApple() {
-    setBusy('apple');
-    setError(null);
-    const result = await signInWithApple();
-    if (!result.ok && result.message) setError(result.message);
-    setBusy(null);
-  }
-
-  return (
-    <Screen background="secondary" contentStyle={{ justifyContent: 'center' }}>
-      <View style={{ alignItems: 'center', marginBottom: theme.space[8], gap: theme.space[3] }}>
-        <View style={{ width: theme.space[11], height: theme.space[11], borderRadius: theme.radius.xl, backgroundColor: theme.color.surface.inverse, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="people" size={theme.space[9]} color={theme.color.icon.inverse} />
-        </View>
-        <AppText variant="display" align="center">
-          TeamIn
-        </AppText>
-        <AppText color="secondary" align="center">
-          Groups, schedules, chat and gear for your team.
-        </AppText>
-      </View>
-
-      <Card style={{ gap: theme.space[4] }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Sign in with Apple"
-          onPress={() => void onApple()}
-          disabled={busy !== null}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: theme.space[3],
-            minHeight: theme.layout.minTouchTarget + theme.space[2],
-            borderRadius: theme.radius.md,
-            backgroundColor: pressed ? theme.color.action.primary.backgroundPressed : theme.color.action.primary.background,
-            opacity: busy !== null ? theme.opacity.disabled : 1,
-          })}
-        >
-          <Ionicons name="logo-apple" size={theme.space[7]} color={theme.color.icon.inverse} />
-          <AppText variant="bodyStrong" color="inverse">
-            {busy === 'apple' ? 'Signing in…' : 'Sign in with Apple'}
-          </AppText>
-        </Pressable>
-        {error ? (
-          <AppText variant="bodySmall" align="center">
-            {error}
-          </AppText>
-        ) : null}
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-          <View style={{ flex: 1, height: theme.borderWidth.thin, backgroundColor: theme.color.border.subtle }} />
-          <AppText variant="caption" color="tertiary">
-            or
-          </AppText>
-          <View style={{ flex: 1, height: theme.borderWidth.thin, backgroundColor: theme.color.border.subtle }} />
-        </View>
-        <MethodSwitch value={method} onChange={setMethod} />
-        {method === 'code' ? <EmailCodeSignIn disabled={busy !== null} /> : <PasswordSignIn disabled={busy !== null} />}
-
+        {errorText}
+        <Button label="Continue" onPress={() => void sendCode()} loading={busy === 'email'} disabled={busy !== null || !email.trim()} />
         <AppText variant="caption" color="tertiary" align="center">
-          By continuing you agree to the{' '}
+          {`By ${signingUp ? 'signing up' : 'signing in'}, you agree to our `}
           <AppText variant="caption" color="secondary" accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
             Terms of Use and Community Guidelines
           </AppText>
-          {' '}and see our{' '}
+          {' and '}
           <AppText variant="caption" color="secondary" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ textDecorationLine: 'underline' }}>
             Privacy Policy
           </AppText>
           . There is no tolerance for objectionable content or abusive users.
         </AppText>
-      </Card>
 
+        <View style={{ flexGrow: 1 }} />
+        <View
+          style={{
+            borderTopWidth: theme.borderWidth.thin,
+            borderTopColor: theme.color.border.subtle,
+            paddingTop: theme.space[4],
+            flexDirection: 'row',
+            justifyContent: 'center',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
+          <AppText>{signingUp ? 'Already have an account? ' : 'Don’t have an account? '}</AppText>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={theme.space[3]}
+            onPress={() => {
+              haptics.selection();
+              setError(null);
+              setMode(signingUp ? 'signin' : 'signup');
+            }}
+          >
+            <AppText variant="bodyStrong" style={{ textDecorationLine: 'underline' }}>
+              {signingUp ? 'Sign in' : 'Sign up'}
+            </AppText>
+          </Pressable>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (step === 'code') {
+    return (
+      <Screen background="secondary" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('start')} />
+        <StepTitle title="Check your email" subtitle={`Enter the 6-digit code we sent to ${email.trim()}.`} />
+        <TextField
+          label="Code"
+          placeholder="123456"
+          value={code}
+          onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          maxLength={10}
+          returnKeyType="done"
+          onSubmitEditing={() => void submitCode()}
+        />
+        {errorText}
+        <Button label="Continue" onPress={() => void submitCode()} loading={busy === 'email'} disabled={busy !== null || code.trim().length < 6} />
+        <Button label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'} variant="ghost" onPress={() => void sendCode()} disabled={busy !== null || cooldown > 0} />
+        {signingUp ? null : (
+          <>
+            <View style={{ flexGrow: 1 }} />
+            <Divider label="or" />
+            <Button label="Use my password instead" variant="secondary" icon="lock-closed-outline" onPress={() => go('password')} disabled={busy !== null} />
+          </>
+        )}
+      </Screen>
+    );
+  }
+
+  if (step === 'password') {
+    return (
+      <Screen background="secondary" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('code')} />
+        <StepTitle title="Enter your password" subtitle={email.trim()} />
+        <PasswordField label="Password" value={password} onChangeText={setPassword} isNew={false} onSubmit={() => void submitPassword()} />
+        {errorText}
+        <Button label="Sign in" onPress={() => void submitPassword()} loading={busy === 'email'} disabled={busy !== null || !password} />
+        <Button label="Forgot password?" variant="ghost" onPress={() => go('reset')} disabled={busy !== null} />
+        <View style={{ flexGrow: 1 }} />
+        <Button label="Email me a code instead" variant="secondary" icon="mail-outline" onPress={() => go('code')} disabled={busy !== null} />
+      </Screen>
+    );
+  }
+
+  if (step === 'reset') {
+    return (
+      <Screen background="secondary" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('password')} />
+        <StepTitle title="Reset your password" subtitle="Choose a new password, then enter the code we email you. Your other devices will be signed out." />
+        <SetPasswordFlow fixedEmail={email.trim()} signInAfter submitLabel="Save password and sign in" />
+      </Screen>
+    );
+  }
+
+  // Sign up: an optional password before entering the app.
+  return (
+    <Screen background="secondary" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Button label="Skip" variant="ghost" size="sm" onPress={() => void savePassword(true)} disabled={busy !== null} />
+      </View>
+      <StepTitle title="Add a password?" subtitle="Optional. You can always sign in with an email code instead, or add one later in Me." />
+      <PasswordField label="Password" value={password} onChangeText={setPassword} isNew onSubmit={() => void savePassword(false)} />
+      {errorText}
+      <Button label="Save password" onPress={() => void savePassword(false)} loading={busy === 'email'} disabled={busy !== null || !password} />
     </Screen>
   );
 }

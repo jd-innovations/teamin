@@ -6,7 +6,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 're
 
 import { AppText, Button, Card, ChipGrid, Screen } from '@/components';
 import { sizedImageUrl } from '@/lib/imageSize';
-import { STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingStatus } from '@/lib/listings';
+import { STATUS_LABEL, canRenew, daysLeft, listingErrorText, listingPriceText, statusLabel, useListings, type Listing, type ListingStatus } from '@/lib/listings';
 import { useTheme } from '@/theme';
 
 type Tab = Extract<ListingStatus, 'active' | 'pending' | 'sold' | 'expired'>;
@@ -114,7 +114,7 @@ export default function MyListingsScreen() {
 
 const EMPTY: Record<Tab, string> = {
   active: 'Nothing for sale right now. Tap Sell an item to list something.',
-  pending: 'Nothing on hold. Mark an item pending when a buyer commits.',
+  pending: 'Nothing on hold. Mark an item pending when a buyer commits, or pause a lesson listing.',
   sold: 'Nothing sold yet.',
   expired: 'No expired listings. Listings expire after 30 days unless you renew them.',
 };
@@ -123,7 +123,7 @@ function hint(l: Listing): string {
   if (l.status === 'sold') return 'Sold';
   if (l.status === 'expired') return 'Expired · hidden from the marketplace';
   const left = daysLeft(l);
-  return `${l.status === 'pending' ? 'Pending · ' : ''}${left <= 0 ? 'Expires today' : `Expires in ${left} day${left === 1 ? '' : 's'}`}`;
+  return `${l.status === 'pending' ? `${statusLabel(l)} · ` : ''}${left <= 0 ? 'Expires today' : `Expires in ${left} day${left === 1 ? '' : 's'}`}`;
 }
 
 function Row({ listing, renewing, error, onOpen, onRenew }: { listing: Listing; renewing: boolean; error: string | null; onOpen: () => void; onRenew: () => void }) {
@@ -134,7 +134,7 @@ function Row({ listing, renewing, error, onOpen, onRenew }: { listing: Listing; 
     <Card padded={false}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${listing.title}, ${formatPrice(listing.priceCents)}, ${hint(listing)}`}
+        accessibilityLabel={`${listing.title}, ${listingPriceText(listing)}, ${hint(listing)}`}
         onPress={onOpen}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[4], opacity: pressed ? theme.opacity.pressed : 1 })}
       >
@@ -142,7 +142,7 @@ function Row({ listing, renewing, error, onOpen, onRenew }: { listing: Listing; 
           {cover ? (
             <Image source={{ uri: sizedImageUrl(cover, 'thumb') }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
           ) : (
-            <Ionicons name="image-outline" size={theme.space[6]} color={theme.color.icon.disabled} />
+            <Ionicons name={listing.kind === 'lesson' ? 'school-outline' : 'image-outline'} size={theme.space[6]} color={theme.color.icon.disabled} />
           )}
         </View>
         <View style={{ flex: 1, gap: theme.space[1] }}>
@@ -150,7 +150,7 @@ function Row({ listing, renewing, error, onOpen, onRenew }: { listing: Listing; 
             {listing.title}
           </AppText>
           <AppText variant="bodySmall" color="secondary">
-            {formatPrice(listing.priceCents)} · {hint(listing)}
+            {listingPriceText(listing)} · {hint(listing)}
           </AppText>
         </View>
         <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />

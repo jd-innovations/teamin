@@ -5,7 +5,7 @@
  */
 import type { TermsSection } from '@/lib/terms';
 
-export const PRIVACY_UPDATED = 'November 29, 2026';
+export const PRIVACY_UPDATED = 'November 30, 2026';
 
 export const PRIVACY_POLICY: TermsSection[] = [
   {
@@ -20,7 +20,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
   {
     title: 'Information you give us',
     bullets: [
-      'Account: your email address, or your Apple ID sign-in (Apple may give us a private relay address and your name). If you set a password, only a one-way hash of it is stored by our sign-in provider; we never see it.',
+      'Account: your email address, or your Apple or Google sign-in (Apple may give us a private relay address and your name; Google gives us your name, email address and profile photo link). If you set a password, only a one-way hash of it is stored by our sign-in provider; we never see it.',
       'Profile: display name, photo, and optional about, city and sports.',
       'Groups and schedules: groups you create or join, your role, events you create, RSVPs and guests, attendance, scores, sign-up slots, announcements and files shared with a group.',
       'Messages: chat messages, photos, meet-up spots, reactions and read receipts. Photos are re-encoded before upload so location metadata (EXIF) is removed.',
@@ -69,6 +69,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
       'Vercel: hosting for jointeamin.com.',
       'Expo: app updates and delivery of push notifications.',
       'Apple: Sign in with Apple, push notifications, weather (Apple Weather) and maps and place names on iPhone.',
+      'Google: Sign in with Google, if you choose it. Google tells us who you are; we don’t get your Google password or other Google data.',
       'Resend: sign-in codes and email notifications.',
       'OpenStreetMap: maps and place names on the website. Rounded coordinates or the place you type are sent when you look up a place.',
       'Google Calendar: only if you choose to add an event to it.',

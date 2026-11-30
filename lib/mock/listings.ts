@@ -1,3 +1,4 @@
+import type { LessonDetails, ListingKind } from '@/lib/lessons';
 import { MOCK_USER } from '@/lib/session';
 
 /** Marketplace domain types, shaped to the Supabase listing_cards view. */
@@ -21,7 +22,12 @@ export interface Listing {
   title: string;
   description: string;
   priceCents: number;
-  condition: ListingCondition;
+  /** Gear or a lesson (docs/lessons-design.md). Fixed after posting. */
+  kind: ListingKind;
+  /** Gear only; null for lessons. */
+  condition: ListingCondition | null;
+  /** Lessons only; null for gear. */
+  lesson: LessonDetails | null;
   status: ListingStatus;
   locationText: string;
   /** Approximate pickup area (rounded to ~1 km); null when the seller gave none. */
@@ -80,6 +86,8 @@ export const MOCK_LISTINGS: Listing[] = [
     description: 'Adidas Predator, worn one season. Studs in great shape. Outgrown, not worn out.',
     priceCents: 2500,
     condition: 'good',
+    kind: 'gear',
+    lesson: null,
     status: 'active',
     locationText: 'South Austin',
     latitude: 30.22,
@@ -102,6 +110,8 @@ export const MOCK_LISTINGS: Listing[] = [
     description: 'Wilson Evolution. Barely used indoors. Holds air fine.',
     priceCents: 3000,
     condition: 'like_new',
+    kind: 'gear',
+    lesson: null,
     status: 'active',
     locationText: 'North Austin',
     latitude: 30.4,
@@ -124,6 +134,8 @@ export const MOCK_LISTINGS: Listing[] = [
     description: 'Two 4ft pop-up goals with carry bag and stakes. Used for backyard drills.',
     priceCents: 4000,
     condition: 'good',
+    kind: 'gear',
+    lesson: null,
     status: 'active',
     locationText: 'Riverside',
     latitude: 30.24,
@@ -146,6 +158,8 @@ export const MOCK_LISTINGS: Listing[] = [
     description: 'Speedo kickboard plus TYR pull buoy. Clean, no cracks.',
     priceCents: 1500,
     condition: 'good',
+    kind: 'gear',
+    lesson: null,
     status: 'active',
     locationText: 'Lakeview',
     latitude: 30.33,
@@ -154,6 +168,30 @@ export const MOCK_LISTINGS: Listing[] = [
     expiresAt: daysAgo(10 - 30),
     renewCount: 0,
     soldTo: null,
+    imageUrls: [],
+    imagePaths: [],
+  },
+  {
+    id: 'l-lesson-1',
+    sellerId: 'u-dana',
+    sellerName: 'Dana Whitfield',
+    sellerAvatarUrl: null,
+    categoryId: 'soccer',
+    categoryName: 'Soccer',
+    title: 'Youth soccer skills sessions',
+    description: 'Former college player. Footwork, first touch and finishing for ages 8 to 14. Parents welcome to watch.',
+    priceCents: 4000,
+    kind: 'lesson',
+    condition: null,
+    lesson: { format: 'small_group', minutes: 60, priceUnit: 'session', sessions: null, levels: ['beginner', 'intermediate'], mode: 'in_person', availability: 'Saturday mornings' },
+    status: 'active',
+    expiresAt: new Date(Date.now() + 25 * 86_400_000).toISOString(),
+    renewCount: 0,
+    soldTo: null,
+    locationText: 'Zilker Park fields',
+    latitude: null,
+    longitude: null,
+    createdAt: daysAgo(1),
     imageUrls: [],
     imagePaths: [],
   },

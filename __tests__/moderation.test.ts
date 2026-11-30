@@ -40,6 +40,6 @@ describe('reportCategoriesFor', () => {
 });
 
 it('has a terms version the database accepts', () => {
-  // app.current_terms_version() in supabase/migrations/20260929000002_moderation.sql returns 1.
-  expect(TERMS_VERSION).toBe(1);
+  // app.current_terms_version() in supabase/migrations/20261002000003_terms_v2.sql returns 2 (lessons section).
+  expect(TERMS_VERSION).toBe(2);
 });

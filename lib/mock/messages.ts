@@ -25,6 +25,10 @@ export interface ConversationListing {
   sellerId: string;
   /** True in the chat with the person it sold to. */
   soldToBuyer?: boolean;
+  /** Lesson chats: no offers, safety tips, lesson price text (docs/lessons-design.md). */
+  kind?: 'gear' | 'lesson';
+  priceUnit?: 'session' | 'hour' | 'package' | 'free' | null;
+  lessonSessions?: number | null;
 }
 
 export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'countered' | 'expired';

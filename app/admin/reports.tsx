@@ -287,7 +287,7 @@ function QueueRow({ item, now, selected, last, onPress }: { item: SafetyItem; no
     >
       <View style={{ flex: 1, gap: theme.space[1] }}>
         <AppText variant="bodyStrong" numberOfLines={1}>
-          {`${REPORT_CATEGORY_LABEL[item.category]} · ${TARGET_LABEL[item.targetType]}`}
+          {`${item.category === 'child_safety' ? 'URGENT · ' : ''}${REPORT_CATEGORY_LABEL[item.category]} · ${TARGET_LABEL[item.targetType]}`}
         </AppText>
         <AppText variant="caption" color="secondary" numberOfLines={1}>
           {`${item.reportedUserName ?? 'Unknown'}${item.receivedTotal > 1 ? ` · ${item.receivedTotal} reports` : ''}${item.assigneeName ? ` · ${item.assigneeName}` : ''}`}

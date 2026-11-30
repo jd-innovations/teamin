@@ -51,6 +51,27 @@ password.
   setting is. Turn that setting on anyway (it guards the raw API).
 - Ban, suspension and terms checks are unchanged: they live in the database, not in the sign-in method.
 
+## Screen layout (2026-11-30)
+
+- `app/sign-in.tsx`: Sign in, with "Don't have an account? Sign up" at the bottom. Apple, Google, then email + Continue,
+  which emails a code. Sign in mode offers "Use my password instead" (with Forgot password) on the code step. Sign up
+  mode verifies the code on the throwaway client, offers an optional "Add a password?" (Skip), then hands the session
+  to the app (`finishSignUp` → `setSession`). Either mode creates the account if needed; only the wording differs.
+
+## Sign in with Google (2026-11-30)
+
+- Supabase's Google provider with the authorization-code + PKCE flow (`flowType: 'pkce'`; the code verifier stays in
+  this device's storage, so an intercepted redirect is useless elsewhere). Scopes: openid, email, profile only.
+- iOS opens Google in the system sign-in sheet (`expo-web-browser` `openAuthSessionAsync`, ASWebAuthenticationSession),
+  never Safari or an embedded web view (Google blocks those; Apple rejects Safari hand-offs). The redirect is
+  `teamjoined://auth-callback`, which must be in Auth → URL Configuration → Redirect URLs; Supabase refuses any other.
+  The native module ships in build 1.0.4; `googleSignInAvailable` hides the button on older builds. Web redirects to
+  the site origin and supabase-js exchanges the code (`detectSessionInUrl`).
+- Account linking: Supabase links a Google sign-in to an existing account with the same verified email (Google
+  verifies addresses). A password set before confirmation can't survive that, because of the backstop trigger.
+- New accounts take the Google name (`full_name`) through `app.handle_new_auth_user`, like Apple.
+- App Store 4.8: offering Google requires offering Sign in with Apple, which comes first on the screen.
+
 ## App Review demo account
 
 - Created by the admin in Supabase (Authentication → Users → Add user → Create new user, auto-confirm), a normal

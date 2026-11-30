@@ -12,6 +12,7 @@ import {
   Avatar,
   BlockUserSheet,
   Button,
+  LessonSafetyCard,
   LocationPicker,
   MenuHint,
   MessageBubble,
@@ -29,6 +30,7 @@ import { CAMERA_DENIED_TEXT, canTakePhoto, takePhoto } from '@/lib/camera';
 import { haptics } from '@/lib/haptics';
 import { formatChatSeparator, formatReadReceipt } from '@/lib/format';
 import { sizedImageUrl } from '@/lib/imageSize';
+import { lessonPriceText } from '@/lib/lessons';
 import { formatPrice, listingImageUrl } from '@/lib/listings';
 import { offerErrorText, useConversation, useMessages, type Conversation, type Message, type Offer } from '@/lib/messages';
 import { useSafety, type BlockedUser } from '@/lib/safety';
@@ -99,7 +101,8 @@ export default function ConversationScreen() {
   const offers = offersById[id] ?? [];
   const offerById = useMemo(() => new Map(offers.map((o) => [o.id, o])), [offers]);
   const pendingOffer = offers.find((o) => o.status === 'pending');
-  const canOffer = role === 'buyer' && listing?.status === 'active' && !pendingOffer;
+  // Lessons take no offers (the database refuses too).
+  const canOffer = role === 'buyer' && listing?.status === 'active' && listing?.kind !== 'lesson' && !pendingOffer;
 
   async function runOffer(action: () => Promise<void>) {
     setOfferError(null);
@@ -628,6 +631,9 @@ const STRIP_TAG: Record<NonNullable<Conversation['listing']>['status'], string |
 
 /** Under the strip once a listing is no longer for sale. The chat itself stays open. */
 function bannerText(listing: NonNullable<Conversation['listing']>, isSeller: boolean): string | null {
+  if (listing.kind === 'lesson' && listing.status === 'pending') {
+    return isSeller ? null : "The coach isn't taking new students right now. You can still message.";
+  }
   switch (listing.status) {
     case 'pending':
       return isSeller ? null : 'Pending: the seller is holding this for someone. You can still message.';
@@ -646,13 +652,15 @@ function bannerText(listing: NonNullable<Conversation['listing']>, isSeller: boo
 function ListingStrip({ conversation, isSeller, onOpen }: { conversation: Conversation; isSeller: boolean; onOpen: () => void }) {
   const theme = useTheme();
   const listing = conversation.listing!;
-  const status = STRIP_TAG[listing.status];
+  const isLesson = listing.kind === 'lesson';
+  const status = isLesson && listing.status === 'pending' ? 'PAUSED' : STRIP_TAG[listing.status];
   const banner = bannerText(listing, isSeller);
+  const price = isLesson && listing.priceUnit ? lessonPriceText(listing.priceCents, listing.priceUnit, listing.lessonSessions ?? null) : formatPrice(listing.priceCents);
   return (
     <View>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${listing.title}, ${formatPrice(listing.priceCents)}${status ? `, ${status.toLowerCase()}` : ''}. View listing`}
+      accessibilityLabel={`${listing.title}, ${price}${status ? `, ${status.toLowerCase()}` : ''}. View listing`}
       onPress={onOpen}
       style={({ pressed }) => ({
         flexDirection: 'row',
@@ -676,13 +684,18 @@ function ListingStrip({ conversation, isSeller, onOpen }: { conversation: Conver
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           <AppText variant="bodySmall" color="secondary">
-            {formatPrice(listing.priceCents)}
+            {price}
           </AppText>
           {status ? <Tag text={status} solid={listing.status !== 'pending'} /> : null}
         </View>
       </View>
       <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
     </Pressable>
+    {isLesson && !isSeller ? (
+      <View style={{ paddingHorizontal: theme.space[5], paddingVertical: theme.space[3], borderBottomWidth: theme.borderWidth.thin, borderBottomColor: theme.color.border.subtle }}>
+        <LessonSafetyCard compact />
+      </View>
+    ) : null}
     {banner ? (
       <View
         accessibilityRole="text"

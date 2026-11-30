@@ -5,9 +5,22 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
-import { AppText, Avatar, BlockUserSheet, Button, Card, Location, PhotoViewer, ReportSheet, Screen, SoldSheet } from '@/components';
+import { AppText, Avatar, BlockUserSheet, Button, Card, LessonSafetyCard, Location, PhotoViewer, ReportSheet, Screen, SoldSheet } from '@/components';
 import { sizedImageUrl } from '@/lib/imageSize';
-import { CONDITION_LABEL, MAX_RENEWALS, STATUS_LABEL, canRenew, daysLeft, formatPrice, listingErrorText, useListings, type Listing, type ListingAction } from '@/lib/listings';
+import { LESSON_MODE_LABEL, LESSON_PAYMENT_NOTE, lessonLevelsText, lessonSummary } from '@/lib/lessons';
+import {
+  CONDITION_LABEL,
+  MAX_RENEWALS,
+  canRenew,
+  categoryLabel,
+  daysLeft,
+  listingErrorText,
+  listingPriceText,
+  statusLabel,
+  useListings,
+  type Listing,
+  type ListingAction,
+} from '@/lib/listings';
 import { useMessages } from '@/lib/messages';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
@@ -68,6 +81,7 @@ export default function ListingDetailScreen() {
   }
 
   const isSeller = listing.sellerId === user.id;
+  const lesson = listing.lesson;
   const imageWidth = Math.min(width, theme.layout.contentMaxWidth) - theme.space[5] * 2;
 
   async function contactSeller() {
@@ -106,19 +120,38 @@ export default function ListingDetailScreen() {
         </ScrollView>
       ) : (
         <View style={{ aspectRatio: 4 / 3, borderRadius: theme.radius.lg, backgroundColor: theme.color.surface.sunken, alignItems: 'center', justifyContent: 'center', marginBottom: theme.space[5] }}>
-          <Ionicons name="image-outline" size={theme.space[10]} color={theme.color.icon.disabled} />
+          <Ionicons name={listing.kind === 'lesson' ? 'school-outline' : 'image-outline'} size={theme.space[10]} color={theme.color.icon.disabled} />
         </View>
       )}
 
-      <AppText variant="title">{formatPrice(listing.priceCents)}</AppText>
+      <AppText variant="title">{listingPriceText(listing)}</AppText>
       <AppText variant="heading" style={{ marginBottom: theme.space[2] }}>
         {listing.title}
       </AppText>
       <AppText variant="bodySmall" color="secondary" style={{ marginBottom: theme.space[5] }}>
-        {CONDITION_LABEL[listing.condition]} · {listing.categoryName}
-        {listing.locationText ? ` · ${listing.locationText}` : ''}
-        {listing.status !== 'active' ? ` · ${STATUS_LABEL[listing.status]}` : ''}
+        {[
+          lesson ? `${categoryLabel(listing.categoryName, 'lesson')} lessons` : null,
+          lesson ? lessonSummary(lesson) : null,
+          !lesson && listing.condition ? CONDITION_LABEL[listing.condition] : null,
+          !lesson ? listing.categoryName : null,
+          !lesson && listing.locationText ? listing.locationText : null,
+          listing.status !== 'active' ? statusLabel(listing) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </AppText>
+
+      {lesson ? (
+        <Card style={{ marginBottom: theme.space[5], gap: theme.space[3] }}>
+          <LessonFact icon="stats-chart-outline" label="Levels" value={lessonLevelsText(lesson.levels)} />
+          <LessonFact
+            icon={lesson.mode === 'online' ? 'videocam-outline' : 'location-outline'}
+            label="Where"
+            value={lesson.mode === 'online' || !listing.locationText ? LESSON_MODE_LABEL[lesson.mode] : `${LESSON_MODE_LABEL[lesson.mode]} · ${listing.locationText}`}
+          />
+          {lesson.availability ? <LessonFact icon="calendar-outline" label="Availability" value={lesson.availability} /> : null}
+        </Card>
+      ) : null}
 
       {listing.description ? (
         <Card style={{ marginBottom: theme.space[5] }}>
@@ -128,13 +161,19 @@ export default function ListingDetailScreen() {
 
       {listing.latitude !== null && listing.longitude !== null ? (
         <View style={{ marginBottom: theme.space[5] }}>
-          <Location name={listing.locationText || 'Pickup area'} address="Approximate pickup area" latitude={listing.latitude} longitude={listing.longitude} approximate />
+          <Location
+            name={listing.locationText || (lesson ? 'Lesson area' : 'Pickup area')}
+            address={lesson ? 'Approximate lesson area' : 'Approximate pickup area'}
+            latitude={listing.latitude}
+            longitude={listing.longitude}
+            approximate
+          />
         </View>
       ) : null}
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${listing.sellerName}, ${isSeller ? 'your listing' : 'seller'}. View profile`}
+        accessibilityLabel={`${listing.sellerName}, ${isSeller ? 'your listing' : lesson ? 'coach' : 'seller'}. View profile`}
         onPress={() => router.push({ pathname: '/profile/[id]', params: { id: listing.sellerId } })}
         style={({ pressed }) => ({ opacity: pressed ? theme.opacity.pressed : 1, marginBottom: theme.space[5] })}
       >
@@ -143,7 +182,7 @@ export default function ListingDetailScreen() {
           <View style={{ flex: 1 }}>
             <AppText variant="bodyStrong">{listing.sellerName}</AppText>
             <AppText variant="bodySmall" color="secondary">
-              {isSeller ? 'Your listing' : 'Seller'}
+              {isSeller ? 'Your listing' : lesson ? 'Coach · View profile' : 'Seller'}
             </AppText>
           </View>
           <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
@@ -178,26 +217,29 @@ export default function ListingDetailScreen() {
           {listing.status === 'pending' ? (
             <Card variant="sunken" style={{ marginBottom: theme.space[4] }}>
               <AppText variant="bodySmall" color="secondary">
-                Pending: the seller is holding this for someone. You can still message in case it falls through.
+                {lesson
+                  ? "The coach isn't taking new students right now. You can still message to ask about openings."
+                  : 'Pending: the seller is holding this for someone. You can still message in case it falls through.'}
               </AppText>
             </Card>
           ) : null}
+          {lesson ? <LessonSafetyCard /> : null}
           <Button
-            label="Message seller"
+            label={lesson ? 'Message coach' : 'Message seller'}
             onPress={() => void contactSeller()}
             loading={busy === 'contact'}
             disabled={listing.status !== 'active' && listing.status !== 'pending'}
           />
           <AppText variant="caption" color="tertiary" align="center" style={{ marginTop: theme.space[3] }}>
-            TeamIn does not handle payment. Arrange pickup and payment with the seller directly.
+            {lesson ? LESSON_PAYMENT_NOTE : 'TeamIn does not handle payment. Arrange pickup and payment with the seller directly.'}
           </AppText>
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: theme.space[2], marginTop: theme.space[5] }}>
             <Button label="Report listing" variant="ghost" size="sm" onPress={() => setReporting(true)} />
-            <Button label="Block seller" variant="ghost" size="sm" onPress={() => setBlocking(true)} />
+            <Button label={lesson ? 'Block coach' : 'Block seller'} variant="ghost" size="sm" onPress={() => setBlocking(true)} />
           </View>
           <ReportSheet
             visible={reporting}
-            title="Report listing"
+            title={lesson ? 'Report lesson listing' : 'Report listing'}
             target="listing"
             quote={listing.title}
             onClose={() => setReporting(false)}
@@ -261,9 +303,12 @@ function SellerControls({
   const left = daysLeft(listing);
   const renewable = canRenew(listing);
   const live = listing.status === 'active' || listing.status === 'pending';
+  const isLesson = listing.kind === 'lesson';
 
   const note =
-    listing.status === 'sold'
+    isLesson && listing.status === 'pending'
+      ? `Paused. Still visible, marked as not taking new students. ${left <= 0 ? 'Expires today.' : `Expires in ${left} day${left === 1 ? '' : 's'}.`}`
+      : listing.status === 'sold'
       ? 'Sold. It no longer shows in the marketplace.'
       : listing.status === 'expired'
         ? 'Expired. Renew it to show it in the marketplace for another 30 days.'
@@ -276,19 +321,19 @@ function SellerControls({
   return (
     <View style={{ gap: theme.space[3] }}>
       <Card variant="sunken" style={{ gap: theme.space[1] }}>
-        <AppText variant="bodyStrong">{STATUS_LABEL[listing.status]}</AppText>
+        <AppText variant="bodyStrong">{statusLabel(listing)}</AppText>
         <AppText variant="bodySmall" color="secondary">
           {note}
-          {listing.renewCount >= MAX_RENEWALS && listing.status !== 'removed' ? ` Renewed ${MAX_RENEWALS} times; post it again to keep selling.` : ''}
+          {listing.renewCount >= MAX_RENEWALS && listing.status !== 'removed' ? ` Renewed ${MAX_RENEWALS} times; post it again to keep it listed.` : ''}
         </AppText>
       </Card>
 
-      {live ? <Button label="Mark as sold" onPress={onSell} /> : null}
+      {live && !isLesson ? <Button label="Mark as sold" onPress={onSell} /> : null}
       {listing.status === 'active' ? (
-        <Button label="Mark as pending" variant="secondary" loading={busy === 'pending'} onPress={() => onAction('pending')} />
+        <Button label={isLesson ? 'Pause new students' : 'Mark as pending'} variant="secondary" loading={busy === 'pending'} onPress={() => onAction('pending')} />
       ) : null}
       {listing.status === 'pending' ? (
-        <Button label="Mark as available" variant="secondary" loading={busy === 'available'} onPress={() => onAction('available')} />
+        <Button label={isLesson ? 'Taking students again' : 'Mark as available'} variant="secondary" loading={busy === 'available'} onPress={() => onAction('available')} />
       ) : null}
       {renewable ? (
         <Button
@@ -303,6 +348,22 @@ function SellerControls({
         <Button label="Remove listing" variant="ghost" loading={busy === 'remove'} onPress={() => onAction('remove')} />
       ) : null}
       {error ? <AppText variant="bodySmall">{error}</AppText> : null}
+    </View>
+  );
+}
+
+/** One labeled line in the lesson details card. */
+function LessonFact({ icon, label, value }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; value: string }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', gap: theme.space[3], alignItems: 'flex-start' }}>
+      <Ionicons name={icon} size={theme.space[5]} color={theme.color.icon.secondary} style={{ marginTop: theme.space[1] }} />
+      <View style={{ flex: 1 }}>
+        <AppText variant="caption" color="secondary">
+          {label}
+        </AppText>
+        <AppText>{value}</AppText>
+      </View>
     </View>
   );
 }

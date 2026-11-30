@@ -239,7 +239,18 @@ interface SummaryRow {
   muted: boolean | null;
   archived_at: string | null;
   buyer_id: string | null;
-  listing: { id: string; title: string; status: 'active' | 'pending' | 'sold' | 'expired' | 'removed'; price_cents: number; cover_path: string | null; seller_id: string; sold_to_buyer?: boolean } | null;
+  listing: {
+    id: string;
+    title: string;
+    status: 'active' | 'pending' | 'sold' | 'expired' | 'removed';
+    price_cents: number;
+    cover_path: string | null;
+    seller_id: string;
+    sold_to_buyer?: boolean;
+    kind?: 'gear' | 'lesson';
+    price_unit?: 'session' | 'hour' | 'package' | 'free' | null;
+    lesson_sessions?: number | null;
+  } | null;
 }
 
 interface OfferRow {
@@ -314,6 +325,9 @@ const toConversation = (r: SummaryRow): Conversation => ({
         coverPath: r.listing.cover_path,
         sellerId: r.listing.seller_id,
         soldToBuyer: Boolean(r.listing.sold_to_buyer),
+        kind: r.listing.kind ?? 'gear',
+        priceUnit: r.listing.price_unit ?? null,
+        lessonSessions: r.listing.lesson_sessions ?? null,
       }
     : null,
 });

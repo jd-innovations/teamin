@@ -1,19 +1,21 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 
 import { haptics } from '@/lib/haptics';
 import { ListingForm, Screen } from '@/components';
-import { imageUploadErrorText, isImageUploadError } from '@/lib/imageUpload';
-import { useListings } from '@/lib/listings';
+import { listingErrorText, useListings } from '@/lib/listings';
 
 export default function CreateListingScreen() {
   const router = useRouter();
   const { createListing } = useListings();
+  // ?kind=lesson preselects Lessons (from the Lessons tab's "+", or a link).
+  const { kind } = useLocalSearchParams<{ kind?: string }>();
 
   return (
     <Screen background="secondary">
       <ListingForm
         submitLabel="Post listing"
+        initial={kind === 'lesson' ? { kind: 'lesson' } : undefined}
         onCancel={() => router.back()}
         onSubmit={async (values, onProgress) => {
           try {
@@ -24,7 +26,7 @@ export default function CreateListingScreen() {
             haptics.success();
             router.replace({ pathname: '/listings/[id]', params: { id: listing.id } });
           } catch (e) {
-            throw new Error(isImageUploadError(e) ? imageUploadErrorText(e) : 'Could not post the listing. Check your connection and try again.');
+            throw new Error(listingErrorText(e));
           }
         }}
       />

@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { AppText, Button, Card, CategoryChips, ListingCard, Screen } from '@/components';
-import { useListings } from '@/lib/listings';
+import { haptics } from '@/lib/haptics';
+import { categoryLabel, useListings, type ListingKind } from '@/lib/listings';
 import { useFontScale, useTheme } from '@/theme';
 
 export default function MarketplaceScreen() {
@@ -12,12 +13,19 @@ export default function MarketplaceScreen() {
   const { scale } = useFontScale();
   const { width } = useWindowDimensions();
   const { categories, listings, filter, setFilter, isLoading, error, refresh, favoriteIds, toggleFavorite } = useListings();
+  // /marketplace?kind=lesson opens the Lessons tab (links from banners and broadcasts).
+  const { kind } = useLocalSearchParams<{ kind?: string }>();
+  useEffect(() => {
+    if (kind === 'lesson' || kind === 'gear') setFilter((f) => (f.kind === kind ? f : { ...f, kind, categoryId: null }));
+  }, [kind, setFilter]);
 
   // Two columns from tablet width up; one on phones so titles wrap comfortably at Extra Large.
   const columns = width >= 600 ? 2 : 1;
   const body = theme.typography.body;
   // One horizontal inset shared by the search box, chips and cards so their edges line up.
   const inset = columns > 1 ? theme.space[3] : theme.space[5];
+  const lessons = filter.kind === 'lesson';
+  const chipCategories = categories.map((c) => ({ ...c, name: categoryLabel(c.name, filter.kind) }));
 
   return (
     <Screen background="secondary" scroll={false} padded={false}>
@@ -29,7 +37,8 @@ export default function MarketplaceScreen() {
         ListHeaderComponent={
           // Inside the list so the whole screen scrolls as one (lets the large title collapse).
           <View style={{ marginHorizontal: -inset }}>
-            <View style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[4], paddingBottom: theme.space[4] }}>
+            <View style={{ paddingHorizontal: theme.space[5], paddingTop: theme.space[4], gap: theme.space[3], paddingBottom: theme.space[4] }}>
+              <KindSwitch value={filter.kind} onChange={(next) => setFilter({ ...filter, kind: next })} />
               <View
                 style={{
                   flexDirection: 'row',
@@ -47,7 +56,7 @@ export default function MarketplaceScreen() {
                 <TextInput
                   value={filter.query}
                   onChangeText={(query) => setFilter({ ...filter, query })}
-                  placeholder="Search equipment"
+                  placeholder={lessons ? 'Search lessons and coaches' : 'Search equipment'}
                   placeholderTextColor={theme.color.text.tertiary}
                   accessibilityLabel="Search listings"
                   returnKeyType="search"
@@ -64,7 +73,7 @@ export default function MarketplaceScreen() {
               </View>
             </View>
             <View style={{ paddingBottom: theme.space[4] }}>
-              <CategoryChips categories={categories} value={filter.categoryId} onChange={(categoryId) => setFilter({ ...filter, categoryId })} />
+              <CategoryChips categories={chipCategories} value={filter.categoryId} onChange={(categoryId) => setFilter({ ...filter, categoryId })} />
             </View>
             <MyListingsRow />
           </View>
@@ -78,7 +87,7 @@ export default function MarketplaceScreen() {
           </View>
         )}
         contentContainerStyle={{ paddingHorizontal: inset, paddingBottom: theme.space[6], flexGrow: 1 }}
-        ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refresh} /> : <EmptyState hasFilter={Boolean(filter.query || filter.categoryId)} />}
+        ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refresh} /> : <EmptyState hasFilter={Boolean(filter.query || filter.categoryId)} lessons={lessons} />}
         refreshControl={<RefreshControl refreshing={isLoading && listings.length > 0} onRefresh={refresh} tintColor={theme.color.icon.secondary} />}
       />
     </Screen>
@@ -109,15 +118,19 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
-function EmptyState({ hasFilter }: { hasFilter: boolean }) {
+function EmptyState({ hasFilter, lessons }: { hasFilter: boolean; lessons: boolean }) {
   const theme = useTheme();
   return (
     <Card style={{ alignItems: 'center', gap: theme.space[3], margin: theme.space[2] }}>
       <AppText variant="heading" align="center">
-        {hasFilter ? 'No matches' : 'Nothing listed yet'}
+        {hasFilter ? 'No matches' : lessons ? 'No lessons listed yet' : 'Nothing listed yet'}
       </AppText>
       <AppText color="secondary" align="center">
-        {hasFilter ? 'Try another search or category.' : 'Be the first to list gear with the plus button.'}
+        {hasFilter
+          ? 'Try another search or category.'
+          : lessons
+            ? 'Coach a sport? Offer lessons with the plus button.'
+            : 'Be the first to list gear with the plus button.'}
       </AppText>
     </Card>
   );
@@ -148,10 +161,58 @@ function MyListingsRow() {
         <Ionicons name="pricetags-outline" size={theme.space[6]} color={theme.color.icon.primary} />
         <AppText style={{ flex: 1 }}>My listings</AppText>
         <AppText variant="bodySmall" color="secondary">
-          Renew, pending, sold
+          Renew, pause, sold
         </AppText>
         <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
       </Pressable>
+    </View>
+  );
+}
+
+/** Gear or Lessons: the marketplace shows one at a time (docs/lessons-design.md). */
+function KindSwitch({ value, onChange }: { value: ListingKind; onChange: (kind: ListingKind) => void }) {
+  const theme = useTheme();
+  const options: { id: ListingKind; label: string; icon: 'pricetags-outline' | 'school-outline' }[] = [
+    { id: 'gear', label: 'Gear', icon: 'pricetags-outline' },
+    { id: 'lesson', label: 'Lessons', icon: 'school-outline' },
+  ];
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: 'row', padding: theme.space[1], gap: theme.space[1], borderRadius: theme.radius.full, backgroundColor: theme.color.surface.sunken }}
+    >
+      {options.map((o) => {
+        const selected = o.id === value;
+        return (
+          <Pressable
+            key={o.id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => {
+              if (selected) return;
+              haptics.selection();
+              onChange(o.id);
+            }}
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              gap: theme.space[2],
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: theme.layout.minTouchTarget - theme.space[1],
+              borderRadius: theme.radius.full,
+              borderWidth: theme.borderWidth.thin,
+              borderColor: selected ? theme.color.border.subtle : 'transparent',
+              backgroundColor: selected ? theme.color.surface.card : 'transparent',
+            }}
+          >
+            <Ionicons name={o.icon} size={theme.space[5]} color={selected ? theme.color.icon.primary : theme.color.icon.secondary} />
+            <AppText variant={selected ? 'bodyStrong' : 'body'} color={selected ? 'primary' : 'secondary'}>
+              {o.label}
+            </AppText>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
