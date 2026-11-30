@@ -522,6 +522,8 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
 
 const repository: ListingsRepository = supabase ? createSupabaseRepository(supabase) : createMockRepository();
 
+const filterKey = (f: ListingFilter) => `${f.kind}|${f.categoryId ?? ''}|${f.query.trim().toLowerCase()}`;
+
 // ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
@@ -531,7 +533,10 @@ interface ListingsContextValue {
   listings: Listing[];
   filter: ListingFilter;
   setFilter: React.Dispatch<React.SetStateAction<ListingFilter>>;
+  /** True only while nothing is cached for the current tab and filter. */
   isLoading: boolean;
+  /** True during a pull to refresh (the only time the refresh spinner shows). */
+  isRefreshing: boolean;
   error: string | null;
   refresh: () => Promise<void>;
   /** Cached listing (from the feed or a prior fetch), for instant first render. */
@@ -561,9 +566,11 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useSession();
   const { blockedIds } = useSafety();
   const [categories, setCategories] = useState<ListingCategory[]>([]);
-  const [listings, setListings] = useState<Listing[]>([]);
+  // Results per tab + category + search, so switching Gear | Lessons (or back to a category) shows the last results at
+  // once while a fresh copy loads quietly. Stale responses can only fill their own key, so there's no race.
+  const [results, setResults] = useState<Record<string, Listing[]>>({});
   const [filter, setFilter] = useState<ListingFilter>({ kind: 'gear', categoryId: null, query: '' });
-  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cache, setCache] = useState<Record<string, Listing>>({});
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
@@ -576,38 +583,67 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     repository.loadFavoriteIds(user).then(setFavoriteIds).catch(() => undefined);
   }, [user]);
 
+  const fetchInto = useCallback(
+    async (f: ListingFilter) => {
+      const result = await repository.search(f, user);
+      setResults((prev) => ({ ...prev, [filterKey(f)]: result }));
+      setCache((prev) => ({ ...prev, ...Object.fromEntries(result.map((l) => [l.id, prev[l.id] ?? l])) }));
+    },
+    [user],
+  );
+
+  const key = filterKey(filter);
+  const current = results[key];
+
+  useEffect(() => {
+    setError(null);
+    const t = setTimeout(
+      () => void fetchInto(filter).catch((e) => setError(e instanceof Error ? e.message : 'Could not load listings.')),
+      filter.query ? 250 : 0,
+    );
+    return () => clearTimeout(t);
+    // filterKey(filter) covers every field of filter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, fetchInto]);
+
+  // Load the other tab's main list in the background so the first switch is instant too.
+  useEffect(() => {
+    void fetchInto({ kind: 'lesson', categoryId: null, query: '' }).catch(() => undefined);
+    void fetchInto({ kind: 'gear', categoryId: null, query: '' }).catch(() => undefined);
+  }, [fetchInto]);
+
   const refresh = useCallback(async () => {
+    setIsRefreshing(true);
     setError(null);
     try {
-      const result = await repository.search(filter, user);
-      setListings(result);
-      setCache((prev) => ({ ...prev, ...Object.fromEntries(result.map((l) => [l.id, prev[l.id] ?? l])) }));
+      await fetchInto(filter);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load listings.');
     } finally {
-      setIsLoading(false);
+      setIsRefreshing(false);
     }
-  }, [filter, user]);
+  }, [filter, fetchInto]);
 
-  useEffect(() => {
-    setIsLoading(true);
-    const t = setTimeout(() => void refresh(), filter.query ? 250 : 0);
-    return () => clearTimeout(t);
-  }, [refresh, filter.query]);
-
-  // Blocking hides a seller's listings in the database view; refetch after a change.
+  // Blocking hides a seller's listings in the database view; drop every cached list and refetch.
   const firstBlockSync = useRef(true);
   useEffect(() => {
     if (firstBlockSync.current) {
       firstBlockSync.current = false;
       return;
     }
-    void refresh();
+    setResults({});
+    void fetchInto(filter).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blockedIds]);
 
+  /** Applies a change to every cached list (a listing can sit in several: All, its category, a search). */
+  const patchResults = useCallback((fn: (list: Listing[], key: string) => Listing[]) => {
+    setResults((prev) => Object.fromEntries(Object.entries(prev).map(([k, list]) => [k, fn(list, k)])));
+  }, []);
+
   // The mock repository has no views; filter on the client too.
-  const visibleListings = useMemo(() => listings.filter((l) => !blockedIds.has(l.sellerId)), [listings, blockedIds]);
+  const visibleListings = useMemo(() => (current ?? []).filter((l) => !blockedIds.has(l.sellerId)), [current, blockedIds]);
+  const isLoading = current === undefined && !error;
 
   const getListing = useCallback(async (id: string) => {
     const fresh = await repository.get(id);
@@ -619,10 +655,11 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     async (input: CreateListingInput, onProgress?: (done: number, total: number) => void) => {
       const listing = await repository.create(input, user, onProgress);
       setCache((prev) => ({ ...prev, [listing.id]: listing }));
-      setListings((prev) => [listing, ...prev]);
+      // New listings show at the top of their tab's All list and their category; searches refresh on their own.
+      patchResults((list, k) => (k === filterKey({ kind: listing.kind, categoryId: null, query: '' }) || k === filterKey({ kind: listing.kind, categoryId: listing.categoryId, query: '' }) ? [listing, ...list] : list));
       return listing;
     },
-    [user],
+    [user, patchResults],
   );
 
   const changeStatus = useCallback(async (id: string, action: ListingAction, buyerId: string | null = null) => {
@@ -630,7 +667,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     const fresh = await repository.get(id);
     if (fresh) setCache((prev) => ({ ...prev, [id]: fresh }));
     // Browse only lists active and pending items.
-    setListings((prev) =>
+    patchResults((prev) =>
       fresh && (fresh.status === 'active' || fresh.status === 'pending')
         ? prev.some((l) => l.id === id)
           ? prev.map((l) => (l.id === id ? fresh : l))
@@ -638,7 +675,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
         : prev.filter((l) => l.id !== id),
     );
     return fresh;
-  }, []);
+  }, [patchResults]);
 
   const loadMine = useCallback(() => repository.loadMine(user), [user]);
   const loadBySeller = useCallback((sellerId: string) => repository.loadBySeller(sellerId), []);
@@ -646,10 +683,10 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     async (id: string, input: UpdateListingInput, onProgress?: (done: number, total: number) => void) => {
       const listing = await repository.update(id, input, user, onProgress);
       setCache((prev) => ({ ...prev, [id]: listing }));
-      setListings((prev) => prev.map((l) => (l.id === id ? listing : l)));
+      patchResults((prev) => prev.map((l) => (l.id === id ? listing : l)));
       return listing;
     },
-    [user],
+    [user, patchResults],
   );
   const loadBuyers = useCallback((listingId: string) => repository.loadBuyers(listingId), []);
 
@@ -684,6 +721,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       filter,
       setFilter,
       isLoading,
+      isRefreshing,
       error,
       refresh,
       peek: (id) => cache[id],
@@ -699,7 +737,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       favoriteIds,
       toggleFavorite,
     }),
-    [categories, visibleListings, filter, isLoading, error, refresh, cache, getListing, createListing, updateListing, changeStatus, loadMine, loadBySeller, loadBuyers, favoriteIds, toggleFavorite],
+    [categories, visibleListings, filter, isLoading, isRefreshing, error, refresh, cache, getListing, createListing, updateListing, changeStatus, loadMine, loadBySeller, loadBuyers, favoriteIds, toggleFavorite],
   );
 
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;

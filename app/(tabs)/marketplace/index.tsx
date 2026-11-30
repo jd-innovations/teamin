@@ -12,7 +12,7 @@ export default function MarketplaceScreen() {
   const theme = useTheme();
   const { scale } = useFontScale();
   const { width } = useWindowDimensions();
-  const { categories, listings, filter, setFilter, isLoading, error, refresh, favoriteIds, toggleFavorite } = useListings();
+  const { categories, listings, filter, setFilter, isLoading, isRefreshing, error, refresh, favoriteIds, toggleFavorite } = useListings();
   // /marketplace?kind=lesson opens the Lessons tab (links from banners and broadcasts).
   const { kind } = useLocalSearchParams<{ kind?: string }>();
   useEffect(() => {
@@ -88,7 +88,7 @@ export default function MarketplaceScreen() {
         )}
         contentContainerStyle={{ paddingHorizontal: inset, paddingBottom: theme.space[6], flexGrow: 1 }}
         ListEmptyComponent={isLoading ? <Loading /> : error ? <ErrorState message={error} onRetry={refresh} /> : <EmptyState hasFilter={Boolean(filter.query || filter.categoryId)} lessons={lessons} />}
-        refreshControl={<RefreshControl refreshing={isLoading && listings.length > 0} onRefresh={refresh} tintColor={theme.color.icon.secondary} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={theme.color.icon.secondary} />}
       />
     </Screen>
   );

@@ -7,15 +7,15 @@ import { listingErrorText, useListings } from '@/lib/listings';
 
 export default function CreateListingScreen() {
   const router = useRouter();
-  const { createListing } = useListings();
-  // ?kind=lesson preselects Lessons (from the Lessons tab's "+", or a link).
+  const { createListing, filter } = useListings();
+  // Preselect Lessons from a ?kind=lesson link, or when "+" was tapped on the Lessons tab.
   const { kind } = useLocalSearchParams<{ kind?: string }>();
 
   return (
     <Screen background="secondary">
       <ListingForm
         submitLabel="Post listing"
-        initial={kind === 'lesson' ? { kind: 'lesson' } : undefined}
+        initial={(kind ?? filter.kind) === 'lesson' ? { kind: 'lesson' } : undefined}
         onCancel={() => router.back()}
         onSubmit={async (values, onProgress) => {
           try {

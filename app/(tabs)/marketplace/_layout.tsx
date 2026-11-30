@@ -1,16 +1,9 @@
 import React from 'react';
 
 import { TabStack } from '@/components';
-import { useListings } from '@/lib/listings';
 
 export default function MarketplaceStack() {
-  const { filter } = useListings();
-  // "+" starts a lesson listing from the Lessons tab, gear otherwise.
-  const lessons = filter.kind === 'lesson';
-  return (
-    <TabStack
-      title="Marketplace"
-      add={{ href: { pathname: '/listings/create', params: lessons ? { kind: 'lesson' } : {} }, label: lessons ? 'Offer lessons' : 'Sell an item' }}
-    />
-  );
+  // The header stays the same on both tabs (changing it rebuilds the native bar buttons and flickers); the create
+  // screen reads the current tab itself to preselect Gear or Lessons.
+  return <TabStack title="Marketplace" add={{ href: '/listings/create', label: 'Sell or offer lessons' }} />;
 }
