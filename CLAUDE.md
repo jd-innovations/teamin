@@ -464,7 +464,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   signed URLs (`photoUrl` in `lib/messages.tsx`). Other URLs (local picks, mock data) pass through unchanged.
 - Upload: `lib/uploadImage` `readUploadImage(uri, UPLOAD_MAX_SIDE.*)` (listing 2048, cover 1600, avatar 512 px).
   Web redraws through a canvas to JPEG (drops EXIF, falls back to the original bytes if the browser can't decode
-  it). iOS reads as-is until build 1.0.4 adds expo-image-manipulator. Chat photos keep `lib/chatPhoto`.
+  it). iOS (build 1.0.4+) scales down and re-encodes to JPEG with expo-image-manipulator, which drops EXIF; older
+  builds or undecodable files upload the picker's file as-is. Chat photos keep `lib/chatPhoto`.
 - Full-screen viewing: `components/PhotoViewer` (chat photos, listing photos). iOS (`PhotoViewer.ios.tsx`) zooms with
   UIScrollView's own `maximumZoomScale` (no gesture library, no native build) plus double-tap via
   `scrollResponderZoomTo`; web (`PhotoViewer.tsx`) uses DOM pointer events for pinch, wheel, double-tap, drag and

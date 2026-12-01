@@ -2,7 +2,7 @@
   "expo": {
     "name": "TeamIn",
     "slug": "team-joined",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "scheme": "teamjoined",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
