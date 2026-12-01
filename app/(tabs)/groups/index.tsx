@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, TextI
 
 import { AppText, Button, Card, CategoryChips, GroupCard, Screen } from '@/components';
 import { normalizeJoinCode, useGroups } from '@/lib/groups';
+import { haptics } from '@/lib/haptics';
 import { useMessages } from '@/lib/messages';
 import { useFontScale, useTheme } from '@/theme';
 
@@ -99,12 +100,20 @@ function JoinBar() {
     try {
       const result = await joinByCode(normalized);
       if (!result.ok) {
-        setError(result.reason === 'already_member' ? 'You are already a member of that team.' : 'No team matches that code.');
+        haptics.error();
+        setError(
+          result.reason === 'already_member'
+            ? 'You are already a member of that team.'
+            : result.reason === 'rate_limited'
+              ? 'Too many wrong codes. Wait an hour and try again.'
+              : `No team matches ${normalized}. Check each character (B or 8, S or 5, Z or 2) and try again.`,
+        );
         return;
       }
       setCode('');
       router.push({ pathname: '/groups/[id]', params: { id: result.group.id } });
     } catch {
+      haptics.error();
       setError('Could not join right now. Check your connection and try again.');
     } finally {
       setBusy(false);
@@ -123,7 +132,7 @@ function JoinBar() {
           backgroundColor: theme.color.surface.card,
           borderRadius: theme.radius.full,
           borderWidth: theme.borderWidth.thin,
-          borderColor: theme.color.border.default,
+          borderColor: error ? theme.color.border.strong : theme.color.border.default,
           minHeight: theme.layout.minTouchTarget + theme.space[2],
         }}
       >
@@ -177,10 +186,18 @@ function JoinBar() {
           )}
         </Pressable>
       </View>
+      {/* Announced and easy to spot: a quiet caption here read as "nothing happened". */}
       {error ? (
-        <AppText variant="caption" style={{ marginTop: theme.space[2], marginLeft: theme.space[4] }}>
-          {error}
-        </AppText>
+        <View
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space[2], marginTop: theme.space[3], marginHorizontal: theme.space[4] }}
+        >
+          <Ionicons name="alert-circle" size={theme.space[6]} color={theme.color.icon.primary} />
+          <AppText variant="bodySmall" style={{ flex: 1 }}>
+            {error}
+          </AppText>
+        </View>
       ) : null}
     </View>
   );

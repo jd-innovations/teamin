@@ -39,7 +39,7 @@ export default function JoinGroupScreen() {
             ? 'You are already a member of that group.'
             : result.reason === 'rate_limited'
               ? 'Too many wrong codes. Wait an hour and try again.'
-              : 'No group matches that code. Check it and try again.',
+              : `No group matches ${normalized}. Check each character (B or 8, S or 5, Z or 2) and try again.`,
         );
         return;
       }
