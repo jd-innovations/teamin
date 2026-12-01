@@ -33,16 +33,24 @@ export default function HomeScreen() {
   const nextEvent = useMemo(() => events.find((e) => groupNames.has(e.groupId)), [events, groupNames]);
   const firstName = user.displayName.split(' ')[0] || user.displayName;
   const previewGroups = myGroups.slice(0, TEAM_PREVIEW_COUNT);
+  const salutation = greeting(new Date().getHours());
 
   return (
     <Screen background="secondary">
       {/* No navigation bar on Home: the greeting is the page's title and wraps instead of being cut
           off like a one-line iOS large title, with Messages beside its first line. */}
       <Stack.Screen options={{ title: 'Home', headerShown: false }} />
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space[3], marginBottom: theme.space[6] }}>
-        <AppText variant="display" accessibilityRole="header" style={{ flex: 1 }}>
-          {`${greeting(new Date().getHours())}, ${firstName}`}
-        </AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[6] }}>
+        {/* Salutation small and gray, the name large, ending in the logo's orange "!" (the one brand accent). */}
+        <View accessible accessibilityRole="header" accessibilityLabel={`${salutation}, ${firstName}`} style={{ flex: 1 }}>
+          <AppText color="secondary">{`${salutation},`}</AppText>
+          <AppText variant="display">
+            {firstName}
+            <AppText variant="display" color="brand">
+              !
+            </AppText>
+          </AppText>
+        </View>
         <HomeMessagesButton />
       </View>
 

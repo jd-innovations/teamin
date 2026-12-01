@@ -35,6 +35,15 @@ export const gray = {
   1000: '#000000',
 } as const;
 
+/**
+ * The one brand color: the orange "!" of the TEAM!N logo. Used sparingly as an accent (the Home greeting), never for
+ * buttons or body text, so the interface stays monochrome.
+ */
+export const brand = {
+  orange: '#EC6F2E',
+  orangeOnDark: '#F07A3A',
+} as const;
+
 /** Spacing scale in dp/px. 4-point base with a tighter 2 at the bottom. */
 export const space = {
   0: 0,
@@ -185,6 +194,8 @@ export interface SemanticColors {
     /** Text on `overlay` or a photo: white in both themes. */
     onOverlay: string;
     link: string;
+    /** Brand accent (the logo's orange "!"). Decorative only: a glyph or two at large sizes, never whole sentences. */
+    brand: string;
   };
   icon: {
     primary: string;
@@ -246,6 +257,7 @@ export const lightColors: SemanticColors = {
     inverse: gray[0],
     onOverlay: gray[0],
     link: gray[900],
+    brand: brand.orange,
   },
   icon: {
     primary: gray[900],
@@ -303,6 +315,7 @@ export const darkColors: SemanticColors = {
     inverse: gray[950],
     onOverlay: gray[0],
     link: gray[50],
+    brand: brand.orangeOnDark,
   },
   icon: {
     primary: gray[50],
