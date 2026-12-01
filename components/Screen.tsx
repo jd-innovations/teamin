@@ -1,5 +1,5 @@
-import React from 'react';
-import { ScrollView, View, type ViewStyle } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform, ScrollView, View, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 
@@ -58,24 +58,63 @@ export const Screen = React.forwardRef<ScrollView, ScreenProps>(function Screen(
 
   return (
     <SafeAreaView edges={safeEdges} style={containerStyle}>
-      {scroll ? (
-        <ScrollView
-          ref={ref}
-          style={{ flex: 1 }}
-          // Lets the iOS large title collapse as the content scrolls.
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[innerStyle, contentStyle]}
-          keyboardShouldPersistTaps="handled"
-          // iOS: inset the content by the keyboard height and scroll the focused field into view,
-          // so form fields below the fold are never stuck behind the keyboard.
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode="interactive"
-        >
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[innerStyle, contentStyle]}>{children}</View>
-      )}
+      <PageIn>
+        {scroll ? (
+          <ScrollView
+            ref={ref}
+            style={{ flex: 1 }}
+            // Lets the iOS large title collapse as the content scrolls.
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={[innerStyle, contentStyle]}
+            keyboardShouldPersistTaps="handled"
+            // iOS: inset the content by the keyboard height and scroll the focused field into view,
+            // so form fields below the fold are never stuck behind the keyboard.
+            automaticallyAdjustKeyboardInsets
+            keyboardDismissMode="interactive"
+          >
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={[innerStyle, contentStyle]}>{children}</View>
+        )}
+      </PageIn>
     </SafeAreaView>
   );
 });
+
+/**
+ * Web only: a new page fades in while rising a few pixels, so pages don't just swap. iOS already has the native push
+ * and modal animations. Skipped when the browser asks for reduced motion.
+ */
+function PageIn({ children }: { children: React.ReactNode }) {
+  const theme = useTheme();
+  const progress = useRef(new Animated.Value(Platform.OS === 'web' ? 0 : 1)).current;
+  // Once in place, drop the transform: a leftover transform would become the containing block for fixed elements.
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    let anim: Animated.CompositeAnimation | null = null;
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled) return;
+        if (reduce) {
+          setSettled(true);
+          return;
+        }
+        anim = Animated.timing(progress, { toValue: 1, duration: theme.motion.pageIn, easing: Easing.out(Easing.quad), useNativeDriver: false });
+        anim.start(() => !cancelled && setSettled(true));
+      });
+    return () => {
+      cancelled = true;
+      anim?.stop();
+    };
+  }, [progress, theme.motion.pageIn]);
+
+  if (Platform.OS !== 'web') return <>{children}</>;
+  // The same element before and after settling, so the page underneath never remounts.
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [theme.motion.pageRise, 0] });
+  return <Animated.View style={settled ? { flex: 1 } : { flex: 1, opacity: progress, transform: [{ translateY }] }}>{children}</Animated.View>;
+}

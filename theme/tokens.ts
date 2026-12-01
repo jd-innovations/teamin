@@ -112,6 +112,19 @@ export const opacity = {
   overlay: 0.5,
 } as const;
 
+/** Motion: durations in ms, distances in px. Everything that moves also checks Reduce Motion. */
+export const motion = {
+  /** Sheet backdrop fade and the fallback fade when Reduce Motion is on. */
+  fade: 200,
+  /** Sheet closing (slide down). Opening is a spring. */
+  sheetOut: 220,
+  /** Drag a sheet down this far (or flick it) to close it. */
+  dragToClose: 96,
+  /** Web: a new page fades in while rising this far. */
+  pageIn: 180,
+  pageRise: 8,
+} as const;
+
 /** Layout constraints shared by both surfaces. */
 export const layout = {
   /** Max content width on wide (web) viewports so text lines stay readable. */
@@ -366,6 +379,7 @@ export interface Theme {
   radius: typeof radius;
   borderWidth: typeof borderWidth;
   opacity: typeof opacity;
+  motion: typeof motion;
   typography: typeof typography;
   layout: typeof layout;
 }
@@ -377,6 +391,7 @@ export const lightTheme: Theme = {
   radius,
   borderWidth,
   opacity,
+  motion,
   typography,
   layout,
 };
@@ -388,6 +403,7 @@ export const darkTheme: Theme = {
   radius,
   borderWidth,
   opacity,
+  motion,
   typography,
   layout,
 };
