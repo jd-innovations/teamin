@@ -213,7 +213,7 @@ function composeEmail(
   opts: { path?: string | null; button?: string; footer: string; footerLink?: EmailButton | null; headers?: Record<string, string>; user?: string },
 ): Email {
   const button = opts.path ? { label: opts.button ?? 'Open in TeamIn', url: `${appOrigin()}${opts.path}` } : null;
-  const { html, text } = renderEmail({ heading, lines, button, footer: opts.footer, footerLink: opts.footerLink, logoUrl: `${appOrigin()}/brand/teamin-email-logo.png` });
+  const { html, text } = renderEmail({ heading, lines, button, footer: opts.footer, footerLink: opts.footerLink, logoUrl: `${appOrigin()}/brand/teamin-email-badge.png` });
   return { to, subject, text, html, headers: opts.headers, _user: opts.user };
 }
 

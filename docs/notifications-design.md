@@ -58,8 +58,9 @@ muted, archived, deleted and blocked senders left out). The app sets the badge t
 
 ## Email layout
 
-`email.ts` `renderEmail()`: a white card on a light gray page with the TeamIn logo at the top of the card (a PNG on
-white, served from `https://jointeamin.com/brand/teamin-email-logo.png`, so it reads in dark mode mail apps too), a
+`email.ts` `renderEmail()`: a white card on a light gray page with the TeamIn logo at the top of the card (a dark badge PNG with
+its own background, served from `https://jointeamin.com/brand/teamin-email-badge.png`; mail apps' dark modes darken
+the card but never recolor images, so a logo on white showed as a white box in Gmail), a
 heading, paragraphs, an optional "Open in TeamIn" button, a hidden inbox preview line, small print, and a plain-text
 part. All member text is escaped; only http(s) links become links. Small print by kind (`FOOTERS`): member notices
 explain why the email came and point to Me > Notifications; account notices, staff alerts and service broadcasts have

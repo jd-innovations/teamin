@@ -32,7 +32,7 @@ for (const [name, t] of Object.entries(templates)) {
     preheader: `${t.before} The code is inside.`,
     lines: [t.before, MARK, t.after],
     footer: 'Sent to {{ .Email }} because this address was entered in TeamIn. Questions? support@jointeamin.com',
-    logoUrl: 'https://jointeamin.com/brand/teamin-email-logo.png',
+    logoUrl: 'https://jointeamin.com/brand/teamin-email-badge.png',
   });
   const body = html.replace(new RegExp(`<p[^>]*>${MARK}</p>`), codeBlock);
   await Deno.writeTextFile(`${out}/${name}.html`, body + '\n');

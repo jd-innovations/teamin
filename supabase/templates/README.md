@@ -14,7 +14,7 @@ Supabase dashboard → Authentication → Emails → Templates:
 Paste the whole file into "Message body" (Source view) and set the subject. All three show `{{ .Token }}`, the six-digit
 code the app asks for; none use the link (`{{ .ConfirmationURL }}`), because TeamIn signs in with codes.
 
-The logo loads from `https://jointeamin.com/brand/teamin-email-logo.png`, so the website must be deployed first.
+The logo loads from `https://jointeamin.com/brand/teamin-email-badge.png`, so the website must be deployed first.
 
 To change the wording, edit `build.ts` and run it from the repo root, then paste again:
 

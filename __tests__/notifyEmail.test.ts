@@ -5,14 +5,14 @@ const base = {
   lines: ['Tigers cancelled this practice.', 'It was Tue, Dec 1, 6:00 PM CST at Field 3.'],
   button: { label: 'Open in TeamIn', url: 'https://jointeamin.com/groups/g1' },
   footer: FOOTERS.member,
-  logoUrl: 'https://jointeamin.com/brand/teamin-email-logo.png',
+  logoUrl: 'https://jointeamin.com/brand/teamin-email-badge.png',
 };
 
 describe('renderEmail', () => {
   it('builds a full document with logo, heading, lines, button and footer', () => {
     const { html } = renderEmail(base);
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
-    expect(html).toContain('src="https://jointeamin.com/brand/teamin-email-logo.png"');
+    expect(html).toContain('src="https://jointeamin.com/brand/teamin-email-badge.png"');
     expect(html).toContain('alt="TeamIn"');
     expect(html).toContain('>Practice is cancelled</h1>');
     expect(html).toContain('Tigers cancelled this practice.');

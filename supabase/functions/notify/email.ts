@@ -1,6 +1,6 @@
 // The one TeamIn email layout (docs/notifications-design.md). No dependencies, so the app's Jest tests can import it.
 //
-// Table-based, inline styles only, a white card on a light gray page with the logo at its top as a hosted PNG (SVG doesn't render in
+// Table-based, inline styles only, a white card on a light gray page with the logo badge at its top as a hosted PNG (SVG doesn't render in
 // many mail apps), a hidden preview line for the inbox, and a plain-text part that says the same thing.
 
 export interface EmailButton {
@@ -61,8 +61,9 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${PAGE}"><tr><td align="center" style="padding:28px 12px">` +
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">` +
     `<tr><td style="background:#FFFFFF;border-radius:14px;padding:26px 26px 28px;font-family:${FONT}">` +
-    // Inside the white card: the logo PNG is drawn on white, so it never sits on the gray page or a dark mode background.
-    `<img src="${escapeHtml(c.logoUrl)}" width="120" height="20" alt="TeamIn" style="display:block;border:0;width:120px;height:auto;margin:0 0 22px">` +
+    // The logo is a dark badge with its own background (white letters, orange "!"), so it reads the same when a mail
+    // app's dark mode darkens the card. Gmail and others never recolor images.
+    `<img src="${escapeHtml(c.logoUrl)}" width="168" height="40" alt="TeamIn" style="display:block;border:0;width:168px;height:40px;margin:0 0 22px">` +
     `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:700;color:${INK}">${escapeHtml(c.heading)}</h1>` +
     paragraphs +
     buttonHtml +

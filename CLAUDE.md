@@ -20,7 +20,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   the wordmark by scheme (sign-in screen). Brand hex lives only in those files, like the Google mark.
 - App icon: `ios.icon` light/dark/tinted (`assets/icon*.png`, 1024, opaque); splash via the expo-splash-screen plugin
   (`splash-icon*.png`, white / `#111111`). Icon and splash only change with a native build. Email logo PNG:
-  `public/brand/teamin-email-logo.png` (served from jointeamin.com).
+  `public/brand/teamin-email-badge.png` (served from jointeamin.com).
 
 ## Layout
 
@@ -563,7 +563,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   notify_marketplace` and Offers and news. The notify function filters push and email by category (`wanting()`);
   safety, account and service notices ignore categories. New notice types must pick a category or say why not.
 - Every email goes through `supabase/functions/notify/email.ts` (`renderEmail`, `FOOTERS`; tested in
-  `__tests__/notifyEmail.test.ts`); the logo is `public/brand/teamin-email-logo.png` on jointeamin.com. Supabase Auth
+  `__tests__/notifyEmail.test.ts`); the logo is `public/brand/teamin-email-badge.png` on jointeamin.com. Supabase Auth
   templates are generated into `supabase/templates/` (`build.ts`) and pasted into the dashboard by hand.
 - Cancelled events: a statement-level trigger on `events` writes `event_cancellations` (service only) and notifies
   `event_cancelled`; `delete_event()` is unchanged. Message pushes carry the unread count as `badge`
