@@ -31,7 +31,7 @@ export default function ListingDetailScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { peek, getListing, changeStatus, loadBuyers } = useListings();
+  const { peek, getListing, changeStatus, loadBuyers, favoriteIds, toggleFavorite } = useListings();
   const { openListingChat } = useMessages();
   const { user } = useSession();
   const { block, reportListing } = useSafety();
@@ -96,7 +96,28 @@ export default function ListingDetailScreen() {
 
   return (
     <Screen background="secondary">
-      <Stack.Screen options={{ title: listing.title }} />
+      <Stack.Screen
+        options={{
+          title: listing.title,
+          headerRight: isSeller
+            ? undefined
+            : () => {
+                const saved = favoriteIds.has(listing.id);
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={saved ? 'Remove from saved' : 'Save listing'}
+                    accessibilityState={{ selected: saved }}
+                    hitSlop={theme.space[3]}
+                    onPress={() => void toggleFavorite(listing.id)}
+                    style={{ minWidth: theme.layout.minTouchTarget, minHeight: theme.layout.minTouchTarget, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Ionicons name={saved ? 'heart' : 'heart-outline'} size={theme.space[7]} color={theme.color.icon.primary} />
+                  </Pressable>
+                );
+              },
+        }}
+      />
 
       {listing.imageUrls.length > 0 ? (
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ marginBottom: theme.space[5] }}>

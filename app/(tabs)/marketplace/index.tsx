@@ -75,7 +75,10 @@ export default function MarketplaceScreen() {
             <View style={{ paddingBottom: theme.space[4] }}>
               <CategoryChips categories={chipCategories} value={filter.categoryId} onChange={(categoryId) => setFilter({ ...filter, categoryId })} />
             </View>
-            <MyListingsRow />
+            <View style={{ gap: theme.space[2], paddingBottom: theme.space[3] }}>
+              <ShortcutRow icon="pricetags-outline" label="My listings" hint="Renew, pause, sold" href="/listings/mine" />
+              <ShortcutRow icon="heart-outline" label="Saved" hint="Gear and lessons" href="/listings/saved" />
+            </View>
           </View>
         }
         data={listings}
@@ -137,15 +140,15 @@ function EmptyState({ hasFilter, lessons }: { hasFilter: boolean; lessons: boole
 }
 
 /** Entry to the seller's own listings (pending, sold, expired, renew). */
-function MyListingsRow() {
+function ShortcutRow({ icon, label, hint, href }: { icon: 'pricetags-outline' | 'heart-outline'; label: string; hint?: string; href: '/listings/mine' | '/listings/saved' }) {
   const theme = useTheme();
   const router = useRouter();
   return (
-    // space[3] here plus each card's space[2] top padding = the same 12pt gap as around the chips.
-    <View style={{ paddingHorizontal: theme.space[5], paddingBottom: theme.space[3] }}>
+    // The wrapper's space[3] bottom padding plus each card's space[2] top padding = the same 12pt gap as around the chips.
+    <View style={{ paddingHorizontal: theme.space[5] }}>
       <Pressable
         accessibilityRole="button"
-        onPress={() => router.push('/listings/mine')}
+        onPress={() => router.push(href)}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
@@ -158,11 +161,13 @@ function MyListingsRow() {
           borderColor: theme.color.border.subtle,
         })}
       >
-        <Ionicons name="pricetags-outline" size={theme.space[6]} color={theme.color.icon.primary} />
-        <AppText style={{ flex: 1 }}>My listings</AppText>
-        <AppText variant="bodySmall" color="secondary">
-          Renew, pause, sold
-        </AppText>
+        <Ionicons name={icon} size={theme.space[6]} color={theme.color.icon.primary} />
+        <AppText style={{ flex: 1 }}>{label}</AppText>
+        {hint ? (
+          <AppText variant="bodySmall" color="secondary">
+            {hint}
+          </AppText>
+        ) : null}
         <Ionicons name="chevron-forward" size={theme.space[5]} color={theme.color.icon.secondary} />
       </Pressable>
     </View>

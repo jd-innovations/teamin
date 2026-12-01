@@ -167,6 +167,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `listing_images` row and storage file; new ones append after the highest position (rows aren't
   updatable, so there is no reordering). A price change on an active/pending listing posts "Price
   changed from X to Y" into its chats, at most once per chat per 10 minutes.
+- Favorites: `listing_favorites` (own rows only). The heart is on browse cards and the listing header (not for your
+  own listings); `app/listings/saved.tsx` (Saved, from the Marketplace row and Me) lists saved listings that are still
+  active/pending, newest save first. Toggling gives a `tap` haptic.
 - Browse queries active + pending only; `app/listings/mine.tsx` (My listings) has the seller's own
   listings by status with Renew. Entry points: Marketplace "My listings" row and Me.
 

@@ -8,6 +8,7 @@ import {
   type ListingCondition,
   type ListingStatus,
 } from '@/lib/mock/listings';
+import { haptics } from '@/lib/haptics';
 import { imageUploadErrorText, isImageUploadError } from '@/lib/imageUpload';
 import { readUploadImage, UPLOAD_MAX_SIDE } from '@/lib/uploadImage';
 import { MAX_RENEWALS, RENEW_WINDOW_DAYS } from '@/lib/mock/listings';
@@ -130,6 +131,7 @@ interface ListingsRepository {
   loadBySeller(sellerId: string): Promise<Listing[]>;
   loadBuyers(listingId: string): Promise<ListingBuyer[]>;
   loadFavoriteIds(user: SessionUser): Promise<Set<string>>;
+  loadFavorites(user: SessionUser): Promise<Listing[]>;
   setFavorite(listingId: string, favorited: boolean, user: SessionUser): Promise<void>;
 }
 
@@ -244,6 +246,12 @@ function createMockRepository(): ListingsRepository {
     },
     async loadFavoriteIds() {
       return new Set(favorites);
+    },
+    async loadFavorites() {
+      const order = [...favorites].reverse();
+      return order
+        .map((id) => listings.find((l) => l.id === id))
+        .filter((l): l is Listing => !!l && (l.status === 'active' || l.status === 'pending'));
     },
     async setFavorite(listingId, favorited) {
       if (favorited) favorites.add(listingId);
@@ -508,6 +516,23 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
       if (error) throw error;
       return new Set((data as { listing_id: string }[]).map((r) => r.listing_id));
     },
+    async loadFavorites(user) {
+      const { data, error } = await client
+        .from('listing_favorites')
+        .select('listing_id')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      const ids = (data as { listing_id: string }[]).map((r) => r.listing_id);
+      if (ids.length === 0) return [];
+      // Others' sold, expired and removed listings aren't readable (RLS), and the view drops blocked sellers, so
+      // only what you could still buy or book comes back.
+      const { data: cards, error: cErr } = await client.from('listing_cards').select('*').in('id', ids).in('status', ['active', 'pending']);
+      if (cErr) throw cErr;
+      const byId = new Map((cards as CardRow[]).map((r) => [r.id, toListing(r)]));
+      return ids.map((id) => byId.get(id)).filter((l): l is Listing => !!l);
+    },
     async setFavorite(listingId, favorited, user) {
       if (favorited) {
         const { error } = await client.from('listing_favorites').insert({ user_id: user.id, listing_id: listingId });
@@ -557,6 +582,8 @@ interface ListingsContextValue {
   loadBuyers: (listingId: string) => Promise<ListingBuyer[]>;
   /** Listing ids the current user has saved. */
   favoriteIds: Set<string>;
+  /** Saved listings that are still active or pending, most recently saved first. */
+  loadFavorites: () => Promise<Listing[]>;
   toggleFavorite: (id: string) => Promise<void>;
 }
 
@@ -689,10 +716,12 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     [user, patchResults],
   );
   const loadBuyers = useCallback((listingId: string) => repository.loadBuyers(listingId), []);
+  const loadFavorites = useCallback(() => repository.loadFavorites(user), [user]);
 
   const toggleFavorite = useCallback(
     async (id: string) => {
       const wasFavorited = favoriteIds.has(id);
+      haptics.tap();
       // Optimistic: the round trip is otherwise a visible delay on a tap that should feel instant.
       setFavoriteIds((prev) => {
         const next = new Set(prev);
@@ -735,9 +764,10 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       loadBySeller,
       loadBuyers,
       favoriteIds,
+      loadFavorites,
       toggleFavorite,
     }),
-    [categories, visibleListings, filter, isLoading, isRefreshing, error, refresh, cache, getListing, createListing, updateListing, changeStatus, loadMine, loadBySeller, loadBuyers, favoriteIds, toggleFavorite],
+    [categories, visibleListings, filter, isLoading, isRefreshing, error, refresh, cache, getListing, createListing, updateListing, changeStatus, loadMine, loadBySeller, loadBuyers, favoriteIds, loadFavorites, toggleFavorite],
   );
 
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
