@@ -13,6 +13,7 @@ import { PushPreferenceProvider, usePushPreference } from '@/lib/pushPreference'
 import { NEW_MEMBER_NAME, useSession } from '@/lib/session';
 import { useSettingsSync } from '@/lib/settingsSync';
 
+import { ActivityProvider } from '@/lib/activity';
 import { EventsProvider } from '@/lib/events';
 import { GroupsProvider } from '@/lib/groups';
 import { useLiveActivitySync } from '@/lib/liveActivity';
@@ -39,11 +40,13 @@ export default function RootLayout() {
                 <GroupsProvider>
                   <EventsProvider>
                     <MessagesProvider>
-                      <ListingsProvider>
-                        <WalletProvider>
-                          <ThemedNavigator />
-                        </WalletProvider>
-                      </ListingsProvider>
+                      <ActivityProvider>
+                        <ListingsProvider>
+                          <WalletProvider>
+                            <ThemedNavigator />
+                          </WalletProvider>
+                        </ListingsProvider>
+                      </ActivityProvider>
                     </MessagesProvider>
                   </EventsProvider>
                 </GroupsProvider>
@@ -155,6 +158,7 @@ function ThemedNavigator() {
         <Stack.Protected guard={canUseApp}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="messages" options={{ title: 'Messages' }} />
+          <Stack.Screen name="activity" options={{ title: 'Activity' }} />
           <Stack.Screen name="directory/index" options={{ title: 'Find people' }} />
           <Stack.Screen name="directory/[id]" options={{ title: 'Profile' }} />
           <Stack.Screen name="directory/profile" options={{ title: 'Directory profile' }} />

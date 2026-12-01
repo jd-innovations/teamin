@@ -17,7 +17,7 @@ import { preparePhoto } from '@/lib/chatPhoto';
 import { imageTransform } from '@/lib/imageSize';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
-import { setAppBadge } from '@/lib/appBadge';
+import { emitUserEvent } from '@/lib/userEvents';
 import { supabase } from '@/lib/supabase';
 import { OBJECTIONABLE_CHAT_TEXT, isObjectionableError, moderationErrorText } from '@/lib/moderation';
 import { reportReason, type ReportInput } from '@/lib/reports';
@@ -643,6 +643,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
           if (refreshTimer.current) clearTimeout(refreshTimer.current);
           refreshTimer.current = setTimeout(() => void refreshConversations(), 300);
         })
+        // New Activity row (docs/activity-design.md); lib/activity refreshes the bell.
+        .on('broadcast', { event: 'activity' }, () => emitUserEvent('activity'))
         .subscribe();
     })();
     return () => {
@@ -923,10 +925,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     [conversations],
   );
 
-  // Keep the app icon badge in step with what's unread (pushes set it while the app is closed).
-  useEffect(() => {
-    setAppBadge(unreadTotal);
-  }, [unreadTotal]);
+  // The app icon number (unread messages plus unread activity) is kept by lib/activity.
 
   const loadOlder = useCallback(async (conversationId: string) => {
     const list = (messagesRef.current[conversationId] ?? []).filter((m) => !m.status);

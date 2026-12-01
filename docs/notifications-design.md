@@ -50,11 +50,16 @@ naming the next upcoming date and how many upcoming dates went; that row's inser
 It skips past events, deletes with no signed-in user (jobs, account erasure), deletes caused by a group being deleted,
 and callers who don't manage the group. `event_cancellations` is service-role only (RLS on, no policies or grants).
 
+## Activity
+
+Every notice above except chat messages and staff alerts is also saved to the person's Activity list (bell in the
+header), whatever their push, email or category settings. See `docs/activity-design.md`.
+
 ## App icon badge
 
-Message pushes carry `badge` = the recipient's unread messages (`unread_counts_service`, counted like the inbox:
-muted, archived, deleted and blocked senders left out). The app sets the badge to `unreadTotal` whenever it changes
-(`lib/appBadge.ts`, iOS only), so reading a chat clears it.
+Every push carries `badge` = the recipient's unread messages (`unread_counts_service`, counted like the inbox:
+muted, archived, deleted and blocked senders left out) plus unread activity. The app sets the same total whenever
+either count changes and on every return to the app (`lib/activity.tsx`, `lib/appBadge.ts`, iOS only).
 
 ## Email layout
 

@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
+import { relativeTime } from '@/lib/format';
 import type { Conversation } from '@/lib/messages';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
@@ -15,19 +16,6 @@ export interface ConversationRowProps {
   showDivider: boolean;
   /** Long-press (or right-click on web): mute / archive options. */
   onLongPress?: () => void;
-}
-
-function relativeTime(iso: string | null): string {
-  if (!iso) return '';
-  const diff = Date.now() - new Date(iso).getTime();
-  const minutes = Math.round(diff / 60_000);
-  if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.round(hours / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 /**

@@ -2,7 +2,7 @@ import { Link, Stack, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeMessagesButton, HomeWeatherCard, Screen, ShineText } from '@/components';
+import { AppText, Button, Card, EventCard, GroupCard, HomeActivityButton, HomeBanner, HomeMessagesButton, HomeWeatherCard, Screen, ShineText } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
@@ -45,7 +45,7 @@ export default function HomeScreen() {
   return (
     <Screen background="secondary">
       {/* No navigation bar on Home: the greeting is the page's title and wraps instead of being cut
-          off like a one-line iOS large title, with Messages beside its first line. */}
+          off like a one-line iOS large title, with Activity and Messages beside it. */}
       <Stack.Screen options={{ title: 'Home', headerShown: false }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[6] }}>
         {/* Salutation small and gray, the name large, ending in the logo's orange "!" (the one brand accent), with a glint
@@ -54,6 +54,7 @@ export default function HomeScreen() {
           <AppText color="secondary">{`${salutation},`}</AppText>
           <ShineText text={firstName} variant="display" suffix={{ text: '!', color: 'brand' }} playKey={shineKey} />
         </View>
+        <HomeActivityButton />
         <HomeMessagesButton />
       </View>
 

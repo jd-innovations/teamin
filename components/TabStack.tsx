@@ -2,9 +2,11 @@ import { Stack, useRouter, type Href } from 'expo-router';
 import React from 'react';
 import { Platform, View } from 'react-native';
 
+import { useActivity } from '@/lib/activity';
 import { useMessages } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
+import { HeaderActivityButton } from './HeaderActivityButton';
 import { HeaderButton } from './HeaderButton';
 import { HeaderMessagesButton } from './HeaderMessagesButton';
 import { MESSAGES_SF_SYMBOL } from './MessagesIcon';
@@ -17,7 +19,7 @@ export interface TabStackProps {
 
 /**
  * The stack every tab lives in, so all five tabs share one header: a large
- * title on iOS, Messages top right with its unread badge, and a "+" where the
+ * title on iOS, Activity and Messages top right with their unread badges, and a "+" where the
  * tab creates something. Detail screens push on the root stack above the tabs.
  *
  * iOS uses native bar button items, each with its own glass background and a gap
@@ -30,6 +32,7 @@ export function TabStack({ title, add }: TabStackProps) {
   const router = useRouter();
   // Muted and archived chats don't count toward the badge.
   const { unreadTotal: unread } = useMessages();
+  const { unread: newActivity } = useActivity();
 
   return (
     <Stack
@@ -68,6 +71,23 @@ export function TabStack({ title, add }: TabStackProps) {
                     : []),
                   {
                     type: 'button' as const,
+                    label: 'Activity',
+                    accessibilityLabel: newActivity > 0 ? `Activity, ${newActivity} new` : 'Activity',
+                    icon: { type: 'sfSymbol' as const, name: 'bell' as const },
+                    sharesBackground: false,
+                    onPress: () => router.push('/activity'),
+                    ...(newActivity > 0
+                      ? {
+                          badge: {
+                            value: newActivity > 9 ? '9+' : String(newActivity),
+                            style: { color: theme.color.text.inverse, backgroundColor: theme.color.surface.inverse },
+                          },
+                        }
+                      : null),
+                  },
+                  { type: 'spacing' as const, spacing: theme.space[3] },
+                  {
+                    type: 'button' as const,
                     label: 'Messages',
                     accessibilityLabel: unread > 0 ? `Messages, ${unread} unread` : 'Messages',
                     icon: { type: 'sfSymbol' as const, name: MESSAGES_SF_SYMBOL },
@@ -88,6 +108,7 @@ export function TabStack({ title, add }: TabStackProps) {
           headerRight: () => (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               {add ? <HeaderButton icon="add" href={add.href} accessibilityLabel={add.label} /> : null}
+              <HeaderActivityButton />
               <HeaderMessagesButton />
             </View>
           ),

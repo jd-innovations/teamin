@@ -571,6 +571,12 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Cancelled events: a statement-level trigger on `events` writes `event_cancellations` (service only) and notifies
   `event_cancelled`; `delete_event()` is unchanged. Message pushes carry the unread count as `badge`
   (`unread_counts_service`); the app keeps the icon badge equal to `unreadTotal` (`lib/appBadge.ts`).
+- Activity (`docs/activity-design.md`): `public.activity`, one row per person per notice (not chat messages), written only by
+  notify (`recordActivity`), read-own by RLS, `mark_activity_read()`, 90-day `activity-prune` job. Bell in every tab header
+  and on Home (`HeaderActivityButton`, `HomeActivityButton`, native `bell` item in `TabStack`), screen `app/activity.tsx`.
+  The icon badge is unread messages + unread activity (`lib/activity.tsx` sets it; `unread_counts_service` counts both).
+  New notice types should add activity rows (pick a kind: team / marketplace / account / news). The `user:{id}` channel is
+  owned by lib/messages; other listeners subscribe through `lib/userEvents`.
 - `wallet_redemption` no longer pushes. The MCP declines SQL containing `delete from` even in `execute_sql`; a trigger
   avoided changing `delete_event`. `revoke` works through `execute_sql` but not `apply_migration`.
 

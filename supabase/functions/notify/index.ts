@@ -235,23 +235,60 @@ function formatWhen(iso: string): string {
   }).format(new Date(iso));
 }
 
+/** A row for the person's Activity list (docs/activity-design.md). Written for the whole audience of a notice, whatever
+ *  their push, email or category settings: those decide what interrupts someone, not what they can look up later. */
+type ActivityKind = 'team' | 'marketplace' | 'account' | 'news';
+interface ActivityRow {
+  user_id: string;
+  kind: ActivityKind;
+  event: string;
+  title: string;
+  body: string;
+  url: string | null;
+  dedupe: string;
+}
+
+function activityFor(userIds: string[], kind: ActivityKind, event: string, title: string, body: string, url: string | null, dedupe: string): ActivityRow[] {
+  return userIds.map((user_id) => ({ user_id, kind, event, title: clip(title, 200), body: clip(body, 500), url, dedupe }));
+}
+
+/** Saves activity rows (once per person per notice). A failure is logged and never stops the push or email. */
+async function recordActivity(rows: ActivityRow[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabase.from('activity').upsert(rows.slice(i, i + 500), { onConflict: 'user_id,dedupe', ignoreDuplicates: true });
+    if (error) console.error('activity insert failed', error.message);
+  }
+}
+
+/** Sets each push's app icon number: unread messages plus unread activity. */
+async function withBadges(messages: PushMessage[]): Promise<PushMessage[]> {
+  const users = [...new Set(messages.map((m) => m._user).filter((u): u is string => !!u))];
+  const counts = new Map<string, number>();
+  for (let i = 0; i < users.length; i += 500) {
+    for (const [k, v] of await unreadCounts(users.slice(i, i + 500))) counts.set(k, v);
+  }
+  return messages.map((m) => (m._user && counts.has(m._user) ? { ...m, badge: counts.get(m._user) } : m));
+}
+
 interface Outgoing {
   push: PushMessage[];
   emails: Email[];
+  activity: ActivityRow[];
 }
 
 async function buildGroupNotice(input: Event): Promise<Outgoing> {
-  const none: Outgoing = { push: [], emails: [] };
+  const none: Outgoing = { push: [], emails: [], activity: [] };
 
   if (input.event === 'announcement') {
     const { data: row } = await supabase.from('announcements').select('group_id, author_id, body, created_at').eq('id', input.payload.id).maybeSingle();
     const a = row as { group_id: string; author_id: string; body: string; created_at: string } | null;
     if (!a || !isFresh(a.created_at)) return none;
-    const [{ data: group }, { data: author }, recipients] = await Promise.all([
+    const [{ data: group }, { data: author }, audience] = await Promise.all([
       supabase.from('groups').select('name').eq('id', a.group_id).single(),
       supabase.from('profiles').select('display_name').eq('id', a.author_id).single(),
-      groupAudience(a.group_id, a.author_id).then((ids) => wanting(ids, 'team')),
+      groupAudience(a.group_id, a.author_id),
     ]);
+    const recipients = await wanting(audience, 'team');
     const groupName = (group as { name: string } | null)?.name ?? 'Your group';
     const authorName = (author as { display_name: string } | null)?.display_name ?? 'A manager';
     const tokens = await tokensFor(recipients);
@@ -262,7 +299,8 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
     const emails = (await emailFallback(recipients, tokens)).map((to) =>
       emailFor(to, `Announcement from ${clip(groupName, 60)}`, `${groupName}: announcement`, [a.body, `From ${authorName}`], path),
     );
-    return { push, emails };
+    const activity = activityFor(audience, 'team', input.event, `Announcement · ${groupName}`, `${authorName}: ${a.body}`, path, `announcement:${input.payload.id}`);
+    return { push, emails, activity };
   }
 
   if (input.event === 'event_created') {
@@ -282,12 +320,13 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       created_at: string;
     } | null;
     if (!e || !isFresh(e.created_at)) return none;
-    const [{ data: group }, recipients, series] = await Promise.all([
+    const [{ data: group }, audience, series] = await Promise.all([
       supabase.from('groups').select('name').eq('id', e.group_id).single(),
-      groupAudience(e.group_id, e.created_by).then((ids) => wanting(ids, 'team')),
+      groupAudience(e.group_id, e.created_by),
       e.series_id ? supabase.from('events').select('id', { count: 'exact', head: true }).eq('series_id', e.series_id) : Promise.resolve({ count: 1 }),
     ]);
     const count = series.count ?? 1;
+    const recipients = await wanting(audience, 'team');
     const groupName = (group as { name: string } | null)?.name ?? 'Your group';
     const tokens = await tokensFor(recipients);
     const path = `/events/${input.payload.id}`;
@@ -310,7 +349,16 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
         path,
       ),
     );
-    return { push, emails };
+    const activity = activityFor(
+      audience,
+      'team',
+      input.event,
+      `New ${e.kind} · ${groupName}`,
+      `${e.title}: ${count > 1 ? `${when}. First of ${count} dates.` : when}`,
+      path,
+      `event_created:${input.payload.id}`,
+    );
+    return { push, emails, activity };
   }
 
   if (input.event === 'event_updated') {
@@ -330,10 +378,11 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       updated_at: string | null;
     } | null;
     if (!e || !e.updated_by || !isFresh(e.updated_at) || new Date(e.starts_at).getTime() < Date.now() - 3_600_000) return none;
-    const [{ data: group }, recipients] = await Promise.all([
+    const [{ data: group }, audience] = await Promise.all([
       supabase.from('groups').select('name').eq('id', e.group_id).single(),
-      groupAudience(e.group_id, e.updated_by).then((ids) => wanting(ids, 'team')),
+      groupAudience(e.group_id, e.updated_by),
     ]);
+    const recipients = await wanting(audience, 'team');
     const groupName = (group as { name: string } | null)?.name ?? 'Your group';
     const tokens = await tokensFor(recipients);
     const path = `/events/${input.payload.id}`;
@@ -356,7 +405,16 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
         path,
       ),
     );
-    return { push, emails };
+    const activity = activityFor(
+      audience,
+      'team',
+      input.event,
+      `Changed: ${e.title}`,
+      `${groupName} · now ${formatWhen(e.starts_at)} at ${e.location_name}`,
+      path,
+      `event_updated:${input.payload.id}:${e.updated_at}`,
+    );
+    return { push, emails, activity };
   }
 
   if (input.event === 'event_cancelled') {
@@ -377,10 +435,11 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       created_at: string;
     } | null;
     if (!c || !c.cancelled_by || !isFresh(c.created_at)) return none;
-    const [{ data: group }, recipients] = await Promise.all([
+    const [{ data: group }, audience] = await Promise.all([
       supabase.from('groups').select('name').eq('id', c.group_id).single(),
-      groupAudience(c.group_id, c.cancelled_by).then((ids) => wanting(ids, 'team')),
+      groupAudience(c.group_id, c.cancelled_by),
     ]);
+    const recipients = await wanting(audience, 'team');
     const groupName = (group as { name: string } | null)?.name ?? 'Your group';
     const when = formatWhen(c.starts_at);
     const many = c.occurrences > 1;
@@ -408,7 +467,16 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
         path,
       ),
     );
-    return { push, emails };
+    const activity = activityFor(
+      audience,
+      'team',
+      input.event,
+      `Cancelled: ${c.title}`,
+      many ? `${groupName} cancelled ${c.occurrences} dates, starting ${when}.` : `${groupName} · was ${when}.`,
+      path,
+      `event_cancelled:${input.payload.id}`,
+    );
+    return { push, emails, activity };
   }
 
   return none;
@@ -482,7 +550,7 @@ async function buildReportAlert(input: Extract<Event, { event: 'report_filed' }>
 
 /** Push, or email if push can't reach them, to the reporter. Says only that it was reviewed. */
 async function buildReportFeedback(input: Extract<Event, { event: 'report_resolved' }>): Promise<Outgoing> {
-  const none: Outgoing = { push: [], emails: [] };
+  const none: Outgoing = { push: [], emails: [], activity: [] };
   const report = await readReport(input.payload.kind, input.payload.id);
   if (!report || report.status === 'open' || !isFresh(report.resolved_at)) return none;
   const title = 'Thanks for your report';
@@ -501,17 +569,19 @@ async function buildReportFeedback(input: Extract<Event, { event: 'report_resolv
   const emails = addresses.map((to) =>
     composeEmail(to, title, title, [body, 'Thank you for helping keep TeamIn safe.'], { path: '/settings/privacy', footer: FOOTERS.account }),
   );
-  return { push, emails };
+  const activity = activityFor([report.reporter_id], 'account', input.event, title, body, '/settings/privacy', `report_resolved:${input.payload.kind}:${input.payload.id}`);
+  return { push, emails, activity };
 }
 
 // --- Sanctions and appeals (docs/safety-center-design.md) -------------------------------------------
 
 /** Push, or email if push can't reach them, to one person. */
-async function toPerson(userId: string, title: string, body: string, lines: string[], path: string): Promise<Outgoing> {
+async function toPerson(userId: string, title: string, body: string, lines: string[], path: string, event: string, dedupe: string): Promise<Outgoing> {
   const tokens = await tokensFor([userId]);
   const push: PushMessage[] = (tokens.get(userId) ?? []).map((to) => ({ to, _user: userId, title, body, data: { url: path }, sound: 'default' }));
   const emails = (await emailFallback([userId], tokens)).map((to) => composeEmail(to, title, title, lines, { path, footer: FOOTERS.account }));
-  return { push, emails };
+  const activity = activityFor([userId], 'account', event, title, lines.join(' '), path, dedupe);
+  return { push, emails, activity };
 }
 
 const formatDate = (iso: string) =>
@@ -519,7 +589,7 @@ const formatDate = (iso: string) =>
 
 /** Tells someone their account was suspended or banned, with the message staff chose (never a report quote). */
 async function buildSanctionNotice(userId: string): Promise<Outgoing> {
-  const none: Outgoing = { push: [], emails: [] };
+  const none: Outgoing = { push: [], emails: [], activity: [] };
   const { data } = await supabase.from('profiles').select('banned_at, suspended_until, suspended_at, sanction_message').eq('id', userId).maybeSingle();
   const p = data as { banned_at: string | null; suspended_until: string | null; suspended_at: string | null; sanction_message: string | null } | null;
   if (!p) return none;
@@ -529,7 +599,15 @@ async function buildSanctionNotice(userId: string): Promise<Outgoing> {
   const title = banned ? 'Your TeamIn account was banned' : 'Your TeamIn account is suspended';
   const what = banned ? 'You can no longer post on TeamIn.' : `You can't post until ${formatDate(p.suspended_until!)}.`;
   const reason = p.sanction_message ? `Reason: ${p.sanction_message}` : 'It broke our Community Guidelines.';
-  return toPerson(userId, title, `${what} You can appeal from Me.`, [what, reason, 'If you think this is a mistake, you can appeal once from the Me tab.'], '/me');
+  return toPerson(
+    userId,
+    title,
+    `${what} You can appeal from Me.`,
+    [what, reason, 'If you think this is a mistake, you can appeal once from the Me tab.'],
+    '/me',
+    'sanction',
+    `sanction:${banned ? p.banned_at : p.suspended_at}`,
+  );
 }
 
 /** Emails the moderation inbox about a new appeal. The appeal text is the person's own words about their own account. */
@@ -545,7 +623,7 @@ async function buildAppealAlert(appealId: string): Promise<Email[]> {
 
 /** Tells the person how their appeal was decided, with the moderator's response. */
 async function buildAppealDecision(appealId: string): Promise<Outgoing> {
-  const none: Outgoing = { push: [], emails: [] };
+  const none: Outgoing = { push: [], emails: [], activity: [] };
   const { data } = await supabase.from('moderation_appeals').select('user_id, status, response, resolved_at').eq('id', appealId).maybeSingle();
   const a = data as { user_id: string; status: string; response: string | null; resolved_at: string | null } | null;
   if (!a || a.status === 'open' || !isFresh(a.resolved_at)) return none;
@@ -553,7 +631,7 @@ async function buildAppealDecision(appealId: string): Promise<Outgoing> {
   const title = overturned ? 'Your appeal was accepted' : 'Your appeal was reviewed';
   const body = overturned ? 'Your account is back to normal.' : 'The decision stays in place.';
   const lines = [body, ...(a.response ? [`From the moderator: ${a.response}`] : [])];
-  return toPerson(a.user_id, title, body, lines, '/me');
+  return toPerson(a.user_id, title, body, lines, '/me', 'appeal_resolved', `appeal_resolved:${appealId}`);
 }
 
 /** The Resend key. This project stores it as RESEND_API_KEY_TEAM_IN; the generic name also works. */
@@ -722,6 +800,7 @@ async function runBroadcast(id: string): Promise<{ sent: number; emailed: number
     if (rErr) throw rErr;
     const people = (data as Recipient[] | null) ?? [];
     recipients = people.length;
+    await recordActivity(activityFor(people.map((p) => p.user_id), 'news', `broadcast_${b.kind}`, b.title, b.body, b.link ?? null, `broadcast:${id}`));
     const pushPeople = b.channels === 'email' ? [] : people.filter((p) => p.has_device && p.wants_push);
     const pushed = new Set(pushPeople.map((p) => p.user_id));
     const tokens = await iosTokens([...pushed]);
@@ -729,7 +808,7 @@ async function runBroadcast(id: string): Promise<{ sent: number; emailed: number
     const messages: PushMessage[] = pushPeople.flatMap((p) =>
       (tokens.get(p.user_id) ?? []).map((to) => ({ to, _user: p.user_id, title: b.title, body: clip(b.body, 178), data: { url }, sound: 'default' as const })),
     );
-    push = await sendPush(messages, `broadcast_${b.kind}`, id, cancelled);
+    push = await sendPush(await withBadges(messages), `broadcast_${b.kind}`, id, cancelled);
 
     if (!push.stopped && b.channels !== 'push') {
       // 'email': everyone who takes email. 'push_email': email only those push couldn't reach.
@@ -824,7 +903,7 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
     // A status line ("This listing expired") isn't something the seller typed, so it's titled with the listing.
     const title = m.kind === 'system' && item ? item : item ? `${senderName} · ${item}` : groupName ? `${senderName} in ${groupName}` : senderName;
     const body = clip(m.body, 140);
-    const [tokens, badges] = await Promise.all([tokensFor(recipients), unreadCounts(recipients)]);
+    const tokens = await tokensFor(recipients);
     return recipients.flatMap((uid) =>
       (tokens.get(uid) ?? []).map((to) => ({
         to,
@@ -833,7 +912,6 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
         body,
         data: { url: `/conversations/${m.conversation_id}` },
         sound: 'default' as const,
-        badge: badges.get(uid) ?? 0,
       })),
     );
   }
@@ -852,7 +930,7 @@ async function unreadCounts(userIds: string[]): Promise<Map<string, number>> {
 
 /** New members (to group admins) and listing expiry (to the seller), each with an email fallback. */
 async function buildOtherNotice(input: Event): Promise<Outgoing> {
-  const none: Outgoing = { push: [], emails: [] };
+  const none: Outgoing = { push: [], emails: [], activity: [] };
   if (input.event === 'group_join') {
     const { group_id, user_id } = input.payload;
     const { data: row } = await supabase
@@ -868,7 +946,8 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
       supabase.from('profiles').select('display_name').eq('id', user_id).single(),
       supabase.from('groups').select('name').eq('id', group_id).single(),
     ]);
-    const recipients = await wanting((admins as { user_id: string }[] | null)?.map((a) => a.user_id) ?? [], 'team');
+    const adminIds = (admins as { user_id: string }[] | null)?.map((a) => a.user_id) ?? [];
+    const recipients = await wanting(adminIds, 'team');
     const tokens = await tokensFor(recipients);
     const joinerName = (joiner as { display_name: string } | null)?.display_name ?? 'Someone';
     const groupName = (group as { name: string } | null)?.name ?? 'your group';
@@ -879,7 +958,8 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
     const emails = (await emailFallback(recipients, tokens)).map((to) =>
       emailFor(to, `${clip(joinerName, 40)} joined ${clip(groupName, 60)}`, `${joinerName} joined ${groupName}`, ['They can now see the group, its events and its chat.'], path),
     );
-    return { push, emails };
+    const activity = activityFor(adminIds, 'team', input.event, `New member · ${groupName}`, `${joinerName} joined.`, path, `group_join:${group_id}:${user_id}:${r.joined_at}`);
+    return { push, emails, activity };
   }
 
   if (input.event === 'listing_expiring') {
@@ -891,7 +971,6 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
     const l = row as { seller_id: string; title: string; kind: string; status: string; expires_at: string; expiry_reminded_at: string | null } | null;
     if (!l || (l.status !== 'active' && l.status !== 'pending') || !isFresh(l.expiry_reminded_at)) return none;
     const recipients = await wanting([l.seller_id], 'marketplace');
-    if (recipients.length === 0) return none;
     const days = Math.max(1, Math.ceil((new Date(l.expires_at).getTime() - Date.now()) / 86_400_000));
     const inDays = `${days} day${days === 1 ? '' : 's'}`;
     const title = clip(l.title, 60);
@@ -915,7 +994,8 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
         path,
       ),
     );
-    return { push, emails };
+    const activity = activityFor([l.seller_id], 'marketplace', input.event, pushTitle, pushBody, path, `listing_expiring:${input.payload.id}:${l.expiry_reminded_at}`);
+    return { push, emails, activity };
   }
 
   return none;
@@ -941,6 +1021,7 @@ Deno.serve(async (req) => {
   try {
     let messages: PushMessage[];
     let emailed = 0;
+    let activity: ActivityRow[] = [];
     if (input.event === 'broadcast') return Response.json(await runBroadcast(input.payload.id));
     if (input.event === 'broadcast_test') return Response.json(await runBroadcastTest(input.payload.id, input.payload.user_id));
     if (input.event === 'report_filed') {
@@ -952,18 +1033,22 @@ Deno.serve(async (req) => {
     if (input.event === 'sanction' || input.event === 'appeal_resolved') {
       const out = input.event === 'sanction' ? await buildSanctionNotice(input.payload.id) : await buildAppealDecision(input.payload.id);
       messages = out.push;
+      activity = out.activity;
       emailed = await sendEmails(out.emails, input.event);
     } else if (input.event === 'report_resolved') {
       const out = await buildReportFeedback(input);
       messages = out.push;
+      activity = out.activity;
       emailed = await sendEmails(out.emails, input.event);
     } else if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated' || input.event === 'event_cancelled') {
       const out = await buildGroupNotice(input);
       messages = out.push;
+      activity = out.activity;
       emailed = await sendEmails(out.emails, input.event);
     } else if (input.event === 'group_join' || input.event === 'listing_expiring') {
       const out = await buildOtherNotice(input);
       messages = out.push;
+      activity = out.activity;
       emailed = await sendEmails(out.emails, input.event);
     } else if (input.event === 'wallet_redemption') {
       // The person just redeemed the code on screen; a push saying so added nothing (docs/notifications-design.md).
@@ -971,8 +1056,10 @@ Deno.serve(async (req) => {
     } else {
       messages = await buildMessages(input);
     }
+    // Activity first, so the icon number on these pushes already counts it.
+    await recordActivity(activity);
     if (messages.length === 0) return Response.json({ sent: 0, emailed });
-    const { sent } = await sendPush(messages, input.event);
+    const { sent } = await sendPush(await withBadges(messages), input.event);
     return Response.json({ sent, emailed });
   } catch (e) {
     console.error('notify failed', e);
