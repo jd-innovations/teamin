@@ -13,6 +13,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   project, and calendar event UIDs `<id>@teamjoined` (changing them duplicates events in subscribed
   calendars). Don't rename these.
 
+## Brand
+
+- Wordmark "TEAM!N" and app mark "!N" (orange `#EC6F2E` exclamation), redrawn as vector shapes (no font). Sources in
+  `assets/brand/` (`teamin-wordmark.svg`, `-light.svg` for dark backgrounds, `teamin-mark.svg`); `components/Logo` shows
+  the wordmark by scheme (sign-in screen). Brand hex lives only in those files, like the Google mark.
+- App icon: `ios.icon` light/dark/tinted (`assets/icon*.png`, 1024, opaque); splash via the expo-splash-screen plugin
+  (`splash-icon*.png`, white / `#111111`). Icon and splash only change with a native build. Email logo PNG:
+  `public/brand/teamin-email-logo.png` (served from jointeamin.com).
+
 ## Layout
 
 - `app/` — expo-router file routes only. Screens compose primitives; no business logic.

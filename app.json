@@ -9,6 +9,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.jdinnovations.teamjoined",
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
       "supportsTablet": true,
       "usesAppleSignIn": true,
       "associatedDomains": [
@@ -45,7 +50,15 @@
         }
       ],
       "expo-dev-client",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "backgroundColor": "#FFFFFF",
+          "dark": { "image": "./assets/splash-icon-dark.png", "backgroundColor": "#111111" }
+        }
+      ],
       "expo-image",
       "expo-apple-authentication",
       "expo-notifications",

@@ -7,6 +7,7 @@ export { Screen, type ScreenProps } from './Screen';
 export { SanctionCard } from './SanctionCard';
 export { HomeBanner } from './HomeBanner';
 export { LessonSafetyCard } from './LessonSafetyCard';
+export { Logo } from './Logo';
 export { PasswordField, SetPasswordFlow } from './SetPasswordFlow';
 export { OptionList, type OptionListProps, type Option } from './OptionList';
 export { HeaderButton, type HeaderButtonProps } from './HeaderButton';

@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { AppText, Button, PasswordField, Screen, SetPasswordFlow, TextField } from '@/components';
+import { AppText, Button, Logo, PasswordField, Screen, SetPasswordFlow, TextField } from '@/components';
 import { useGoogleSignIn } from '@/lib/googleSignIn';
 import { haptics } from '@/lib/haptics';
 import { passwordProblem } from '@/lib/passwordRules';
@@ -184,17 +184,8 @@ export default function SignInScreen() {
     return (
       <Screen background="secondary" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[9] }}>
         <View style={{ alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[3] }}>
-          <View
-            style={{
-              width: theme.space[10],
-              height: theme.space[10],
-              borderRadius: theme.radius.lg,
-              backgroundColor: theme.color.surface.inverse,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="people" size={theme.space[8]} color={theme.color.icon.inverse} />
+          <View style={{ marginBottom: theme.space[4] }}>
+            <Logo />
           </View>
           <AppText variant="title" align="center">
             {signingUp ? 'Create your account' : 'Welcome back'}
