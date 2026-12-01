@@ -254,17 +254,19 @@ export default function ConversationScreen() {
               contentContainerStyle={{ paddingHorizontal: theme.space[5], paddingVertical: theme.space[4], flexGrow: 1 }}
               onEndReached={loadOlder}
               onEndReachedThreshold={0.3}
-              // Inverted: the header sits at the bottom (typing), the footer at the top (history / hint).
+              // Inverted: the header sits at the bottom (typing), the footer at the top (history / intro).
               ListHeaderComponent={typing.length > 0 ? <TypingBubble names={typing} /> : null}
+              // At the start of the history the intro takes the empty space above a short chat and centers in it,
+              // instead of leaving a blank area over the first few messages.
+              ListFooterComponentStyle={!loadingOlder && !hasMore ? { flexGrow: 1, justifyContent: 'center' } : undefined}
               ListFooterComponent={
                 loadingOlder ? (
                   <ActivityIndicator style={{ paddingVertical: theme.space[4] }} color={theme.color.icon.secondary} />
-                ) : messages.length === 0 ? (
-                  <AppText variant="bodySmall" color="secondary" align="center" style={{ paddingVertical: theme.space[8], paddingHorizontal: theme.space[6] }}>
-                    No messages yet. Say hello.
-                  </AppText>
                 ) : !hasMore ? (
-                  <MenuHint />
+                  <View style={{ gap: theme.space[4], paddingVertical: theme.space[6] }}>
+                    <ChatIntro conversation={conversation} title={title} empty={messages.length === 0} />
+                    {messages.length > 0 ? <MenuHint /> : null}
+                  </View>
                 ) : null
               }
               renderItem={({ item: r }) =>
@@ -895,5 +897,27 @@ function OfferSheet({
         <Button label="Cancel" variant="ghost" onPress={onClose} disabled={busy} />
       </View>
     </Sheet>
+  );
+}
+
+/** Top of a chat's history: who it's with and what it's for, so a short chat doesn't start with a blank screen. */
+function ChatIntro({ conversation, title, empty }: { conversation: Conversation | undefined; title: string; empty: boolean }) {
+  const theme = useTheme();
+  const listing = conversation?.listing ?? null;
+  const line = listing
+    ? `Messages about ${listing.title}.`
+    : conversation?.type === 'group'
+      ? `Everyone in ${title} can read and post here.`
+      : `Messages between you and ${title}.`;
+  return (
+    <View style={{ alignItems: 'center', gap: theme.space[2], paddingHorizontal: theme.space[6] }}>
+      <Avatar name={title} size="lg" />
+      <AppText variant="heading" align="center">
+        {title}
+      </AppText>
+      <AppText variant="bodySmall" color="secondary" align="center">
+        {empty ? `${line} No messages yet. Say hello.` : line}
+      </AppText>
+    </View>
   );
 }
