@@ -2,7 +2,7 @@ import { Link, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeMessagesButton, HomeWeatherCard, Screen } from '@/components';
+import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeMessagesButton, HomeWeatherCard, Screen, ShineText } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
@@ -41,15 +41,11 @@ export default function HomeScreen() {
           off like a one-line iOS large title, with Messages beside its first line. */}
       <Stack.Screen options={{ title: 'Home', headerShown: false }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[6] }}>
-        {/* Salutation small and gray, the name large, ending in the logo's orange "!" (the one brand accent). */}
+        {/* Salutation small and gray, the name large, ending in the logo's orange "!" (the one brand accent), with a glint
+            of that orange sweeping across it once when Home opens. */}
         <View accessible accessibilityRole="header" accessibilityLabel={`${salutation}, ${firstName}`} style={{ flex: 1 }}>
           <AppText color="secondary">{`${salutation},`}</AppText>
-          <AppText variant="display">
-            {firstName}
-            <AppText variant="display" color="brand">
-              !
-            </AppText>
-          </AppText>
+          <ShineText text={firstName} variant="display" suffix={{ text: '!', color: 'brand' }} />
         </View>
         <HomeMessagesButton />
       </View>
