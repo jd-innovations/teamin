@@ -249,6 +249,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   64.29.17.1, www CNAME to Vercel); the Vercel MCP can't write to this project, so use the Vercel CLI.
   Deploy: `npx vercel deploy --prod`. Vercel builds from source with `EXPO_PUBLIC_SUPABASE_*` set in its
   production and preview env; `.vercelignore` keeps `.env`, docs, tests and supabase/ out of the upload. `eas.json` has development / preview / production profiles.
+- App Store listing, privacy answers, age rating and reviewer notes: `docs/app-store-submission.md`. iPhone only
+  (`supportsTablet: false`). Public support page `app/support.tsx` (jointeamin.com/support, text in `lib/support.ts`).
 - `delete_my_account()` RPC backs the Settings "Delete account" flow (App Store requirement).
 - Remaining launch work that needs a Mac, Apple account, or a domain decision is listed in
   `docs/status.md`.

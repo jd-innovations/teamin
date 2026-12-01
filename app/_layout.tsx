@@ -189,6 +189,7 @@ function ThemedNavigator() {
             it is never the screen a wall falls back to when the app opens. */}
         <Stack.Screen name="terms" options={{ title: 'Terms & Guidelines' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
+        <Stack.Screen name="support" options={{ title: 'Support' }} />
       </Stack>
     </>
   );

@@ -15,9 +15,14 @@
       "autoIncrement": true,
       "channel": "production",
       "environment": "production"
+    },
+    "testflight": {
+      "extends": "production",
+      "channel": "testflight"
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "testflight": {}
   }
 }
