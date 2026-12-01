@@ -22,8 +22,14 @@
 //   MODERATION_EMAIL (moderator inbox for report alerts; default support@jointeamin.com)
 // report_filed emails the moderator inbox (docs/moderation-design.md, section 3); report_resolved tells
 // the reporter their report was reviewed (section 6), never what action was taken or against whom.
+// docs/notifications-design.md: categories (user_settings.notify_messages / notify_team / notify_marketplace) filter
+// push and email alike; safety, account and service notices ignore them. Every email uses the layout in email.ts.
+// event_cancelled is built from an event_cancellations row (the events are gone). Message pushes carry the unread
+// count as the app icon badge.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+
+import { FOOTERS, renderEmail, type EmailButton } from './email.ts';
 
 const MAX_AGE_MS = 5 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,6 +42,7 @@ type Event =
   | { event: 'announcement'; payload: { id: string } }
   | { event: 'event_created'; payload: { id: string } }
   | { event: 'event_updated'; payload: { id: string } }
+  | { event: 'event_cancelled'; payload: { id: string } }
   | { event: 'report_filed'; payload: { kind: 'message' | 'content'; id: string } }
   | { event: 'report_resolved'; payload: { kind: 'message' | 'content'; id: string } }
   | { event: 'sanction'; payload: { id: string } }
@@ -61,6 +68,8 @@ interface PushMessage {
   body: string;
   data: { url: string };
   sound?: 'default';
+  /** App icon badge (unread messages). */
+  badge?: number;
   /** Recipient, for the notification log only; removed before sending to Expo. */
   _user?: string;
 }
@@ -101,6 +110,7 @@ function parseEvent(raw: unknown): Event | null {
       event === 'announcement' ||
       event === 'event_created' ||
       event === 'event_updated' ||
+      event === 'event_cancelled' ||
       event === 'sanction' ||
       event === 'appeal_filed' ||
       event === 'appeal_resolved' ||
@@ -127,6 +137,23 @@ function parseEvent(raw: unknown): Event | null {
 
 const isFresh = (ts: string | null | undefined) => !!ts && Date.now() - new Date(ts).getTime() <= MAX_AGE_MS;
 
+/** What a notice is about. Each has a switch in Me > Notifications that covers push and email; null = always sent. */
+type Category = 'messages' | 'team' | 'marketplace' | null;
+const CATEGORY_COLUMN = { messages: 'notify_messages', team: 'notify_team', marketplace: 'notify_marketplace' } as const;
+
+/** People who turned this category off. */
+async function categoryOff(userIds: string[], category: Category): Promise<Set<string>> {
+  if (!category || userIds.length === 0) return new Set();
+  const { data } = await supabase.from('user_settings').select('user_id').in('user_id', userIds).eq(CATEGORY_COLUMN[category], false);
+  return new Set(((data as { user_id: string }[] | null) ?? []).map((r) => r.user_id));
+}
+
+/** Drops people who turned this category off. */
+async function wanting(userIds: string[], category: Category): Promise<string[]> {
+  const off = await categoryOff(userIds, category);
+  return userIds.filter((u) => !off.has(u));
+}
+
 /** Expo tokens for these users, skipping web tokens and anyone who turned push off. */
 async function tokensFor(userIds: string[]): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
@@ -144,8 +171,6 @@ async function tokensFor(userIds: string[]): Promise<Map<string, string[]>> {
   return map;
 }
 
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Group members other than the author, minus anyone who blocked the author. Mute is ignored. */
@@ -174,18 +199,27 @@ async function emailFallback(userIds: string[], tokens: Map<string, string[]>): 
   return addresses;
 }
 
+/** The web app origin for links and the hosted logo. */
+function appOrigin(): string {
+  return (Deno.env.get('APP_URL') || 'https://jointeamin.com').replace(/\/$/, '');
+}
+
+/** One email in the shared layout. `path` is an in-app path for the button; footer picks the small print. */
+function composeEmail(
+  to: string,
+  subject: string,
+  heading: string,
+  lines: string[],
+  opts: { path?: string | null; button?: string; footer: string; footerLink?: EmailButton | null; headers?: Record<string, string>; user?: string },
+): Email {
+  const button = opts.path ? { label: opts.button ?? 'Open in TeamIn', url: `${appOrigin()}${opts.path}` } : null;
+  const { html, text } = renderEmail({ heading, lines, button, footer: opts.footer, footerLink: opts.footerLink, logoUrl: `${appOrigin()}/brand/teamin-email-logo.png` });
+  return { to, subject, text, html, headers: opts.headers, _user: opts.user };
+}
+
+/** A member notice sent because push couldn't reach them. */
 function emailFor(to: string, subject: string, heading: string, lines: string[], path: string): Email {
-  const appUrl = Deno.env.get('APP_URL');
-  const link = appUrl ? `${appUrl.replace(/\/$/, '')}${path}` : null;
-  const footer =
-    'You get these emails because push notifications are off for TeamIn. Turn emails off in TeamIn under Me > Email updates.';
-  const text = [heading, '', ...lines, '', link ? `Open: ${link}` : 'Open TeamIn to see it.', '', footer].join('\n');
-  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
-<h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
-${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
-${link ? `<p><a href="${escapeHtml(link)}">Open in TeamIn</a></p>` : '<p>Open TeamIn to see it.</p>'}
-<p style="color:#666;font-size:13px;margin-top:24px">${escapeHtml(footer)}</p></div>`;
-  return { to, subject, text, html };
+  return composeEmail(to, subject, heading, lines, { path, footer: FOOTERS.member });
 }
 
 function formatWhen(iso: string): string {
@@ -216,7 +250,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
     const [{ data: group }, { data: author }, recipients] = await Promise.all([
       supabase.from('groups').select('name').eq('id', a.group_id).single(),
       supabase.from('profiles').select('display_name').eq('id', a.author_id).single(),
-      groupAudience(a.group_id, a.author_id),
+      groupAudience(a.group_id, a.author_id).then((ids) => wanting(ids, 'team')),
     ]);
     const groupName = (group as { name: string } | null)?.name ?? 'Your group';
     const authorName = (author as { display_name: string } | null)?.display_name ?? 'A manager';
@@ -250,7 +284,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
     if (!e || !isFresh(e.created_at)) return none;
     const [{ data: group }, recipients, series] = await Promise.all([
       supabase.from('groups').select('name').eq('id', e.group_id).single(),
-      groupAudience(e.group_id, e.created_by),
+      groupAudience(e.group_id, e.created_by).then((ids) => wanting(ids, 'team')),
       e.series_id ? supabase.from('events').select('id', { count: 'exact', head: true }).eq('series_id', e.series_id) : Promise.resolve({ count: 1 }),
     ]);
     const count = series.count ?? 1;
@@ -298,7 +332,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
     if (!e || !e.updated_by || !isFresh(e.updated_at) || new Date(e.starts_at).getTime() < Date.now() - 3_600_000) return none;
     const [{ data: group }, recipients] = await Promise.all([
       supabase.from('groups').select('name').eq('id', e.group_id).single(),
-      groupAudience(e.group_id, e.updated_by),
+      groupAudience(e.group_id, e.updated_by).then((ids) => wanting(ids, 'team')),
     ]);
     const groupName = (group as { name: string } | null)?.name ?? 'Your group';
     const tokens = await tokensFor(recipients);
@@ -319,6 +353,58 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
         `Changed: ${clip(e.title, 60)} (${clip(groupName, 40)})`,
         `${e.title} has changed`,
         [`${groupName} updated this ${e.kind}.`, `Now: ${formatWhen(e.starts_at)} at ${e.location_name}`],
+        path,
+      ),
+    );
+    return { push, emails };
+  }
+
+  if (input.event === 'event_cancelled') {
+    // Written by a trigger when a manager deletes upcoming events (docs/notifications-design.md); one row per delete.
+    const { data: row } = await supabase
+      .from('event_cancellations')
+      .select('group_id, title, kind, starts_at, location_name, occurrences, cancelled_by, created_at')
+      .eq('id', input.payload.id)
+      .maybeSingle();
+    const c = row as {
+      group_id: string;
+      title: string;
+      kind: string;
+      starts_at: string;
+      location_name: string;
+      occurrences: number;
+      cancelled_by: string | null;
+      created_at: string;
+    } | null;
+    if (!c || !c.cancelled_by || !isFresh(c.created_at)) return none;
+    const [{ data: group }, recipients] = await Promise.all([
+      supabase.from('groups').select('name').eq('id', c.group_id).single(),
+      groupAudience(c.group_id, c.cancelled_by).then((ids) => wanting(ids, 'team')),
+    ]);
+    const groupName = (group as { name: string } | null)?.name ?? 'Your group';
+    const when = formatWhen(c.starts_at);
+    const many = c.occurrences > 1;
+    const path = `/groups/${c.group_id}`;
+    const tokens = await tokensFor(recipients);
+    const push = recipients.flatMap((uid) =>
+      (tokens.get(uid) ?? []).map((to) => ({
+        to,
+        _user: uid,
+        title: `Cancelled: ${clip(c.title, 60)}`,
+        body: many ? `${groupName} cancelled ${c.occurrences} dates, starting ${when}.` : `${groupName} · was ${when}.`,
+        data: { url: path },
+        sound: 'default' as const,
+      })),
+    );
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      emailFor(
+        to,
+        `Cancelled: ${clip(c.title, 60)} (${clip(groupName, 40)})`,
+        `${c.title} is cancelled`,
+        [
+          many ? `${groupName} cancelled ${c.occurrences} dates of this ${c.kind}, starting ${when}.` : `${groupName} cancelled this ${c.kind}.`,
+          many ? `First cancelled date: ${when}${c.location_name ? ` at ${c.location_name}` : ''}` : `It was ${when}${c.location_name ? ` at ${c.location_name}` : ''}.`,
+        ],
         path,
       ),
     );
@@ -381,18 +467,17 @@ async function buildReportAlert(input: Extract<Event, { event: 'report_filed' }>
   const to = Deno.env.get('MODERATION_EMAIL') || 'support@jointeamin.com';
   const category = CATEGORY_LABEL[report.category] ?? 'Something else';
   const target = TARGET_LABEL[report.target] ?? 'content';
-  const appUrl = Deno.env.get('APP_URL');
-  const link = appUrl ? `${appUrl.replace(/\/$/, '')}/admin/reports` : null;
   // Child-safety reports are due in 2 hours (admin_safety_queue) and say so up front.
   const urgent = report.category === 'child_safety';
   const heading = `${urgent ? 'URGENT: ' : ''}New report: ${category}`;
   const lines = [`A member reported ${target}.`, `Details: ${clip(report.reason, 500)}`, urgent ? 'Please review it within 2 hours.' : 'Please review it within 24 hours.'];
-  const text = [heading, '', ...lines, '', link ? `Review: ${link}` : 'Review it in the admin dashboard.'].join('\n');
-  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
-<h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
-${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
-${link ? `<p><a href="${escapeHtml(link)}">Open the report queue</a></p>` : '<p>Review it in the admin dashboard.</p>'}</div>`;
-  return [{ to, subject: `${urgent ? 'URGENT ' : ''}TeamIn report: ${category} (${target})`, text, html }];
+  return [
+    composeEmail(to, `${urgent ? 'URGENT ' : ''}TeamIn report: ${category} (${target})`, heading, lines, {
+      path: '/admin/reports',
+      button: 'Open the report queue',
+      footer: FOOTERS.staff,
+    }),
+  ];
 }
 
 /** Push, or email if push can't reach them, to the reporter. Says only that it was reviewed. */
@@ -413,7 +498,9 @@ async function buildReportFeedback(input: Extract<Event, { event: 'report_resolv
     sound: 'default',
   }));
   const addresses = await emailFallback([report.reporter_id], tokens);
-  const emails = addresses.map((to) => emailFor(to, title, title, [body, 'Thank you for helping keep TeamIn safe.'], '/settings/privacy'));
+  const emails = addresses.map((to) =>
+    composeEmail(to, title, title, [body, 'Thank you for helping keep TeamIn safe.'], { path: '/settings/privacy', footer: FOOTERS.account }),
+  );
   return { push, emails };
 }
 
@@ -423,7 +510,7 @@ async function buildReportFeedback(input: Extract<Event, { event: 'report_resolv
 async function toPerson(userId: string, title: string, body: string, lines: string[], path: string): Promise<Outgoing> {
   const tokens = await tokensFor([userId]);
   const push: PushMessage[] = (tokens.get(userId) ?? []).map((to) => ({ to, _user: userId, title, body, data: { url: path }, sound: 'default' }));
-  const emails = (await emailFallback([userId], tokens)).map((to) => emailFor(to, title, title, lines, path));
+  const emails = (await emailFallback([userId], tokens)).map((to) => composeEmail(to, title, title, lines, { path, footer: FOOTERS.account }));
   return { push, emails };
 }
 
@@ -451,16 +538,9 @@ async function buildAppealAlert(appealId: string): Promise<Email[]> {
   const a = data as { sanction_kind: string; message: string; created_at: string } | null;
   if (!a || !isFresh(a.created_at)) return [];
   const to = Deno.env.get('MODERATION_EMAIL') || 'support@jointeamin.com';
-  const appUrl = Deno.env.get('APP_URL');
-  const link = appUrl ? `${appUrl.replace(/\/$/, '')}/admin/appeals` : null;
   const heading = `New appeal against a ${a.sanction_kind}`;
   const lines = [`Appeal: ${clip(a.message, 1000)}`, 'Please review it within 24 hours.'];
-  const text = [heading, '', ...lines, '', link ? `Review: ${link}` : 'Review it in the admin dashboard.'].join('\n');
-  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
-<h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h2>
-${lines.map((l) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(l)}</p>`).join('\n')}
-${link ? `<p><a href="${escapeHtml(link)}">Open appeals</a></p>` : '<p>Review it in the admin dashboard.</p>'}</div>`;
-  return [{ to, subject: `TeamIn appeal (${a.sanction_kind})`, text, html }];
+  return [composeEmail(to, `TeamIn appeal (${a.sanction_kind})`, heading, lines, { path: '/admin/appeals', button: 'Open appeals', footer: FOOTERS.staff })];
 }
 
 /** Tells the person how their appeal was decided, with the moderator's response. */
@@ -598,10 +678,9 @@ async function mailingAddress(): Promise<string | null> {
 }
 
 async function broadcastEmail(b: BroadcastRow, to: string, userId: string, address: string | null, test: boolean): Promise<Email | null> {
-  const appUrl = Deno.env.get('APP_URL');
-  const link = appUrl ? `${appUrl.replace(/\/$/, '')}${b.link ?? '/'}` : null;
   const subject = `${test ? '[Test] ' : ''}${b.title}`;
-  let footer: string;
+  let footer: string = FOOTERS.service;
+  let footerLink: EmailButton | null = null;
   let headers: Record<string, string> | undefined;
   if (b.kind === 'promotion') {
     if (!address) return null;
@@ -609,17 +688,10 @@ async function broadcastEmail(b: BroadcastRow, to: string, userId: string, addre
     if (!token) return null;
     const unsub = unsubscribeUrl(token);
     headers = { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
-    footer = `You're getting this because you turned on Offers and news in TeamIn. Unsubscribe: ${unsub}\nTeamIn · ${address}`;
-  } else {
-    footer = 'This is a service announcement about your TeamIn account.';
+    footer = `You're getting this because you turned on Offers and news in TeamIn.\nTeamIn · ${address}`;
+    footerLink = { label: 'Unsubscribe', url: unsub };
   }
-  const text = [b.title, '', b.body, '', link ? `Open: ${link}` : '', '', footer].join('\n');
-  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">
-<h2 style="font-size:20px;margin:0 0 12px">${escapeHtml(b.title)}</h2>
-<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(b.body)}</p>
-${link ? `<p><a href="${escapeHtml(link)}">Open in TeamIn</a></p>` : ''}
-<p style="color:#666;font-size:13px;margin-top:24px;white-space:pre-wrap">${escapeHtml(footer)}</p></div>`;
-  return { to, subject, text, html, headers, _user: userId };
+  return composeEmail(to, subject, b.title, [b.body], { path: b.link ?? '/', footer, footerLink, headers, user: userId });
 }
 
 async function iosTokens(userIds: string[]): Promise<Map<string, string[]>> {
@@ -719,35 +791,68 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
   if (input.event === 'message') {
     const { data: msg } = await supabase
       .from('messages')
-      .select('conversation_id, sender_id, body, created_at, deleted_at')
+      .select('conversation_id, sender_id, body, kind, created_at, deleted_at')
       .eq('id', input.payload.id)
       .maybeSingle();
-    const m = msg as { conversation_id: string; sender_id: string; body: string; created_at: string; deleted_at: string | null } | null;
+    const m = msg as { conversation_id: string; sender_id: string; body: string; kind: string; created_at: string; deleted_at: string | null } | null;
     if (!m || m.deleted_at || !isFresh(m.created_at)) return [];
     const [{ data: members }, { data: sender }, { data: convo }, { data: blockers }] = await Promise.all([
       supabase.from('conversation_members').select('user_id, viewing_until, muted').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
       supabase.from('profiles').select('display_name').eq('id', m.sender_id).single(),
-      supabase.from('conversations').select('type, group_id, groups(name)').eq('id', m.conversation_id).single(),
+      supabase.from('conversations').select('type, group_id, groups(name), listings(title)').eq('id', m.conversation_id).single(),
       supabase.from('user_blocks').select('blocker_id').eq('blocked_id', m.sender_id),
     ]);
     // People who blocked the sender get no push for their messages.
     const blockedBy = new Set(((blockers as { blocker_id: string }[] | null) ?? []).map((b) => b.blocker_id));
     // Nor do members who muted the chat or have it on screen right now (viewing heartbeat).
     const now = Date.now();
-    const recipients = ((members as { user_id: string; viewing_until: string | null; muted: boolean }[] | null) ?? [])
-      .filter((r) => !r.muted && (!r.viewing_until || new Date(r.viewing_until).getTime() <= now))
-      .map((r) => r.user_id)
-      .filter((uid) => !blockedBy.has(uid));
+    const c = convo as { groups?: { name: string } | null; listings?: { title: string } | null } | null;
+    const listingTitle = c?.listings?.title ?? null;
+    // Offer steps and listing status lines are marketplace activity; people's own words are messages.
+    const automatic = m.kind === 'offer_event' || m.kind === 'system';
+    const category: Category = automatic && listingTitle ? 'marketplace' : 'messages';
+    const recipients = await wanting(
+      ((members as { user_id: string; viewing_until: string | null; muted: boolean }[] | null) ?? [])
+        .filter((r) => !r.muted && (!r.viewing_until || new Date(r.viewing_until).getTime() <= now))
+        .map((r) => r.user_id)
+        .filter((uid) => !blockedBy.has(uid)),
+      category,
+    );
     const senderName = (sender as { display_name: string } | null)?.display_name ?? 'Someone';
-    const groupName = (convo as { groups?: { name: string } | null } | null)?.groups?.name;
-    const title = groupName ? `${senderName} in ${groupName}` : senderName;
-    const body = m.body.length > 140 ? `${m.body.slice(0, 139)}…` : m.body;
-    const tokens = await tokensFor(recipients);
+    const groupName = c?.groups?.name;
+    const item = listingTitle ? clip(listingTitle, 50) : null;
+    // A status line ("This listing expired") isn't something the seller typed, so it's titled with the listing.
+    const title = m.kind === 'system' && item ? item : item ? `${senderName} · ${item}` : groupName ? `${senderName} in ${groupName}` : senderName;
+    const body = clip(m.body, 140);
+    const [tokens, badges] = await Promise.all([tokensFor(recipients), unreadCounts(recipients)]);
     return recipients.flatMap((uid) =>
-      (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title, body, data: { url: `/conversations/${m.conversation_id}` }, sound: 'default' as const })),
+      (tokens.get(uid) ?? []).map((to) => ({
+        to,
+        _user: uid,
+        title,
+        body,
+        data: { url: `/conversations/${m.conversation_id}` },
+        sound: 'default' as const,
+        badge: badges.get(uid) ?? 0,
+      })),
     );
   }
 
+  return [];
+}
+
+/** Unread messages per person, for the app icon badge (same count as the inbox). */
+async function unreadCounts(userIds: string[]): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (userIds.length === 0) return map;
+  const { data } = await supabase.rpc('unread_counts_service', { p_users: userIds });
+  for (const r of (data as { user_id: string; unread: number }[] | null) ?? []) map.set(r.user_id, r.unread);
+  return map;
+}
+
+/** New members (to group admins) and listing expiry (to the seller), each with an email fallback. */
+async function buildOtherNotice(input: Event): Promise<Outgoing> {
+  const none: Outgoing = { push: [], emails: [] };
   if (input.event === 'group_join') {
     const { group_id, user_id } = input.payload;
     const { data: row } = await supabase
@@ -757,61 +862,63 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
       .eq('user_id', user_id)
       .maybeSingle();
     const r = row as { role: string; joined_at: string } | null;
-    if (!r || r.role !== 'member' || !isFresh(r.joined_at)) return [];
+    if (!r || r.role !== 'member' || !isFresh(r.joined_at)) return none;
     const [{ data: admins }, { data: joiner }, { data: group }] = await Promise.all([
       supabase.from('group_members').select('user_id').eq('group_id', group_id).eq('role', 'admin').neq('user_id', user_id),
       supabase.from('profiles').select('display_name').eq('id', user_id).single(),
       supabase.from('groups').select('name').eq('id', group_id).single(),
     ]);
-    const recipients = (admins as { user_id: string }[] | null)?.map((a) => a.user_id) ?? [];
+    const recipients = await wanting((admins as { user_id: string }[] | null)?.map((a) => a.user_id) ?? [], 'team');
     const tokens = await tokensFor(recipients);
-    const body = `${(joiner as { display_name: string } | null)?.display_name ?? 'Someone'} joined ${(group as { name: string } | null)?.name ?? 'your group'}`;
-    return recipients.flatMap((uid) => (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title: 'New member', body, data: { url: `/groups/${group_id}` } })));
-  }
-
-  if (input.event === 'wallet_redemption') {
-    const { data: row } = await supabase
-      .from('wallet_redemptions')
-      .select('code_id, user_id, redeemed_at')
-      .eq('id', input.payload.id)
-      .maybeSingle();
-    const r = row as { code_id: string; user_id: string; redeemed_at: string } | null;
-    if (!r || !isFresh(r.redeemed_at)) return [];
-    const [{ data: code }, tokens] = await Promise.all([
-      supabase.from('promo_codes').select('title, discount_text').eq('id', r.code_id).single(),
-      tokensFor([r.user_id]),
-    ]);
-    const c = code as { title: string; discount_text: string } | null;
-    return (tokens.get(r.user_id) ?? []).map((to) => ({
-      to,
-      _user: r.user_id,
-      title: 'Code redeemed',
-      body: `${c?.title ?? 'Your code'} (${c?.discount_text ?? ''}) is in your wallet.`,
-      data: { url: '/wallet' },
-    }));
+    const joinerName = (joiner as { display_name: string } | null)?.display_name ?? 'Someone';
+    const groupName = (group as { name: string } | null)?.name ?? 'your group';
+    const path = `/groups/${group_id}`;
+    const push = recipients.flatMap((uid) =>
+      (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title: `New member · ${clip(groupName, 50)}`, body: `${joinerName} joined.`, data: { url: path } })),
+    );
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      emailFor(to, `${clip(joinerName, 40)} joined ${clip(groupName, 60)}`, `${joinerName} joined ${groupName}`, ['They can now see the group, its events and its chat.'], path),
+    );
+    return { push, emails };
   }
 
   if (input.event === 'listing_expiring') {
     const { data: row } = await supabase
       .from('listings')
-      .select('seller_id, title, status, expires_at, expiry_reminded_at')
+      .select('seller_id, title, kind, status, expires_at, expiry_reminded_at')
       .eq('id', input.payload.id)
       .maybeSingle();
-    const l = row as { seller_id: string; title: string; status: string; expires_at: string; expiry_reminded_at: string | null } | null;
-    if (!l || (l.status !== 'active' && l.status !== 'pending') || !isFresh(l.expiry_reminded_at)) return [];
+    const l = row as { seller_id: string; title: string; kind: string; status: string; expires_at: string; expiry_reminded_at: string | null } | null;
+    if (!l || (l.status !== 'active' && l.status !== 'pending') || !isFresh(l.expiry_reminded_at)) return none;
+    const recipients = await wanting([l.seller_id], 'marketplace');
+    if (recipients.length === 0) return none;
     const days = Math.max(1, Math.ceil((new Date(l.expires_at).getTime() - Date.now()) / 86_400_000));
-    const title = l.title.length > 60 ? `${l.title.slice(0, 59)}…` : l.title;
-    const tokens = await tokensFor([l.seller_id]);
-    return (tokens.get(l.seller_id) ?? []).map((to) => ({
-      to,
-      _user: l.seller_id,
-      title: 'Still selling?',
-      body: `${title} expires in ${days} day${days === 1 ? '' : 's'}. Renew it or mark it sold.`,
-      data: { url: `/listings/${input.payload.id}` },
-    }));
+    const inDays = `${days} day${days === 1 ? '' : 's'}`;
+    const title = clip(l.title, 60);
+    const lesson = l.kind === 'lesson';
+    // Lessons can't be marked sold; they're renewed or paused.
+    const pushTitle = lesson ? 'Still taking students?' : 'Still selling?';
+    const pushBody = lesson ? `${title} expires in ${inDays}. Renew it to keep it listed.` : `${title} expires in ${inDays}. Renew it or mark it sold.`;
+    const path = `/listings/${input.payload.id}`;
+    const tokens = await tokensFor(recipients);
+    const push = (tokens.get(l.seller_id) ?? []).map((to) => ({ to, _user: l.seller_id, title: pushTitle, body: pushBody, data: { url: path } }));
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      emailFor(
+        to,
+        `${lesson ? 'Your lesson listing' : 'Your listing'} expires in ${inDays}`,
+        `${l.title} expires in ${inDays}`,
+        [
+          lesson
+            ? 'Renew it to keep it in the marketplace for another 30 days, or pause it if you are not taking new students.'
+            : 'Renew it to keep it in the marketplace for another 30 days, or mark it sold if it found a buyer.',
+        ],
+        path,
+      ),
+    );
+    return { push, emails };
   }
 
-  return [];
+  return none;
 }
 
 Deno.serve(async (req) => {
@@ -850,10 +957,17 @@ Deno.serve(async (req) => {
       const out = await buildReportFeedback(input);
       messages = out.push;
       emailed = await sendEmails(out.emails, input.event);
-    } else if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated') {
+    } else if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated' || input.event === 'event_cancelled') {
       const out = await buildGroupNotice(input);
       messages = out.push;
       emailed = await sendEmails(out.emails, input.event);
+    } else if (input.event === 'group_join' || input.event === 'listing_expiring') {
+      const out = await buildOtherNotice(input);
+      messages = out.push;
+      emailed = await sendEmails(out.emails, input.event);
+    } else if (input.event === 'wallet_redemption') {
+      // The person just redeemed the code on screen; a push saying so added nothing (docs/notifications-design.md).
+      messages = [];
     } else {
       messages = await buildMessages(input);
     }

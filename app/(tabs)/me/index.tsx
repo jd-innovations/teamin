@@ -15,7 +15,6 @@ import { useGroups } from '@/lib/groups';
 import { useSession, isStaffRole } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useLiveActivity } from '@/lib/liveActivity';
-import { loadEmailEnabled, loadMarketingOptIn, saveEmailEnabled, saveMarketingOptIn } from '@/lib/teamTools';
 import { useWallet } from '@/lib/wallet';
 import { useTheme } from '@/theme';
 
@@ -43,39 +42,7 @@ export default function MeScreen() {
   const { entries: walletEntries } = useWallet();
   const pushPref = usePushPreference();
   const router = useRouter();
-  const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
-  const [offers, setOffers] = useState<boolean | null>(null);
   const live = useLiveActivity();
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    let active = true;
-    loadEmailEnabled(user.id)
-      .then((v) => active && setEmailEnabled(v))
-      .catch(() => active && setEmailEnabled(true));
-    loadMarketingOptIn(user.id)
-      .then((v) => active && setOffers(v))
-      .catch(() => active && setOffers(false));
-    return () => {
-      active = false;
-    };
-  }, [user.id]);
-
-  function toggleEmail() {
-    if (emailEnabled === null) return;
-    const next = !emailEnabled;
-    haptics.selection();
-    setEmailEnabled(next);
-    saveEmailEnabled(user.id, next).catch(() => setEmailEnabled(!next));
-  }
-
-  function toggleOffers() {
-    if (offers === null) return;
-    const next = !offers;
-    haptics.selection();
-    setOffers(next);
-    saveMarketingOptIn(user.id, next).catch(() => setOffers(!next));
-  }
 
   return (
     <Screen background="secondary">
@@ -104,64 +71,12 @@ export default function MeScreen() {
       </SettingsGroup>
 
       <SettingsGroup label="Settings">
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityState={{ checked: pushPref.enabled, disabled: !pushPref.isReady }}
-          accessibilityLabel="Push notifications"
-          onPress={() => {
-            haptics.selection();
-            pushPref.setEnabled(!pushPref.enabled);
-          }}
-          disabled={!pushPref.isReady}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
-        >
-          <Ionicons name={pushPref.enabled ? 'notifications' : 'notifications-outline'} size={theme.space[6]} color={theme.color.icon.secondary} />
-          <View style={{ flex: 1 }}>
-            <AppText>Push notifications</AppText>
-            <AppText variant="caption" color="secondary">
-              {Platform.OS === 'web' ? 'Saved for when notifications reach the web app.' : 'Messages, announcements, new events, group joins and wallet redemptions.'}
-            </AppText>
-          </View>
-          <Toggle on={pushPref.enabled} />
-        </Pressable>
-        {isSupabaseConfigured ? (
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: emailEnabled === true, disabled: emailEnabled === null }}
-            accessibilityLabel="Email updates"
-            onPress={toggleEmail}
-            disabled={emailEnabled === null}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
-          >
-            <Ionicons name={emailEnabled ? 'mail' : 'mail-outline'} size={theme.space[6]} color={theme.color.icon.secondary} />
-            <View style={{ flex: 1 }}>
-              <AppText>Email updates</AppText>
-              <AppText variant="caption" color="secondary">
-                Announcements and new events by email, only when push can't reach you.
-              </AppText>
-            </View>
-            <Toggle on={emailEnabled === true} />
-          </Pressable>
-        ) : null}
-        {isSupabaseConfigured ? (
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: offers === true, disabled: offers === null }}
-            accessibilityLabel="Offers and news"
-            onPress={toggleOffers}
-            disabled={offers === null}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], padding: theme.space[5] }}
-          >
-            <Ionicons name={offers ? 'pricetag' : 'pricetag-outline'} size={theme.space[6]} color={theme.color.icon.secondary} />
-            <View style={{ flex: 1 }}>
-              <AppText>Offers and news</AppText>
-              <AppText variant="caption" color="secondary">
-                Occasional deals from partners and TeamIn news, by push or email. Off unless you turn it on.
-              </AppText>
-            </View>
-            <Toggle on={offers === true} />
-          </Pressable>
-        ) : null}
+        <SettingsRow
+          icon={pushPref.enabled ? 'notifications-outline' : 'notifications-off-outline'}
+          label="Notifications"
+          value={pushPref.enabled ? undefined : 'Push off'}
+          onPress={() => router.push('/settings/notifications')}
+        />
         {live.supported ? (
           <Pressable
             accessibilityRole="switch"

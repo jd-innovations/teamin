@@ -17,6 +17,7 @@ import { preparePhoto } from '@/lib/chatPhoto';
 import { imageTransform } from '@/lib/imageSize';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
+import { setAppBadge } from '@/lib/appBadge';
 import { supabase } from '@/lib/supabase';
 import { OBJECTIONABLE_CHAT_TEXT, isObjectionableError, moderationErrorText } from '@/lib/moderation';
 import { reportReason, type ReportInput } from '@/lib/reports';
@@ -921,6 +922,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
     () => conversations.reduce((sum, c) => (c.muted || c.archivedAt ? sum : sum + c.unreadCount), 0),
     [conversations],
   );
+
+  // Keep the app icon badge in step with what's unread (pushes set it while the app is closed).
+  useEffect(() => {
+    setAppBadge(unreadTotal);
+  }, [unreadTotal]);
 
   const loadOlder = useCallback(async (conversationId: string) => {
     const list = (messagesRef.current[conversationId] ?? []).filter((m) => !m.status);

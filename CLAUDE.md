@@ -254,7 +254,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 
 - `/settings` is now a redirect (`app/settings/index.tsx` → `/me`) rather than a screen. Every
   existing header "Settings" icon across the app still links to `/settings` and keeps working — the
-  actual content (profile, stats, wallet preview, appearance, text size, push toggle, privacy/help
+  actual content (profile, stats, wallet preview, appearance, text size, notifications (now its own screen, /settings/notifications), privacy/help
   links, danger zone, sign out) lives in `app/(tabs)/me.tsx`.
 - No "Organizer Tools" / PayPal / Venmo section, by design: collecting payment or financial account
   details is out of scope for this product (PRD explicitly excludes in-app purchases and real-money
@@ -555,6 +555,21 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   origin. `useGoogleSignIn()` shows the button only when the module exists and Supabase's public /auth/v1/settings says
   Google is on, so it appears by itself once the provider is configured. The client ID/secret live only in Supabase. `assets/google-g.svg` is Google's mark
   (the one place brand hex colors are allowed).
+
+## Notifications notes (review of 2026-12-01)
+
+- Design and full inventory: `docs/notifications-design.md`. Me > Notifications (`app/settings/notifications.tsx`,
+  `lib/notificationPrefs.ts`) holds push, email fallback, the categories `user_settings.notify_messages / notify_team /
+  notify_marketplace` and Offers and news. The notify function filters push and email by category (`wanting()`);
+  safety, account and service notices ignore categories. New notice types must pick a category or say why not.
+- Every email goes through `supabase/functions/notify/email.ts` (`renderEmail`, `FOOTERS`; tested in
+  `__tests__/notifyEmail.test.ts`); the logo is `public/brand/teamin-email-logo.png` on jointeamin.com. Supabase Auth
+  templates are generated into `supabase/templates/` (`build.ts`) and pasted into the dashboard by hand.
+- Cancelled events: a statement-level trigger on `events` writes `event_cancellations` (service only) and notifies
+  `event_cancelled`; `delete_event()` is unchanged. Message pushes carry the unread count as `badge`
+  (`unread_counts_service`); the app keeps the icon badge equal to `unreadTotal` (`lib/appBadge.ts`).
+- `wallet_redemption` no longer pushes. The MCP declines SQL containing `delete from` even in `execute_sql`; a trigger
+  avoided changing `delete_event`. `revoke` works through `execute_sql` but not `apply_migration`.
 
 ## Lessons notes (marketplace coaching)
 
