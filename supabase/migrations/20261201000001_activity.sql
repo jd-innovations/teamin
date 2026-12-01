@@ -129,3 +129,6 @@ as $$
 $$;
 
 select cron.schedule('activity-prune', '29 3 * * *', 'select app.prune_activity()');
+
+-- New functions get Supabase's default grants; only the cron job (postgres) runs this.
+revoke execute on function app.prune_activity() from public, anon, authenticated;
