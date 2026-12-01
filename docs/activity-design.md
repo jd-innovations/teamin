@@ -53,5 +53,5 @@ so a stale number from a push is corrected as soon as the app opens.
   `markRead(before)`. Supabase and mock repositories, like the other data layers.
 - `app/activity.tsx`: newest first, 40 per page, pull to refresh, highlighted new rows with a dot, tap opens the
   linked screen. Opening the screen marks what it showed as read. Footer links to Me > Notifications.
-- Bell: native bar button (`bell`) on iOS tab headers (`TabStack`), `HomeActivityButton` on Home,
-  `HeaderActivityButton` on web.
+- Bell: on iOS the bell and Messages share one Liquid Glass capsule, as native bar items with a shared background in
+  tab headers (`TabStack`) and in SwiftUI on Home (`HomeHeaderActions`); `HeaderActivityButton` on web.

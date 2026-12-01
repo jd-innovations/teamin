@@ -10,7 +10,7 @@ import { IconCountBadge } from './IconCountBadge';
 
 /**
  * Header bell that opens Activity (docs/activity-design.md), with the unread count. Web and older iOS builds; iOS tab
- * headers use a native bar button (TabStack) and Home a SwiftUI one (HomeActivityButton.ios.tsx).
+ * headers use a native bar button (TabStack) and Home a SwiftUI capsule (HomeHeaderActions.ios.tsx).
  */
 export function HeaderActivityButton() {
   const theme = useTheme();

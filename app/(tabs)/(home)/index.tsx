@@ -2,7 +2,7 @@ import { Link, Stack, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, HomeActivityButton, HomeBanner, HomeMessagesButton, HomeWeatherCard, Screen, ShineText } from '@/components';
+import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeHeaderActions, HomeWeatherCard, Screen, ShineText } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
@@ -45,17 +45,22 @@ export default function HomeScreen() {
   return (
     <Screen background="secondary">
       {/* No navigation bar on Home: the greeting is the page's title and wraps instead of being cut
-          off like a one-line iOS large title, with Activity and Messages beside it. */}
+          off like a one-line iOS large title. Activity and Messages sit beside the salutation, so the name below gets
+          the full width (long names stay on one line longer). */}
       <Stack.Screen options={{ title: 'Home', headerShown: false }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[6] }}>
-        {/* Salutation small and gray, the name large, ending in the logo's orange "!" (the one brand accent), with a glint
-            of that orange sweeping across it every time Home comes into view. */}
-        <View accessible accessibilityRole="header" accessibilityLabel={`${salutation}, ${firstName}`} style={{ flex: 1 }}>
-          <AppText color="secondary">{`${salutation},`}</AppText>
+      <View style={{ marginBottom: theme.space[6] }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+          {/* Read once, with the name, by the header below. */}
+          <AppText color="secondary" style={{ flex: 1 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            {`${salutation},`}
+          </AppText>
+          <HomeHeaderActions />
+        </View>
+        {/* The name large, ending in the logo's orange "!" (the one brand accent), with a glint of that orange sweeping
+            across it every time Home comes into view. */}
+        <View accessible accessibilityRole="header" accessibilityLabel={`${salutation}, ${firstName}`}>
           <ShineText text={firstName} variant="display" suffix={{ text: '!', color: 'brand' }} playKey={shineKey} />
         </View>
-        <HomeActivityButton />
-        <HomeMessagesButton />
       </View>
 
       <HomeBanner />
@@ -70,8 +75,14 @@ export default function HomeScreen() {
       ) : nextEvent ? (
         <EventCard event={nextEvent} groupName={groupNames.get(nextEvent.groupId) ?? 'Group'} />
       ) : (
-        <Card>
+        <Card style={{ gap: theme.space[1] }}>
           <AppText color="secondary">Nothing on your schedule yet.</AppText>
+          {/* With no team yet, point at the card below rather than leaving two dead ends. */}
+          {!groupsLoading && myGroups.length === 0 ? (
+            <AppText variant="caption" color="secondary">
+              Join a team to see its practices and games here.
+            </AppText>
+          ) : null}
         </Card>
       )}
 
@@ -89,12 +100,24 @@ export default function HomeScreen() {
       {groupsLoading && myGroups.length === 0 ? (
         <Loading />
       ) : previewGroups.length === 0 ? (
-        <Card style={{ alignItems: 'center', gap: theme.space[4] }}>
-          <AppText color="secondary" align="center">
-            You have not joined a team yet.
-          </AppText>
-          <Link href="/groups/create" asChild>
-            <Button label="Create a group" size="sm" />
+        // Most people arrive invited by a coach or organizer, so joining comes first; starting a group is second.
+        <Card style={{ gap: theme.space[4] }}>
+          <View style={{ gap: theme.space[1] }}>
+            <AppText variant="bodyStrong">Get on a team</AppText>
+            <AppText color="secondary">Got a code or link from your coach or organizer? Join with it, or start a group of your own.</AppText>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
+            <Link href="/groups/join" asChild>
+              <Button label="Join with a code" size="sm" />
+            </Link>
+            <Link href="/groups/create" asChild>
+              <Button label="Create a group" size="sm" variant="secondary" />
+            </Link>
+          </View>
+          <Link href="/directory" asChild>
+            <Pressable accessibilityRole="link" hitSlop={theme.space[2]} style={{ minHeight: theme.layout.minTouchTarget, justifyContent: 'center', alignSelf: 'flex-start' }}>
+              <AppText variant="label">Find players and coaches</AppText>
+            </Pressable>
           </Link>
         </Card>
       ) : (

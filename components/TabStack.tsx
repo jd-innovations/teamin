@@ -22,10 +22,10 @@ export interface TabStackProps {
  * title on iOS, Activity and Messages top right with their unread badges, and a "+" where the
  * tab creates something. Detail screens push on the root stack above the tabs.
  *
- * iOS uses native bar button items, each with its own glass background and a gap
- * between them, so "+" and Messages are separate targets (a single custom view
- * puts both in one capsule, close enough to mis-tap). The unread count is the
- * native item badge. Web keeps the React buttons.
+ * iOS uses native bar button items: "+" has its own glass background with a gap,
+ * and Activity and Messages share one capsule (still two native tap targets; a
+ * single custom view would make them one, close enough to mis-tap). The unread
+ * counts are native item badges. Web keeps the React buttons.
  */
 export function TabStack({ title, add }: TabStackProps) {
   const theme = useTheme();
@@ -74,7 +74,7 @@ export function TabStack({ title, add }: TabStackProps) {
                     label: 'Activity',
                     accessibilityLabel: newActivity > 0 ? `Activity, ${newActivity} new` : 'Activity',
                     icon: { type: 'sfSymbol' as const, name: 'bell' as const },
-                    sharesBackground: false,
+                    // Activity and Messages share one glass capsule (two tap targets); "+" keeps its own.
                     onPress: () => router.push('/activity'),
                     ...(newActivity > 0
                       ? {
@@ -85,13 +85,11 @@ export function TabStack({ title, add }: TabStackProps) {
                         }
                       : null),
                   },
-                  { type: 'spacing' as const, spacing: theme.space[3] },
                   {
                     type: 'button' as const,
                     label: 'Messages',
                     accessibilityLabel: unread > 0 ? `Messages, ${unread} unread` : 'Messages',
                     icon: { type: 'sfSymbol' as const, name: MESSAGES_SF_SYMBOL },
-                    sharesBackground: false,
                     onPress: () => router.push('/messages'),
                     ...(unread > 0
                       ? {

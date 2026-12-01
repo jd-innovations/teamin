@@ -315,10 +315,11 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   own `_layout.tsx` that renders `components/TabStack`, so every tab shares one header: large title on
   iOS, Messages button with unread badge top right (`HeaderMessagesButton`), and a "+" where the tab
   creates something. Add a new tab by copying a folder, not by adding a file to `(tabs)/`.
-- On iOS those header buttons are native bar button items (`unstable_headerRightItems`): "+" and Messages
-  each get their own glass background (`sharesBackground: false`) with spacing, and the unread count is the
-  native item badge. Web still renders `HeaderButton` / `HeaderMessagesButton`. Home has no navigation bar
-  (`headerShown: false`); its greeting is page text that wraps, with `HeaderMessagesButton` beside it.
+- On iOS those header buttons are native bar button items (`unstable_headerRightItems`): "+" gets its own glass
+  background (`sharesBackground: false`) with spacing; Activity (bell) and Messages share one capsule as two items.
+  Unread counts are native item badges. Web still renders `HeaderButton` / `HeaderActivityButton` /
+  `HeaderMessagesButton`. Home has no navigation bar (`headerShown: false`); its greeting is page text that wraps,
+  with the same bell + Messages capsule (`HomeHeaderActions`, SwiftUI) on the salutation line above the name.
 - `(tabs)/_layout.ios.tsx` is the native iOS tab bar (`expo-router/unstable-native-tabs`, Liquid Glass on
   iOS 26; the system bar fits five tabs before adding "More"). `(tabs)/_layout.tsx` is the web bar: bottom
   bar, or a left sidebar at `layout.sidebarBreakpoint` width and up (labels beside icons there, since
@@ -573,7 +574,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   (`unread_counts_service`); the app keeps the icon badge equal to `unreadTotal` (`lib/appBadge.ts`).
 - Activity (`docs/activity-design.md`): `public.activity`, one row per person per notice (not chat messages), written only by
   notify (`recordActivity`), read-own by RLS, `mark_activity_read()`, 90-day `activity-prune` job. Bell in every tab header
-  and on Home (`HeaderActivityButton`, `HomeActivityButton`, native `bell` item in `TabStack`), screen `app/activity.tsx`.
+  and on Home (`HeaderActivityButton`; on iOS the bell and Messages share one glass capsule: native items with a shared background in `TabStack`, `HomeHeaderActions` on Home), screen `app/activity.tsx`.
   The icon badge is unread messages + unread activity (`lib/activity.tsx` sets it; `unread_counts_service` counts both).
   New notice types should add activity rows (pick a kind: team / marketplace / account / news). The `user:{id}` channel is
   owned by lib/messages; other listeners subscribe through `lib/userEvents`.
