@@ -19,7 +19,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `assets/brand/` (`teamin-wordmark.svg`, `-light.svg` for dark backgrounds, `teamin-mark.svg`); `components/Logo` shows
   the wordmark by scheme (sign-in screen). Brand hex lives only in those files, like the Google mark.
 - In the UI the orange is the semantic token `color.text.brand` (primitive `brand` in `theme/tokens.ts`), an accent
-  only: today just the "!" after the name in the Home greeting. Not for buttons, body text or status.
+  only: today just the "!" after the name in the Home greeting and the glint
+  (`components/ShineText`) that sweeps across the name each time Home comes into focus (skipped with Reduce Motion). Not for buttons, body text or status.
 - App icon: `ios.icon` light/dark/tinted (`assets/icon*.png`, 1024, opaque); splash via the expo-splash-screen plugin
   (`splash-icon*.png`, white / `#111111`). Icon and splash only change with a native build. Email logo PNG:
   `public/brand/teamin-email-badge.png` (served from jointeamin.com).

@@ -1,5 +1,5 @@
-import { Link, Stack } from 'expo-router';
-import React, { useMemo } from 'react';
+import { Link, Stack, useFocusEffect } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeMessagesButton, HomeWeatherCard, Screen, ShineText } from '@/components';
@@ -34,6 +34,13 @@ export default function HomeScreen() {
   const firstName = user.displayName.split(' ')[0] || user.displayName;
   const previewGroups = myGroups.slice(0, TEAM_PREVIEW_COUNT);
   const salutation = greeting(new Date().getHours());
+  // The glint plays every time Home comes back into focus, not just the first time.
+  const [shineKey, setShineKey] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      setShineKey((k) => k + 1);
+    }, []),
+  );
 
   return (
     <Screen background="secondary">
@@ -42,10 +49,10 @@ export default function HomeScreen() {
       <Stack.Screen options={{ title: 'Home', headerShown: false }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[6] }}>
         {/* Salutation small and gray, the name large, ending in the logo's orange "!" (the one brand accent), with a glint
-            of that orange sweeping across it once when Home opens. */}
+            of that orange sweeping across it every time Home comes into view. */}
         <View accessible accessibilityRole="header" accessibilityLabel={`${salutation}, ${firstName}`} style={{ flex: 1 }}>
           <AppText color="secondary">{`${salutation},`}</AppText>
-          <ShineText text={firstName} variant="display" suffix={{ text: '!', color: 'brand' }} />
+          <ShineText text={firstName} variant="display" suffix={{ text: '!', color: 'brand' }} playKey={shineKey} />
         </View>
         <HomeMessagesButton />
       </View>

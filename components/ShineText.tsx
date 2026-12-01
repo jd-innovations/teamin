@@ -16,6 +16,8 @@ export interface ShineTextProps {
   shineColor?: TextColor;
   /** Wait before the sweep starts, in ms. */
   delay?: number;
+  /** Change this to play the sweep again (Home bumps it every time the tab comes into focus). */
+  playKey?: number;
 }
 
 // The glint is a few narrow windows side by side, each showing a copy of the text in the shine color at a different
@@ -31,14 +33,19 @@ const BAND = 56;
 const DURATION = 1500;
 
 /**
- * Text with a light that sweeps across it once when it appears (the Home greeting). Only the letters light up, never
+ * Text with a light that sweeps across it when it appears, and again whenever `playKey` changes (the Home greeting). Only the letters light up, never
  * the background. Each window moves right while the text inside it moves left by the same amount, so the copy stays
  * exactly over the real text. Skipped when Reduce Motion is on. Decorative: screen readers see only the plain text.
  */
-export function ShineText({ text, variant = 'display', color = 'primary', suffix, shineColor = 'brand', delay = 450 }: ShineTextProps) {
+export function ShineText({ text, variant = 'display', color = 'primary', suffix, shineColor = 'brand', delay = 450, playKey = 0 }: ShineTextProps) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [done, setDone] = useState(false);
   const x = useRef(new Animated.Value(-BAND)).current;
+
+  // A new playKey restarts the sweep.
+  useEffect(() => {
+    setDone(false);
+  }, [playKey]);
 
   useEffect(() => {
     if (!size || done) return;
