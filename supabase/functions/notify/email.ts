@@ -90,4 +90,6 @@ export const FOOTERS = {
   account: 'This is a notice about your TeamIn account.',
   staff: 'Sent to the TeamIn moderation inbox.',
   service: 'This is a service announcement about your TeamIn account.',
+  groupEmail:
+    "You're getting this because an organizer of a TeamIn group you're in emailed everyone in it. Replies to this address aren't read: answer in the TeamIn app. To stop these emails, turn off Email updates or Team updates under Me > Notifications.",
 } as const;

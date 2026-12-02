@@ -37,6 +37,7 @@ import { Card } from './Card';
 import { ReportSheet } from './ReportSheet';
 import { Sheet } from './Sheet';
 import { TextField } from './TextField';
+import { Toggle } from './Toggle';
 
 function SectionTitle({ children }: { children: string }) {
   return (
@@ -70,6 +71,7 @@ export function GroupAnnouncements({ groupId, myId, members, canPost }: { groupI
   const { report } = useSafety();
   const canReport = !canPost && isSupabaseConfigured;
   const [body, setBody] = useState('');
+  const [emailAll, setEmailAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,9 +92,10 @@ export function GroupAnnouncements({ groupId, myId, members, canPost }: { groupI
     setBusy(true);
     setError(null);
     try {
-      await postAnnouncement(groupId, myId, body);
+      await postAnnouncement(groupId, myId, body, emailAll);
       haptics.success();
       setBody('');
+      setEmailAll(false);
       setComposing(false);
       await load();
     } catch (e) {
@@ -156,8 +159,28 @@ export function GroupAnnouncements({ groupId, myId, members, canPost }: { groupI
           maxLength={ANNOUNCEMENT_MAX}
           multiline
         />
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityState={{ checked: emailAll }}
+          accessibilityLabel="Email everyone"
+          accessibilityHint="Also sends this announcement by email to every member who allows email"
+          onPress={() => {
+            haptics.selection();
+            setEmailAll((v) => !v);
+          }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4], minHeight: theme.layout.minTouchTarget }}
+        >
+          <Ionicons name={emailAll ? 'mail' : 'mail-outline'} size={theme.space[6]} color={theme.color.icon.secondary} />
+          <View style={{ flex: 1 }}>
+            <AppText variant="bodyStrong">Email everyone</AppText>
+            <AppText variant="bodySmall" color="secondary">
+              Also sends it by email to every member who allows email, even if they get push. Up to 3 a day. Email addresses stay private.
+            </AppText>
+          </View>
+          <Toggle on={emailAll} />
+        </Pressable>
         {error ? <AppText variant="bodySmall">{error}</AppText> : null}
-        <Button label="Post" onPress={() => void post()} loading={busy} disabled={!body.trim()} />
+        <Button label={emailAll ? 'Post and email' : 'Post'} onPress={() => void post()} loading={busy} disabled={!body.trim()} />
         <Button label="Cancel" variant="ghost" onPress={() => setComposing(false)} disabled={busy} />
       </Sheet>
 

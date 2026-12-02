@@ -9,7 +9,7 @@ Every push and email TeamIn sends, who gets it, and the rules around it. Server 
 | Switch | Column | Covers |
 |---|---|---|
 | Push notifications | `user_settings.push_enabled` (also stored on the device) | every push |
-| Email when push can't reach you | `email_enabled` | the email fallback below |
+| Email updates | `email_enabled` | the email fallback below, and announcements sent with "Email everyone" |
 | Messages | `notify_messages` | chat messages people write |
 | Team updates | `notify_team` | events created, changed, cancelled; announcements; new members (to group admins) |
 | Marketplace | `notify_marketplace` | offer steps and listing status lines in listing chats; expiry reminders |

@@ -7,7 +7,7 @@ privacy answers in step with `lib/privacy.ts`: if the app starts collecting some
 
 | Field | Value |
 |---|---|
-| Name | TeamIn (fallback if taken: "TeamIn: Team Organizer") |
+| Name | TeamIn: Reach Your Team (the app record was created as "TeamIn (0ea6ba)"; rename it). Home-screen name stays "TeamIn" |
 | Subtitle (30) | Team schedule, chat and gear |
 | Bundle ID | com.jdinnovations.teamjoined |
 | SKU | teamin-ios |
@@ -61,7 +61,9 @@ SAFE BY DESIGN
 
 ## Keywords (100, comma separated, no spaces)
 
-team,schedule,rsvp,practice,coach,league,roster,sports,club,game,soccer,pickleball,gear,lessons
+schedule,rsvp,practice,coach,league,roster,sports,club,game,soccer,pickleball,basketball,lessons
+
+("team" and "reach" are already in the name and "chat" and "gear" in the subtitle; Apple indexes those, so they're left out here.)
 
 ## Screenshots
 

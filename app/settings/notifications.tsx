@@ -64,8 +64,8 @@ export default function NotificationsScreen() {
         />
         <ToggleRow
           icon={prefs?.email ? 'mail' : 'mail-outline'}
-          label="Email when push can't reach you"
-          caption="If push is off or you only use the website, the same updates come by email. Chat messages never do."
+          label="Email updates"
+          caption="If push is off or you only use the website, the same updates come by email. Organizers can also email everyone in a group. Chat messages never come by email."
           on={prefs?.email === true}
           disabled={!ready}
           onPress={() => toggle('email')}

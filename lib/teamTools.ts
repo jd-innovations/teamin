@@ -153,8 +153,10 @@ export async function loadAnnouncements(groupId: string, limit = 20): Promise<An
   }));
 }
 
-export async function postAnnouncement(groupId: string, authorId: string, body: string): Promise<void> {
-  const { error } = await client().from('announcements').insert({ group_id: groupId, author_id: authorId, body: body.trim() });
+/** emailAll: also email every member who allows email ("Email everyone"; 3 a day per group). */
+export async function postAnnouncement(groupId: string, authorId: string, body: string, emailAll = false): Promise<void> {
+  const row = { group_id: groupId, author_id: authorId, body: body.trim(), ...(emailAll ? { email_all: true } : null) };
+  const { error } = await client().from('announcements').insert(row);
   if (error) throw error;
 }
 
@@ -304,6 +306,7 @@ export function teamToolsErrorText(e: unknown): string {
   const msg = err?.message ?? '';
   if (msg.includes('slot_full') || err?.code === 'P0014') return 'That slot just filled up.';
   if (msg.includes('too_many_slots') || err?.code === 'P0013') return `An event can have up to ${SLOTS_PER_EVENT} sign-up slots.`;
+  if (msg.includes('announcement_email_limit')) return 'This group has emailed 3 announcements today. Post it without email, or try again tomorrow.';
   if (msg.includes('announcement_limit')) return 'This group has posted 10 announcements today. Try again tomorrow.';
   if (msg.includes('not_started') || err?.code === 'P0011') return 'Attendance opens 30 minutes before the start.';
   if (msg.includes('too_many_files') || err?.code === 'P0015') return 'This group has 200 files. Remove some first.';

@@ -5,7 +5,7 @@
  */
 import type { TermsSection } from '@/lib/terms';
 
-export const PRIVACY_UPDATED = 'November 30, 2026';
+export const PRIVACY_UPDATED = 'December 2, 2026';
 
 export const PRIVACY_POLICY: TermsSection[] = [
   {
@@ -45,7 +45,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
     title: 'How we use information',
     bullets: [
       'To provide TeamIn: show your groups, schedules, chats and listings to the people they are shared with.',
-      'To send notifications and, if push can’t reach you, email updates you can turn off.',
+      'To send notifications and, if push can’t reach you, email updates you can turn off. Group organizers can also have an announcement emailed to every member; they never see your address.',
       'To send service announcements about TeamIn, and offers and news only if you turn on Offers and news in Me. Every promotional email has an unsubscribe link.',
       'To keep TeamIn safe: review reports, remove content that breaks our rules, filter objectionable words, prevent abuse with rate limits, and enforce bans.',
       'To answer support requests.',

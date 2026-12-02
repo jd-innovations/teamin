@@ -391,6 +391,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Events are created only through `create_event_series` (also for one-offs); occurrences share `series_id`.
   `delete_event(id, following)`. The events cache holds the last 30 days, but `useEvents().events` stays
   upcoming-only; `getEvent` also finds recent past events (needed for scores and attendance).
+- Announcements can be posted with "Email everyone" (`announcements.email_all`): emailed to every member allowing email,
+  push or not, from TeamIn with no reply address; 3 a day per group (see `docs/team-tools-design.md`).
 - `events_notify` fires `event_created` once per series (first occurrence; the RPC inserts one row per statement for
   that reason). `announcements_notify` fires `announcement`; those pushes ignore chat mute but honor blocks and
   push-off. Email fallback in `notify` needs function secrets `RESEND_API_KEY_TEAM_IN` (or `RESEND_API_KEY`) + `EMAIL_FROM` (optional

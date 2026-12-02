@@ -14,6 +14,8 @@
 // can't reach (no iOS token, or push off) get an email through Resend unless they turned email off.
 // Needs the function secrets RESEND_API_KEY_TEAM_IN (or RESEND_API_KEY) and EMAIL_FROM; without them
 // email is skipped.
+// Announcements posted with email_all ("Email everyone") are emailed to every recipient who allows email, push or not:
+// one email per person, from TeamIn with no reply address, so nobody's address is shared.
 //
 // Deploy: supabase functions deploy notify   (or the Supabase MCP)
 // Env (provided automatically): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -199,6 +201,26 @@ async function emailFallback(userIds: string[], tokens: Map<string, string[]>): 
   return addresses;
 }
 
+/** Email addresses for everyone here who hasn't turned email off, push or not (announcements sent with "Email everyone"). */
+async function emailEveryone(userIds: string[]): Promise<string[]> {
+  if (userIds.length === 0 || !resendKey() || !Deno.env.get('EMAIL_FROM')) return [];
+  const { data: off } = await supabase.from('user_settings').select('user_id').in('user_id', userIds).eq('email_enabled', false);
+  const optedOut = new Set(((off as { user_id: string }[] | null) ?? []).map((r) => r.user_id));
+  const wanted = userIds.filter((u) => !optedOut.has(u)).slice(0, 500);
+  const addresses: string[] = [];
+  for (let i = 0; i < wanted.length; i += 10) {
+    const found = await Promise.all(wanted.slice(i, i + 10).map((uid) => supabase.auth.admin.getUserById(uid)));
+    for (const { data } of found) {
+      const email = data?.user?.email;
+      if (email && !email.endsWith('@example.com')) addresses.push(email);
+    }
+  }
+  return addresses;
+}
+
+/** One line for a subject: no line breaks, clipped. */
+const oneLine = (s: string, n: number) => clip(s.replace(/[\r\n]+/g, ' ').trim(), n);
+
 /** The web app origin for links and the hosted logo. */
 function appOrigin(): string {
   return (Deno.env.get('APP_URL') || 'https://jointeamin.com').replace(/\/$/, '');
@@ -280,8 +302,8 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
   const none: Outgoing = { push: [], emails: [], activity: [] };
 
   if (input.event === 'announcement') {
-    const { data: row } = await supabase.from('announcements').select('group_id, author_id, body, created_at').eq('id', input.payload.id).maybeSingle();
-    const a = row as { group_id: string; author_id: string; body: string; created_at: string } | null;
+    const { data: row } = await supabase.from('announcements').select('group_id, author_id, body, email_all, created_at').eq('id', input.payload.id).maybeSingle();
+    const a = row as { group_id: string; author_id: string; body: string; email_all: boolean; created_at: string } | null;
     if (!a || !isFresh(a.created_at)) return none;
     const [{ data: group }, { data: author }, audience] = await Promise.all([
       supabase.from('groups').select('name').eq('id', a.group_id).single(),
@@ -296,9 +318,16 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
     const push = recipients.flatMap((uid) =>
       (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title: `Announcement · ${groupName}`, body: clip(a.body, 160), data: { url: path }, sound: 'default' as const })),
     );
-    const emails = (await emailFallback(recipients, tokens)).map((to) =>
-      emailFor(to, `Announcement from ${clip(groupName, 60)}`, `${groupName}: announcement`, [a.body, `From ${authorName}`], path),
-    );
+    const emails = a.email_all
+      ? (await emailEveryone(recipients)).map((to) =>
+          composeEmail(to, `${oneLine(groupName, 60)}: ${oneLine(a.body, 70)}`, `${groupName}: announcement`, [a.body, `From ${authorName}`], {
+            path,
+            footer: FOOTERS.groupEmail,
+          }),
+        )
+      : (await emailFallback(recipients, tokens)).map((to) =>
+          emailFor(to, `Announcement from ${clip(groupName, 60)}`, `${groupName}: announcement`, [a.body, `From ${authorName}`], path),
+        );
     const activity = activityFor(audience, 'team', input.event, `Announcement · ${groupName}`, `${authorName}: ${a.body}`, path, `announcement:${input.payload.id}`);
     return { push, emails, activity };
   }

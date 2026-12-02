@@ -56,6 +56,11 @@ first because everything else depends on them.
   announcements. The newest one shows pinned at the top of the group screen.
 - Push goes to every member except the author, **including people who muted the group chat**,
   because that's the point. It still skips people who turned push off or blocked the author.
+- **Email everyone** (`email_all`, migration 20261202000001): the poster can also email the announcement to every
+  recipient who allows email (`email_enabled`) and team updates, push or not. One email per person from TeamIn's
+  address, no Reply-To, so neither the organizer's nor members' addresses are shared; the footer says replies aren't
+  read and how to stop them. At most 3 emailed announcements per group per day (`announcement_email_limit`, 54000),
+  500 recipients per announcement. Replies by email (an inbound relay into a DM) were considered and deferred.
 
 ## Feature 9: email fallback
 
