@@ -322,6 +322,10 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   Unread counts are native item badges. Web still renders `HeaderButton` / `HeaderActivityButton` /
   `HeaderMessagesButton`. Home has no navigation bar (`headerShown: false`); its greeting is page text that wraps,
   with the same bell + Messages capsule (`HomeHeaderActions`, SwiftUI) on the salutation line above the name.
+- Home shortcuts (`components/HomeQuickActions`, same tiles as `GroupActionGrid`) depend on role: organizers get New event,
+  Announce, Team chat, Invite; members Team chat and Invite; none without a team. Several teams -> "which team?" picker.
+  `/groups/[id]?open=invite|announce` opens the invite sheet or the announcement composer. The empty Next up card offers
+  New event only to organizers (See schedule for members). The tab bar stays native Liquid Glass, never tinted orange.
 - `(tabs)/_layout.ios.tsx` is the native iOS tab bar (`expo-router/unstable-native-tabs`, Liquid Glass on
   iOS 26; the system bar fits five tabs before adding "More"). `(tabs)/_layout.tsx` is the web bar: bottom
   bar, or a left sidebar at `layout.sidebarBreakpoint` width and up (labels beside icons there, since

@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { GroupWithMembership } from '@/lib/groups';
+import { sizedImageUrl } from '@/lib/imageSize';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -30,7 +31,8 @@ export function GroupCard({ group, unreadCount = 0 }: GroupCardProps) {
       >
         {({ pressed }) => (
           <Card style={{ opacity: pressed ? theme.opacity.pressed : 1, flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
-            <Avatar name={group.name} size="md" />
+            {/* The team's cover photo when it has one (photos are the color in the UI), initials otherwise. */}
+            <Avatar name={group.name} uri={sizedImageUrl(group.coverImageUrl, 'avatar')} size="md" />
             <View style={{ flex: 1, gap: theme.space[1] }}>
               <AppText variant="subheading" numberOfLines={1}>
                 {group.name}

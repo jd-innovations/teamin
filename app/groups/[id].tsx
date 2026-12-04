@@ -47,7 +47,8 @@ function coverHeightOf(theme: ReturnType<typeof useTheme>): number {
 
 export default function GroupDetailScreen() {
   const theme = useTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `open` comes from the Home shortcuts: show the invite sheet or start an announcement right away.
+  const { id, open } = useLocalSearchParams<{ id: string; open?: 'invite' | 'announce' }>();
   const { getGroup, getMembers, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode } = useGroups();
   const { user } = useSession();
   const { conversations, refreshConversations } = useMessages();
@@ -55,7 +56,7 @@ export default function GroupDetailScreen() {
   const router = useRouter();
 
   const [editingLocation, setEditingLocation] = useState(false);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(open === 'invite');
   const [reportingGroup, setReportingGroup] = useState(false);
   const { report } = useSafety();
   const [confirm, setConfirm] = useState<
@@ -178,7 +179,7 @@ export default function GroupDetailScreen() {
 
         <GroupActionGrid actions={actions} />
 
-        {isSupabaseConfigured ? <GroupAnnouncements groupId={group.id} myId={user.id} members={members} canPost={isManager} /> : null}
+        {isSupabaseConfigured ? <GroupAnnouncements groupId={group.id} myId={user.id} members={members} canPost={isManager} startComposing={open === 'announce'} /> : null}
 
         {group.description ? (
           <Card>

@@ -1,11 +1,13 @@
-import { Link, Stack, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Link, Stack, useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeHeaderActions, HomeWeatherCard, Screen, ShineText } from '@/components';
+import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeHeaderActions, HomeQuickActions, HomeWeatherCard, Screen, ShineText } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
+import { canManage } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
 function greeting(hour: number): string {
@@ -34,6 +36,9 @@ export default function HomeScreen() {
   const firstName = user.displayName.split(' ')[0] || user.displayName;
   const previewGroups = myGroups.slice(0, TEAM_PREVIEW_COUNT);
   const salutation = greeting(new Date().getHours());
+  const router = useRouter();
+  // Only admins and co-managers can create events; members get a way to the schedule instead.
+  const managesAny = myGroups.some((g) => canManage(g.myRole));
   // The glint plays every time Home comes back into focus, not just the first time.
   const [shineKey, setShineKey] = useState(0);
   useFocusEffect(
@@ -75,16 +80,42 @@ export default function HomeScreen() {
       ) : nextEvent ? (
         <EventCard event={nextEvent} groupName={groupNames.get(nextEvent.groupId) ?? 'Group'} />
       ) : (
-        <Card style={{ gap: theme.space[1] }}>
-          <AppText color="secondary">Nothing on your schedule yet.</AppText>
-          {/* With no team yet, point at the card below rather than leaving two dead ends. */}
-          {!groupsLoading && myGroups.length === 0 ? (
-            <AppText variant="caption" color="secondary">
-              Join a team to see its practices and games here.
-            </AppText>
+        <Card style={{ gap: theme.space[5] }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
+            <View
+              style={{
+                width: theme.space[10],
+                height: theme.space[10],
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.color.background.secondary,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="calendar-outline" size={theme.space[7]} color={theme.color.icon.secondary} />
+            </View>
+            <View style={{ flex: 1, gap: theme.space[1] }}>
+              <AppText variant="bodyStrong">{myGroups.length === 0 ? 'Nothing scheduled yet' : 'You’re all caught up'}</AppText>
+              <AppText variant="bodySmall" color="secondary">
+                {/* With no team yet, point at the card below rather than leaving two dead ends. */}
+                {!groupsLoading && myGroups.length === 0 ? 'Join a team to see its practices and games here.' : 'No upcoming events on your schedule.'}
+              </AppText>
+            </View>
+          </View>
+          {managesAny ? (
+            <Button label="New event" icon="add" size="sm" onPress={() => router.push('/events/create')} />
+          ) : myGroups.length > 0 ? (
+            <Button label="See schedule" size="sm" variant="secondary" onPress={() => router.push('/schedule')} />
           ) : null}
         </Card>
       )}
+
+      {myGroups.length > 0 ? (
+        <View style={{ marginTop: theme.space[8] }}>
+          <SectionHeader>Quick actions</SectionHeader>
+          <HomeQuickActions groups={myGroups} />
+        </View>
+      ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: theme.space[8], marginBottom: theme.space[3] }}>
         <AppText variant="label" color="secondary">

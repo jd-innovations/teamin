@@ -61,10 +61,23 @@ function timeAgo(iso: string): string {
 // Announcements ------------------------------------------------------------------------------------
 
 /** The newest announcement pinned on the group screen; managers post and remove them. */
-export function GroupAnnouncements({ groupId, myId, members, canPost }: { groupId: string; myId: string; members: GroupMember[]; canPost: boolean }) {
+export function GroupAnnouncements({
+  groupId,
+  myId,
+  members,
+  canPost,
+  startComposing = false,
+}: {
+  groupId: string;
+  myId: string;
+  members: GroupMember[];
+  canPost: boolean;
+  /** Open the composer when the screen opens (the Home "Announce" shortcut). */
+  startComposing?: boolean;
+}) {
   const theme = useTheme();
   const [items, setItems] = useState<Announcement[] | null>(null);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(startComposing && canPost);
   const [showAll, setShowAll] = useState(false);
   // Members who can't post can report an announcement; managers remove them instead.
   const [reporting, setReporting] = useState<Announcement | null>(null);
