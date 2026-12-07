@@ -23,13 +23,14 @@ import {
 import { EventAttendanceSection, EventResultSection, EventSlotsSection } from '@/components/EventTeamTools';
 import { useEvents, type EventResponse, type EventResponseChoice } from '@/lib/events';
 import { formatEventDate, formatEventTimeRange } from '@/lib/format';
-import { useGroups } from '@/lib/groups';
+import { useGroups, type GroupMember } from '@/lib/groups';
 import { haptics } from '@/lib/haptics';
 import { LIVE_ACTIVITY_WINDOW_MS, useLiveActivity } from '@/lib/liveActivity';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
+import { unansweredCountText, unansweredMembers } from '@/lib/unanswered';
 import { useTheme } from '@/theme';
 
 export default function EventDetailScreen() {
@@ -67,6 +68,8 @@ export default function EventDetailScreen() {
   const capacityLabel =
     event.capacity !== null ? `${event.goingCount} of ${event.capacity} spots filled` : `${event.goingCount} going`;
   const eventId = event.id;
+  const upcoming = new Date(event.startsAt).getTime() > Date.now();
+  const unanswered = unansweredMembers(members, responses);
 
   async function remove(following: boolean) {
     setDeleteError(null);
@@ -166,7 +169,7 @@ export default function EventDetailScreen() {
       <SectionTitle style={{ marginTop: theme.space[7] }}>{`Responses · ${capacityLabel}`}</SectionTitle>
       {responses.length === 0 ? (
         <Card>
-          <AppText color="secondary">No responses yet.</AppText>
+          <AppText color="secondary">Nothing yet. Answers show up here as people reply.</AppText>
         </Card>
       ) : (
         <Card padded={false}>
@@ -175,6 +178,27 @@ export default function EventDetailScreen() {
           ))}
         </Card>
       )}
+
+      {/* Upcoming events only: after the start, attendance (below) is what counts. Organizers see who; members the count. */}
+      {upcoming && unanswered.length > 0 ? (
+        manager ? (
+          <>
+            <SectionTitle style={{ marginTop: theme.space[7] }}>{`No answer yet (${unanswered.length})`}</SectionTitle>
+            <Card padded={false}>
+              {unanswered.map((m, i) => (
+                <UnansweredRow key={m.userId} member={m} isMe={m.userId === user.id} showDivider={i < unanswered.length - 1} />
+              ))}
+            </Card>
+            <AppText variant="caption" color="secondary" style={{ marginTop: theme.space[2] }}>
+              Only organizers see this list.
+            </AppText>
+          </>
+        ) : (
+          <AppText variant="bodySmall" color="secondary" style={{ marginTop: theme.space[3] }}>
+            {unansweredCountText(unanswered.length)}
+          </AppText>
+        )
+      ) : null}
 
       {isSupabaseConfigured ? (
         <View style={{ marginTop: theme.space[7] }}>
@@ -333,6 +357,29 @@ function ResponseRow({ response, showDivider }: { response: EventResponse; showD
       <AppText variant="label" color={response.response === 'yes' && !response.waitlisted ? 'primary' : 'secondary'}>
         {label}
         {guests}
+      </AppText>
+    </View>
+  );
+}
+
+function UnansweredRow({ member, isMe, showDivider }: { member: GroupMember; isMe: boolean; showDivider: boolean }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[4],
+        paddingHorizontal: theme.space[5],
+        paddingVertical: theme.space[4],
+        borderBottomWidth: showDivider ? theme.borderWidth.thin : 0,
+        borderBottomColor: theme.color.border.subtle,
+      }}
+    >
+      <Avatar name={member.displayName} uri={member.avatarUrl} size="sm" />
+      <AppText style={{ flex: 1 }}>
+        {member.displayName}
+        {isMe ? ' (you)' : ''}
       </AppText>
     </View>
   );
