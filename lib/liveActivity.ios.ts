@@ -84,7 +84,8 @@ const KIND: Record<EventSummary['kind'], { label: string; symbol: NextEventProps
 
 function rsvpLabel(event: EventSummary): string {
   const r = event.myResponse;
-  if (!r) return '';
+  // No answer on an event that counts everyone as going (Batch C).
+  if (!r) return event.myAssumed ? 'Going' : '';
   if (r.waitlisted) return 'Waitlisted';
   return r.response === 'yes' ? 'Going' : r.response === 'maybe' ? 'Maybe' : 'Not going';
 }

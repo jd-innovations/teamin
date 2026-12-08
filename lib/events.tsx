@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { AppState } from 'react-native';
 
 import { MOCK_EVENTS, MOCK_RESPONSES, type Event, type EventKind, type EventResponse, type EventResponseChoice } from '@/lib/mock/events';
+import { assumedMembers } from '@/lib/assumeGoing';
+import { useGroups } from '@/lib/groups';
 import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -32,6 +34,8 @@ export interface CreateEventInput {
   occurrences?: { startsAt: string; endsAt: string | null }[];
   /** "Answer by" in days before the start; undefined leaves it as it is (lib/answerBy). */
   answerDays?: number | null;
+  /** "Count everyone as going"; undefined leaves it as it is (Batch C). */
+  assumeGoing?: boolean;
 }
 
 export type UpdateEventInput = Omit<CreateEventInput, 'groupId' | 'occurrences'>;
@@ -52,6 +56,10 @@ export interface RespondInput {
 export interface EventSummary extends Event {
   /** Confirmed attendees including guests (yes, not waitlisted). */
   goingCount: number;
+  /** Members with no answer, counted as going when the event has assumeGoing (0 otherwise). Not in goingCount. */
+  assumedCount: number;
+  /** True when I haven't answered and the event counts me as going. */
+  myAssumed: boolean;
   waitlistCount: number;
   myResponse: EventResponse | null;
   isFull: boolean;
@@ -129,7 +137,7 @@ function createMockRepository(): EventsRepository {
       return { events: [...events], responses: [...responses] };
     },
     async create(input, user) {
-      const { occurrences, answerDays, ...details } = input;
+      const { occurrences, answerDays, assumeGoing, ...details } = input;
       const dates = occurrences && occurrences.length > 0 ? occurrences : [{ startsAt: input.startsAt, endsAt: input.endsAt }];
       const seriesId = dates.length > 1 ? `s-${Date.now().toString(36)}` : null;
       const created: Event[] = dates.map((d, i) => ({
@@ -147,6 +155,7 @@ function createMockRepository(): EventsRepository {
         scoreUs: null,
         scoreThem: null,
         answerDays: answerDays ?? null,
+        assumeGoing: assumeGoing ?? false,
       }));
       events = [...events, ...created];
       return created;
@@ -164,6 +173,7 @@ function createMockRepository(): EventsRepository {
         capacity: input.capacity,
         notes: input.notes.trim(),
         ...(input.answerDays !== undefined ? { answerDays: input.answerDays } : {}),
+        ...(input.assumeGoing !== undefined ? { assumeGoing: input.assumeGoing } : {}),
       };
       const changed: Event[] = [];
       events = events.map((e) => {
@@ -237,6 +247,7 @@ interface EventRow {
   score_us: number | null;
   score_them: number | null;
   answer_days?: number | null;
+  assume_going?: boolean;
 }
 
 interface ResponseRow {
@@ -270,6 +281,7 @@ const toEvent = (r: EventRow): Event => ({
   scoreUs: r.score_us ?? null,
   scoreThem: r.score_them ?? null,
   answerDays: r.answer_days ?? null,
+  assumeGoing: r.assume_going ?? false,
 });
 
 const toResponse = (r: ResponseRow): EventResponse => ({
@@ -319,12 +331,17 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): EventsR
         p_ends: dates.some((d) => d.endsAt) ? dates.map((d) => d.endsAt) : null,
       });
       if (error) throw error;
-      const created = (data as EventRow[]).map(toEvent);
-      // The deadline is set separately so create_event_series keeps its signature for older builds.
+      let created = (data as EventRow[]).map(toEvent);
+      // These are set separately so create_event_series keeps its signature for older builds.
       if (input.answerDays && created[0]) {
         const { error: daysError } = await client.rpc('set_event_answer_days', { p_event: created[0].id, p_days: input.answerDays, p_following: true });
         if (daysError) throw daysError;
-        return created.map((e) => ({ ...e, answerDays: input.answerDays ?? null }));
+        created = created.map((e) => ({ ...e, answerDays: input.answerDays ?? null }));
+      }
+      if (input.assumeGoing && created[0]) {
+        const { error: assumeError } = await client.rpc('set_event_assume_going', { p_event: created[0].id, p_on: true, p_following: true });
+        if (assumeError) throw assumeError;
+        created = created.map((e) => ({ ...e, assumeGoing: true }));
       }
       return created;
     },
@@ -344,11 +361,18 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): EventsR
         p_following: following,
       });
       if (error) throw error;
-      const changed = (data as EventRow[]).map(toEvent);
-      if (input.answerDays === undefined) return changed;
-      const { error: daysError } = await client.rpc('set_event_answer_days', { p_event: eventId, p_days: input.answerDays, p_following: following });
-      if (daysError) throw daysError;
-      return changed.map((e) => ({ ...e, answerDays: input.answerDays ?? null }));
+      let changed = (data as EventRow[]).map(toEvent);
+      if (input.answerDays !== undefined) {
+        const { error: daysError } = await client.rpc('set_event_answer_days', { p_event: eventId, p_days: input.answerDays, p_following: following });
+        if (daysError) throw daysError;
+        changed = changed.map((e) => ({ ...e, answerDays: input.answerDays ?? null }));
+      }
+      if (input.assumeGoing !== undefined) {
+        const { error: assumeError } = await client.rpc('set_event_assume_going', { p_event: eventId, p_on: input.assumeGoing, p_following: following });
+        if (assumeError) throw assumeError;
+        changed = changed.map((e) => ({ ...e, assumeGoing: input.assumeGoing ?? false }));
+      }
+      return changed;
     },
     async remove(eventId, following) {
       const { error } = await client.rpc('delete_event', { p_event_id: eventId, p_following: following });
@@ -385,6 +409,7 @@ const repository: EventsRepository = supabase ? createSupabaseRepository(supabas
 
 export function EventsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useSession();
+  const { getMembers } = useGroups();
   const [events, setEvents] = useState<Event[]>([]);
   const [responses, setResponses] = useState<EventResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -423,15 +448,19 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
     (event: Event): EventSummary => {
       const rs = responses.filter((r) => r.eventId === event.id);
       const goingCount = attendeeCount(rs);
+      const myResponse = rs.find((r) => r.userId === user.id) ?? null;
+      const assumed = event.assumeGoing ? assumedMembers(getMembers(event.groupId), rs) : [];
       return {
         ...event,
         goingCount,
+        assumedCount: assumed.length,
+        myAssumed: event.assumeGoing && !myResponse,
         waitlistCount: rs.filter((r) => r.waitlisted).length,
-        myResponse: rs.find((r) => r.userId === user.id) ?? null,
+        myResponse,
         isFull: event.capacity !== null && goingCount >= event.capacity,
       };
     },
-    [responses, user.id],
+    [responses, user.id, getMembers],
   );
 
   const allSummaries = useMemo(

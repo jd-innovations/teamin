@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { answerByState } from '@/lib/answerBy';
+import { ASSUMED_PROMPT } from '@/lib/assumeGoing';
 import { useEvents, type EventSummary } from '@/lib/events';
 import { formatEventTimeRange } from '@/lib/format';
 import { useTheme } from '@/theme';
@@ -30,7 +31,7 @@ export function AgendaEventCard({ event, groupName }: AgendaEventCardProps) {
   const theme = useTheme();
   const { respond } = useEvents();
   const [busy, setBusy] = useState(false);
-  const due = answerByState(event.startsAt, event.answerDays);
+  const due = event.assumeGoing ? ({ kind: 'none' } as const) : answerByState(event.startsAt, event.answerDays);
   const [error, setError] = useState(false);
 
   async function onRespond(response: 'yes' | 'no' | 'maybe') {
@@ -70,6 +71,11 @@ export function AgendaEventCard({ event, groupName }: AgendaEventCardProps) {
         </Pressable>
       </Link>
 
+      {event.myAssumed ? (
+        <AppText variant="caption" color="secondary">
+          {ASSUMED_PROMPT}
+        </AppText>
+      ) : null}
       {event.myResponse === null && due.kind !== 'none' ? (
         <View style={{ alignItems: 'flex-start' }}>
           <AnswerByChip text={due.text} />

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { answerByState } from '@/lib/answerBy';
+import { ASSUMED_PROMPT, goingText } from '@/lib/assumeGoing';
 import { useEvents, type EventResponseChoice, type EventSummary } from '@/lib/events';
 import { formatEventTimeRange } from '@/lib/format';
 import { useTheme } from '@/theme';
@@ -29,7 +30,7 @@ export function NextUpCard({ event, groupName }: NextUpCardProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const mine = event.myResponse;
-  const capacityLabel = event.capacity !== null ? `${event.goingCount}/${event.capacity} going` : `${event.goingCount} going`;
+  const capacityLabel = goingText(event.goingCount, event.assumedCount, event.capacity, 'short');
 
   async function onRespond(response: EventResponseChoice) {
     setBusy(true);
@@ -44,9 +45,15 @@ export function NextUpCard({ event, groupName }: NextUpCardProps) {
     }
   }
 
-  const prompt = mine ? (mine.waitlisted ? 'You’re on the waitlist.' : 'Saved. Change it any time.') : 'Are you going?';
-  // "Answer by" only matters until you've answered (Batch B).
-  const due = mine ? ({ kind: 'none' } as const) : answerByState(event.startsAt, event.answerDays);
+  const prompt = mine
+    ? mine.waitlisted
+      ? 'You’re on the waitlist.'
+      : 'Saved. Change it any time.'
+    : event.myAssumed
+      ? ASSUMED_PROMPT
+      : 'Are you going?';
+  // "Answer by" only matters until you've answered (Batch B), and not when everyone counts as going (Batch C).
+  const due = mine || event.assumeGoing ? ({ kind: 'none' } as const) : answerByState(event.startsAt, event.answerDays);
 
   return (
     <Card style={{ gap: theme.space[4] }}>

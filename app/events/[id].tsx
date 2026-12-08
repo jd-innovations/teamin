@@ -30,6 +30,7 @@ import { LIVE_ACTIVITY_WINDOW_MS, useLiveActivity } from '@/lib/liveActivity';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { ASSUMED_PROMPT, goingText } from '@/lib/assumeGoing';
 import { answerByDate, answerByState, autoRemindDate, isLateAnswer, shortWhen } from '@/lib/answerBy';
 import { canManage, loadLastReminder, remindUnanswered, teamToolsErrorText, type EventReminder } from '@/lib/teamTools';
 import { reminderState, remindButtonText, unansweredCountText, unansweredMembers } from '@/lib/unanswered';
@@ -67,8 +68,7 @@ export default function EventDetailScreen() {
   }
 
   const responses = getResponses(event.id);
-  const capacityLabel =
-    event.capacity !== null ? `${event.goingCount} of ${event.capacity} spots filled` : `${event.goingCount} going`;
+  const capacityLabel = goingText(event.goingCount, event.assumedCount, event.capacity);
   const eventId = event.id;
   const upcoming = new Date(event.startsAt).getTime() > Date.now();
   const unanswered = unansweredMembers(members, responses);
@@ -173,7 +173,13 @@ export default function EventDetailScreen() {
       {isSupabaseConfigured ? <EventResultSection event={event} canEdit={manager} /> : null}
 
       <SectionTitle>Your response</SectionTitle>
-      {upcoming && !event.myResponse ? <AnswerByLine startsAt={event.startsAt} answerDays={event.answerDays} /> : null}
+      {upcoming && event.myAssumed ? (
+        <AppText variant="bodySmall" color="secondary" style={{ marginBottom: theme.space[3] }}>
+          {ASSUMED_PROMPT}
+        </AppText>
+      ) : upcoming && !event.myResponse && !event.assumeGoing ? (
+        <AnswerByLine startsAt={event.startsAt} answerDays={event.answerDays} />
+      ) : null}
       <ResponseForm eventId={event.id} current={event.myResponse} isFull={event.isFull} />
 
       <SectionTitle style={{ marginTop: theme.space[7] }}>{`Responses · ${capacityLabel}`}</SectionTitle>
@@ -200,7 +206,15 @@ export default function EventDetailScreen() {
       )}
 
       {/* Upcoming events only: after the start, attendance (below) is what counts. Organizers see who; members the count. */}
-      {upcoming && unanswered.length > 0 ? (
+      {upcoming && unanswered.length > 0 && event.assumeGoing ? (
+        manager ? (
+          <AssumedSection members={unanswered} myId={user.id} />
+        ) : (
+          <AppText variant="bodySmall" color="secondary" style={{ marginTop: theme.space[3] }}>
+            {unanswered.length === 1 ? '1 more person counts as going (no answer).' : `${unanswered.length} more people count as going (no answer).`}
+          </AppText>
+        )
+      ) : upcoming && unanswered.length > 0 ? (
         manager ? (
           <UnansweredSection
             eventId={eventId}
@@ -338,6 +352,45 @@ function ResponseForm({ eventId, current, isFull }: { eventId: string; current: 
 }
 
 const RESPONSE_LABEL: Record<EventResponseChoice, string> = { yes: 'Going', maybe: 'Maybe', no: 'Not going' };
+
+/** Organizers, events that count everyone as going (Batch C): the people with no answer, listed as assumed. */
+function AssumedSection({ members, myId }: { members: GroupMember[]; myId: string }) {
+  const theme = useTheme();
+  return (
+    <>
+      <SectionTitle style={{ marginTop: theme.space[7] }}>{`Going (assumed) · ${members.length}`}</SectionTitle>
+      <Card padded={false}>
+        {members.map((m, i) => (
+          <View
+            key={m.userId}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.space[4],
+              paddingHorizontal: theme.space[5],
+              paddingVertical: theme.space[4],
+              borderBottomWidth: i < members.length - 1 ? theme.borderWidth.thin : 0,
+              borderBottomColor: theme.color.border.subtle,
+            }}
+          >
+            <Avatar name={m.displayName} uri={m.avatarUrl} size="sm" />
+            <AppText style={{ flex: 1 }}>
+              {m.displayName}
+              {m.userId === myId ? ' (you)' : ''}
+            </AppText>
+            <AppText variant="label" color="secondary">
+              No answer
+            </AppText>
+          </View>
+        ))}
+      </Card>
+      <AppText variant="caption" color="secondary" style={{ marginTop: theme.space[2] }}>
+        This event counts everyone as going unless they say otherwise, so nobody is reminded. Only organizers see this
+        list. They don't take capacity spots.
+      </AppText>
+    </>
+  );
+}
 
 /** "Answer by Thu 10:00 AM" above the picker, or the passed note (Batch B). Hidden once you've answered. */
 function AnswerByLine({ startsAt, answerDays }: { startsAt: string; answerDays: number | null }) {

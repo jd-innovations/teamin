@@ -348,6 +348,7 @@ export function teamToolsErrorText(e: unknown): string {
   if (msg.includes('remind_limit')) return 'Someone already reminded people about this event today. You can remind again tomorrow.';
   if (msg.includes('event_started') || err?.code === 'P0027') return 'This event has already started.';
   if (msg.includes('nobody_to_remind') || err?.code === 'P0028') return 'Everyone has answered already.';
+  if (msg.includes('counted_as_going') || err?.code === 'P0030') return 'Everyone without an answer already counts as going, so there is nobody to remind.';
   if (msg.includes('announcement_email_limit')) return 'This group has emailed 3 announcements today. Post it without email, or try again tomorrow.';
   if (msg.includes('announcement_limit')) return 'This group has posted 10 announcements today. Try again tomorrow.';
   if (msg.includes('not_started') || err?.code === 'P0011') return 'Attendance opens 30 minutes before the start.';

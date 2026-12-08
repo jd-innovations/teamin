@@ -34,6 +34,8 @@ export interface Event {
   scoreThem: number | null;
   /** "Answer by": whole days before the start (1–7), or null for no deadline (lib/answerBy). */
   answerDays: number | null;
+  /** Members with no answer count as going (Batch C). They aren't reminded and don't take capacity spots. */
+  assumeGoing: boolean;
 }
 
 export interface EventResponse {
@@ -77,6 +79,7 @@ export const MOCK_EVENTS: Event[] = [
     scoreUs: null,
     scoreThem: null,
     answerDays: null,
+    assumeGoing: false,
   },
   {
     id: 'e-002',
@@ -98,6 +101,7 @@ export const MOCK_EVENTS: Event[] = [
     scoreUs: null,
     scoreThem: null,
     answerDays: null,
+    assumeGoing: false,
   },
   {
     id: 'e-003',
@@ -119,6 +123,7 @@ export const MOCK_EVENTS: Event[] = [
     scoreUs: null,
     scoreThem: null,
     answerDays: null,
+    assumeGoing: false,
   },
   {
     id: 'e-004',
@@ -140,6 +145,7 @@ export const MOCK_EVENTS: Event[] = [
     scoreUs: null,
     scoreThem: null,
     answerDays: null,
+    assumeGoing: false,
   },
 ];
 

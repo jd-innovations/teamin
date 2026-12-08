@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 
 import type { EventSummary } from '@/lib/events';
 import { formatEventTimeRange } from '@/lib/format';
+import { goingText } from '@/lib/assumeGoing';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
@@ -25,8 +26,8 @@ const RESPONSE_LABEL: Record<NonNullable<EventSummary['myResponse']>['response']
 export function EventCard({ event, groupName }: EventCardProps) {
   const theme = useTheme();
   const mine = event.myResponse;
-  const status = mine ? (mine.waitlisted ? 'Waitlisted' : RESPONSE_LABEL[mine.response]) : null;
-  const capacityLabel = event.capacity !== null ? `${event.goingCount}/${event.capacity} going` : `${event.goingCount} going`;
+  const status = mine ? (mine.waitlisted ? 'Waitlisted' : RESPONSE_LABEL[mine.response]) : event.myAssumed ? 'Going (assumed)' : null;
+  const capacityLabel = goingText(event.goingCount, event.assumedCount, event.capacity, 'short');
 
   return (
     <Link href={{ pathname: '/events/[id]', params: { id: event.id } }} asChild>

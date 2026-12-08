@@ -80,6 +80,7 @@ export function EventEditor(props: EventEditorProps) {
   // Follows the type's default (games: 2 days) until the organizer picks one themselves.
   const [answerDays, setAnswerDays] = useState<number | null>(editing ? editing.answerDays : defaultAnswerDays('practice'));
   const [answerDaysTouched, setAnswerDaysTouched] = useState(!!editing);
+  const [assumeGoing, setAssumeGoing] = useState(editing?.assumeGoing ?? false);
   const [title, setTitle] = useState(editing?.title ?? '');
   const [date, setDate] = useState(editing ? toDateKey(editing.startsAt) : toDateKey(new Date(Date.now() + 86_400_000).toISOString()));
   const [startTime, setStartTime] = useState(editing ? timeOf(editing.startsAt) : '18:00');
@@ -170,6 +171,7 @@ export function EventEditor(props: EventEditorProps) {
         capacity: cap,
         notes,
         answerDays,
+        assumeGoing,
       };
       if (editing) {
         await updateEvent(editing.id, details, applyTo === 'following');
@@ -315,7 +317,11 @@ export function EventEditor(props: EventEditorProps) {
           setAnswerDays(v === 'none' ? null : Number(v));
         }}
       />
-      {startsAt ? (
+      {assumeGoing ? (
+        <AppText variant="caption" color="secondary" style={{ marginTop: theme.space[3] }}>
+          With everyone counted as going, there's no deadline to chase and no automatic reminder.
+        </AppText>
+      ) : startsAt ? (
         <View style={{ gap: theme.space[1], marginTop: theme.space[3], marginBottom: theme.space[2] }}>
           <AppText variant="bodySmall">{answerSummary.seen}</AppText>
           <AppText variant="caption" color="secondary">
@@ -328,6 +334,17 @@ export function EventEditor(props: EventEditorProps) {
           ? 'Each date gets its own deadline. Late answers still count; organizers see them marked "late".'
           : 'Late answers still count; organizers see them marked "late".'}
       </AppText>
+
+      <SectionTitle>Default answer</SectionTitle>
+      <OptionList
+        options={[
+          { value: 'ask', label: 'Ask everyone', description: 'People with no answer show as not answered' },
+          { value: 'going', label: 'Count everyone as going', description: 'Unless they say Maybe or Can’t go. Nobody is reminded.' },
+        ]}
+        value={assumeGoing ? 'going' : 'ask'}
+        onChange={(v) => setAssumeGoing(v === 'going')}
+      />
+      <View style={{ marginBottom: theme.space[5] }} />
 
       <TextField label="Capacity" hint="Optional. Leave blank for unlimited." placeholder="Unlimited" value={capacity} onChangeText={setCapacity} error={show('capacity')} keyboardType="number-pad" style={{ marginBottom: theme.space[5] }} />
       <TextField label="Notes" placeholder="What to bring, where to park" value={notes} onChangeText={setNotes} multiline style={{ marginBottom: theme.space[5] }} />

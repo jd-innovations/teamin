@@ -45,7 +45,17 @@ switch on, and sends the same `event_remind` notice. It reuses `event_reminders`
 "Answer by Wed 8 PM". The automatic reminder goes 24 h before the deadline instead of 48 h before the start. After the
 deadline, members can still answer; their answer is marked late for the organizer (decision below).
 
-## Batch C: default answer (server, changes counting)
+## Batch C: default answer (server, changes counting) — built 2026-12-08
+
+As built (one shot, no separate mock-up, at the user's request): `events.assume_going` per event (and "this and
+following"), set by organizers through `set_event_assume_going` after create/update; the form's "Default answer" is
+Ask everyone / Count everyone as going. People with no answer count as going in the counts ("12 going (4 assumed)"),
+the Schedule badge "Going (assumed)", the Live Activity, and an organizer-only "Going (assumed)" list on the event
+screen. Decision changed from the table below: assumed people do **not** take capacity spots (otherwise an explicit
+"Going" could be waitlisted behind silent members); with a capacity, cards show "8/10 going · 4 more assumed".
+Reminders: `remind_unanswered` refuses (P0030 `counted_as_going`) and the automatic reminder skips these events.
+"Answer by" is hidden while it's on. Logic in `lib/assumeGoing.ts` (tested).
+
 
 **8. "Everyone's going unless they say no."** A per-event (and per-series) switch for organizers. With it on,
 members with no answer count as Going in the count, the list ("Going (assumed)") and Live Activity, and aren't

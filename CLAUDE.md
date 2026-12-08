@@ -427,6 +427,12 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   Late = `responded_at` after the deadline, organizers only. `AnswerByChip` shows on Home, Schedule and the event screen
   until you answer.
 
+## Count everyone as going notes (flow plan batch C)
+
+- `events.assume_going` via `set_event_assume_going(event, on, following)` (organizers, after create/update). No-answer
+  members count as going in the client (`EventSummary.assumedCount`, `myAssumed`; `lib/assumeGoing.ts`), not in
+  `goingCount` and never toward capacity. `remind_unanswered` raises P0030 and `app.auto_remind_tick` skips these events.
+
 ## Answer from Home and team setup notes (flow plan batch A)
 
 - Plan for changes 3–9: `docs/flow-improvements-plan.md`. Home "Next up" is `components/NextUpCard` (event card plus
