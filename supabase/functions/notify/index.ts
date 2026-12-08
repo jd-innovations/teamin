@@ -81,6 +81,8 @@ interface PushMessage {
   sound?: 'default';
   /** App icon badge (unread messages). */
   badge?: number;
+  /** iOS action buttons: 'event_answer' shows Going / Can't go (registered by the app, lib/notificationActions). */
+  categoryId?: 'event_answer';
   /** Recipient, for the notification log only; removed before sending to Expo. */
   _user?: string;
 }
@@ -385,6 +387,8 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
         title: `New ${e.kind} · ${groupName}`,
         body: `${clip(e.title, 80)}${count > 1 ? ` · ${count} dates` : ''}`,
         data: { url: path },
+        // Going / Can't go answer this date (the first of a series).
+        categoryId: 'event_answer' as const,
       })),
     );
     const when = `${formatWhen(e.starts_at)} at ${e.location_name}`;
@@ -503,7 +507,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
     const body = `${clip(e.title, 60)}, ${when} · ${clip(groupName, 40)}. ${tail}`;
     const tokens = await tokensFor(recipients);
     const push = recipients.flatMap((uid) =>
-      (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title: 'Are you going?', body, data: { url: path }, sound: 'default' as const })),
+      (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title: 'Are you going?', body, data: { url: path }, sound: 'default' as const, categoryId: 'event_answer' as const })),
     );
     const who = senderName ? `${senderName} asked everyone on ${groupName} who hasn't answered yet.` : `${groupName} asks everyone who hasn't answered yet.`;
     const emails = (await emailFallback(recipients, tokens)).map((to) =>

@@ -14,7 +14,9 @@ import { NEW_MEMBER_NAME, useSession } from '@/lib/session';
 import { useSettingsSync } from '@/lib/settingsSync';
 
 import { ActivityProvider } from '@/lib/activity';
-import { EventsProvider } from '@/lib/events';
+import { EventsProvider, useEvents } from '@/lib/events';
+import { haptics } from '@/lib/haptics';
+import { answerFromAction, registerAnswerCategory } from '@/lib/notificationActions';
 import { GroupsProvider } from '@/lib/groups';
 import { useLiveActivitySync } from '@/lib/liveActivity';
 import { useReminderSync } from '@/lib/reminderSync';
@@ -73,6 +75,11 @@ function ThemedNavigator() {
   const pushPref = usePushPreference();
   const router = useRouter();
   const pushToken = useRef<string | null>(null);
+  const handledActions = useRef(new Set<string>());
+  const events = useEvents();
+  // Read inside the push listener, which shouldn't re-subscribe whenever the schedule changes.
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
   const isReady = themeReady && fontReady && sessionReady;
 
   useSettingsSync();
@@ -122,13 +129,29 @@ function ThemedNavigator() {
       pushToken.current = null;
     }
 
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    void registerAnswerCategory();
+
+    const open = (response: Notifications.NotificationResponse) => {
       const url = urlFromNotification(response);
+      // Going / Can't go buttons on event pushes (Batch E): save the answer, then show the event. Each response is
+      // handled once, since the last response is read again whenever this effect re-runs.
+      const answer = answerFromAction(response.actionIdentifier, url);
+      if (answer) {
+        const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+        if (!handledActions.current.has(key)) {
+          handledActions.current.add(key);
+          const { getEvent, respond } = eventsRef.current;
+          const mine = getEvent(answer.eventId)?.myResponse;
+          void respond({ eventId: answer.eventId, response: answer.response, guestCount: answer.response === 'yes' ? (mine?.guestCount ?? 0) : 0, notes: mine?.notes ?? '' })
+            .then(() => haptics.success())
+            .catch(() => haptics.error());
+        }
+      }
       if (url) router.push(url as never);
-    });
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
     void Notifications.getLastNotificationResponseAsync().then((response) => {
-      const url = response ? urlFromNotification(response) : null;
-      if (url) router.push(url as never);
+      if (response) open(response);
     });
     return () => sub.remove();
   }, [user.id, isSignedIn, pushPref.enabled, pushPref.isReady, router]);

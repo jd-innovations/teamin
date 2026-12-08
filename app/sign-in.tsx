@@ -4,9 +4,10 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { AppText, Button, Logo, PasswordField, Screen, SetPasswordFlow, TextField } from '@/components';
+import { AppText, Button, InvitePreviewCard, Logo, PasswordField, Screen, SetPasswordFlow, TextField } from '@/components';
 import { useGoogleSignIn } from '@/lib/googleSignIn';
 import { haptics } from '@/lib/haptics';
+import { useInvitePreview, usePendingInviteCode } from '@/lib/invitePreview';
 import { passwordProblem } from '@/lib/passwordRules';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
@@ -108,6 +109,10 @@ export default function SignInScreen() {
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const showGoogle = useGoogleSignIn();
+  // An invite link opened while signed out (flow plan Batch D): show the team it's for.
+  const pendingInvite = usePendingInviteCode();
+  const invitePreview = useInvitePreview(pendingInvite);
+  const invitedTo = invitePreview?.status === 'found' ? invitePreview : null;
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -183,10 +188,21 @@ export default function SignInScreen() {
   if (step === 'start') {
     return (
       <Screen background="secondary" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[9] }}>
+        {invitedTo ? (
+          <InvitePreviewCard
+            name={invitedTo.name}
+            sport={invitedTo.sport}
+            coverUrl={invitedTo.coverUrl}
+            approveMembers={invitedTo.approveMembers}
+            note={`${signingUp ? 'Create your account' : 'Sign in'} and we'll take you straight to it.`}
+          />
+        ) : null}
         <View style={{ alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[3] }}>
-          <View style={{ marginBottom: theme.space[4] }}>
-            <Logo />
-          </View>
+          {invitedTo ? null : (
+            <View style={{ marginBottom: theme.space[4] }}>
+              <Logo />
+            </View>
+          )}
           <AppText variant="title" align="center">
             {signingUp ? 'Create your account' : 'Welcome back'}
           </AppText>

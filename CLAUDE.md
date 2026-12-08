@@ -433,6 +433,16 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   members count as going in the client (`EventSummary.assumedCount`, `myAssumed`; `lib/assumeGoing.ts`), not in
   `goingCount` and never toward capacity. `remind_unanswered` raises P0030 and `app.auto_remind_tick` skips these events.
 
+## Invite preview and notification answers notes (flow plan batches D and E)
+
+- Design: `docs/invite-preview-design.md`. Public `invite-preview` edge function (verify_jwt off) →
+  `invite_preview_service` (service_role only): name, sport, cover, approve flag; 30 lookups/hour per visitor (HMAC of
+  `cf-connecting-ip`), 3000/hour total, `invite_preview_hits` pruned daily. Sign-in shows `InvitePreviewCard` for the
+  kept invite code; `/groups/join` from a link shows the preview, one Join button, then "You're in!".
+- Push buttons: category `event_answer` (Going / Can't go, open the app) registered in `lib/notificationActions.ts`;
+  notify sets `categoryId` on `event_created` and `event_remind`; `app/_layout.tsx` saves the answer, then opens the
+  event. Answering without opening the app needs expo-task-manager (next native build).
+
 ## Answer from Home and team setup notes (flow plan batch A)
 
 - Plan for changes 3–9: `docs/flow-improvements-plan.md`. Home "Next up" is `components/NextUpCard` (event card plus

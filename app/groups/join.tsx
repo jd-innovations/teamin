@@ -1,24 +1,34 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
+import { View } from 'react-native';
 
+import { AppText, Button, Card, InvitePreviewCard, Screen, TextField } from '@/components';
 import { haptics } from '@/lib/haptics';
 import { parseInviteCode } from '@/lib/invite';
-import { AppText, Button, Screen, TextField } from '@/components';
+import { useInvitePreview } from '@/lib/invitePreview';
 import { normalizeJoinCode, useGroups } from '@/lib/groups';
 import { CODE_MAX, CODE_MIN } from '@/lib/joinRequests';
 import { useTheme } from '@/theme';
 
+/**
+ * Join a team. Typed codes: enter the code, then Join group. Invite links (jointeamin.com/groups/join?code=…, flow plan
+ * Batch D): the team's preview and one Join button, then "You're in!". A link never joins anyone by itself; it still
+ * takes that tap.
+ */
 export default function JoinGroupScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { joinByCode } = useGroups();
-  // Invite links (jointeamin.com/groups/join?code=…) fill the code in; joining still takes a tap.
   const params = useLocalSearchParams<{ code?: string }>();
   const invited = parseInviteCode(params.code);
+  const preview = useInvitePreview(invited);
+  const team = preview?.status === 'found' ? preview : null;
 
   const [code, setCode] = useState(invited ?? '');
   const [error, setError] = useState<string | undefined>();
   const [joining, setJoining] = useState(false);
+  const [joined, setJoined] = useState<{ id: string; name: string } | null>(null);
 
   const normalized = normalizeJoinCode(code);
   const canSubmit = normalized.length >= CODE_MIN && normalized.length <= CODE_MAX && !joining;
@@ -29,6 +39,7 @@ export default function JoinGroupScreen() {
       return;
     }
     setJoining(true);
+    setError(undefined);
     try {
       const result = await joinByCode(normalized);
       if (!result.ok && (result.reason === 'requested' || result.reason === 'already_requested')) {
@@ -48,6 +59,10 @@ export default function JoinGroupScreen() {
         return;
       }
       haptics.success();
+      if (team) {
+        setJoined({ id: result.group.id, name: result.group.name });
+        return;
+      }
       router.replace({ pathname: '/groups/[id]', params: { id: result.group.id } });
     } catch {
       haptics.error();
@@ -55,6 +70,50 @@ export default function JoinGroupScreen() {
     } finally {
       setJoining(false);
     }
+  }
+
+  if (joined) {
+    return (
+      <Screen background="secondary">
+        <Card style={{ alignItems: 'center', gap: theme.space[3], paddingVertical: theme.space[7] }}>
+          <Ionicons name="checkmark-circle" size={theme.space[9]} color={theme.color.icon.primary} />
+          <AppText variant="title" align="center">
+            You're in!
+          </AppText>
+          <AppText color="secondary" align="center">
+            {`Welcome to ${joined.name}. Your events are on the Schedule tab, and you're in the team chat.`}
+          </AppText>
+        </Card>
+        <Button label="See the schedule" onPress={() => router.replace('/schedule')} style={{ marginTop: theme.space[6] }} />
+        <Button
+          label="Go to the team"
+          variant="secondary"
+          onPress={() => router.replace({ pathname: '/groups/[id]', params: { id: joined.id } })}
+          style={{ marginTop: theme.space[3] }}
+        />
+      </Screen>
+    );
+  }
+
+  // Invite link with a team found: preview and one button.
+  if (team) {
+    return (
+      <Screen background="secondary">
+        <InvitePreviewCard name={team.name} sport={team.sport} coverUrl={team.coverUrl} approveMembers={team.approveMembers} />
+        <View style={{ marginTop: theme.space[6], gap: theme.space[3] }}>
+          <Button label={team.approveMembers ? 'Ask to join' : `Join ${team.name}`} onPress={onSubmit} loading={joining} disabled={joining} />
+          {error ? (
+            <AppText variant="bodySmall" align="center">
+              {error}
+            </AppText>
+          ) : null}
+          <AppText variant="caption" color="secondary" align="center">
+            {team.approveMembers ? 'An admin sees your name and photo and lets you in.' : 'The team sees your name and photo.'}
+          </AppText>
+          <Button label="Not now" variant="ghost" onPress={() => router.back()} />
+        </View>
+      </Screen>
+    );
   }
 
   return (

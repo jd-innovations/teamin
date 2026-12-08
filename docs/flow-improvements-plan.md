@@ -62,7 +62,12 @@ members with no answer count as Going in the count, the list ("Going (assumed)")
 reminded. Capacity counts them too (decision below). Touches: response counts, `unansweredMembers`, the reminder
 recipients in SQL and notify, Schedule and Home cards, and the calendar feed (no change: the feed has no answers).
 
-## Batch D: invites (server, public lookup)
+## Batch D: invites (server, public lookup) — built 2026-12-08
+
+As built (one shot with E, at the user's request): design in `docs/invite-preview-design.md`. Public `invite-preview`
+edge function + service-role RPC with 30/hour per visitor and 3000/hour global caps. Sign-in shows "You're invited to"
+for a kept invite code; the join screen for links shows the preview and one Join / Ask to join button, then "You're in!".
+
 
 **7. Show the team before sign-in.** An invite link opened while signed out shows "You're invited to
 Riverside Hawks U12 · Soccer" on the sign-in screen. Lookup through an edge function, without sign-in, rate-limited
@@ -72,7 +77,12 @@ per IP and globally. It returns only the name, sport and cover photo, and nothin
 **Revisit: one-tap join** (decision below). After sign-in, the preview's "Join" button joins right away and shows
 "You're in!" with Go to events, replacing the separate join screen for invite links. Typed codes keep the join screen.
 
-## Batch E: answer from the notification
+## Batch E: answer from the notification — built 2026-12-08 (open-the-app version)
+
+As built: `lib/notificationActions.ts` registers the `event_answer` category (Going / Can't go, both open the app) at
+launch; notify adds `categoryId: 'event_answer'` to new-event and reminder pushes; the root layout saves the answer
+(keeping guests and note) and opens the event, once per response. Background answering stays for build 1.0.5.
+
 
 **6. Going / Not going on the push.** Register an iOS notification category with expo-notifications (JS API). Add
 `categoryId` to new-event and reminder pushes. Each button opens the app, saves the answer and shows the event. That

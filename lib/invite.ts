@@ -48,13 +48,27 @@ export function inviteCodeFromUrl(url: string | null | undefined): string | null
 
 // A link opened while signed out is kept until sign-in finishes (it survives the web OAuth reload).
 const PENDING_KEY = 'pending_invite_code';
+const listeners = new Set<(code: string | null) => void>();
 
 export async function savePendingInvite(code: string): Promise<void> {
   await storage.setItem(PENDING_KEY, code);
+  listeners.forEach((l) => l(code));
 }
 
 export async function takePendingInvite(): Promise<string | null> {
   const code = parseInviteCode(await storage.getItem(PENDING_KEY));
   await storage.removeItem(PENDING_KEY);
+  listeners.forEach((l) => l(null));
   return code;
+}
+
+/** The kept code without using it up (the sign-in screen shows the team it belongs to). */
+export async function peekPendingInvite(): Promise<string | null> {
+  return parseInviteCode(await storage.getItem(PENDING_KEY));
+}
+
+/** Called with the kept code whenever it's saved or used. Returns the unsubscribe function. */
+export function onPendingInvite(listener: (code: string | null) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
