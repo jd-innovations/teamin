@@ -21,6 +21,7 @@ import {
   resolveLocation,
   Screen,
   Sheet,
+  TeamSetupCard,
   TextField,
   type GroupAction,
   type PickedLocation,
@@ -37,6 +38,7 @@ import { moderationErrorText } from '@/lib/moderation';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { needsSetup, setupSteps, useHiddenSetups } from '@/lib/teamSetup';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
@@ -69,6 +71,7 @@ export default function GroupDetailScreen() {
 
   const group = getGroup(id);
   const members = group ? getMembers(group.id) : [];
+  const setupHidden = useHiddenSetups(group ? [group.id] : []);
 
   if (!group) {
     return (
@@ -133,6 +136,14 @@ export default function GroupDetailScreen() {
     .filter((e) => e.groupId === group.id && new Date(e.startsAt).getTime() >= Date.now() - 3_600_000)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
 
+  // "Finish setting up" for a new team you organize (lib/teamSetup.ts); any event on its schedule counts.
+  const hasEvent = events.some((e) => e.groupId === group.id);
+  const setup = setupSteps({ memberCount: group.memberCount, hasEvent });
+  const showSetup =
+    setupHidden.ready &&
+    !setupHidden.hidden.has(group.id) &&
+    needsSetup({ createdAt: group.createdAt, memberCount: group.memberCount, hasEvent, canManage: isManager });
+
   const actions: GroupAction[] = [
     {
       key: 'chat',
@@ -178,6 +189,17 @@ export default function GroupDetailScreen() {
         </View>
 
         <GroupActionGrid actions={actions} />
+
+        {showSetup ? (
+          <TeamSetupCard
+            variant="full"
+            steps={setup}
+            onStep={(key) =>
+              key === 'event' ? router.push({ pathname: '/events/create', params: { groupId: group.id } }) : setInviteOpen(true)
+            }
+            onHide={() => setupHidden.hide(group.id)}
+          />
+        ) : null}
 
         {isSupabaseConfigured ? <GroupAnnouncements groupId={group.id} myId={user.id} members={members} canPost={isManager} startComposing={open === 'announce'} /> : null}
 

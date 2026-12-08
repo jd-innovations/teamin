@@ -417,6 +417,14 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   (managers read, nobody writes directly). notify `event_remind`: "Are you going?", Team category, push then email
   fallback, Activity row; re-checks answers, membership and blocks at send time.
 
+## Answer from Home and team setup notes (flow plan batch A)
+
+- Plan for changes 3–9: `docs/flow-improvements-plan.md`. Home "Next up" is `components/NextUpCard` (event card plus
+  `ResponsePicker`; a tap saves through `respond`, keeping existing guests and note). The event screen order is unchanged.
+- "Finish setting up · 1 of 3" (`components/TeamSetupCard`, logic in `lib/teamSetup.ts`): organizers of teams created in
+  the last 30 days that still have one member or no events. Compact on Home (newest such team), full on the team screen
+  with a hide button (per device, `teamSetupHidden.<group id>` in lib/storage). Nothing stored on the server.
+
 ## Live Activities notes
 
 - `expo-widgets` (+ `@expo/ui`) since 1.0.2. Layout: `widgets/NextEventActivity.tsx` (`'widget'` directive: Babel turns

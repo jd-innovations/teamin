@@ -1,0 +1,73 @@
+# Flow improvements plan (changes 3–9)
+
+From the flow research doc (recommendations 1–9). Changes 1 (who hasn't answered) and 2 (Remind button,
+`docs/remind-design.md`) shipped 2026-12-07. On 2026-12-07 the user decided to ship the rest too, in the batches below.
+
+## How each batch ships
+
+1. Mock-up on the design canvas, light and dark. The weather card keeps its look and place.
+2. The user approves the mock-up.
+3. Build: `rafter-secure-design` first when the batch touches the server. Then code, tests, `tsc`, Jest, and
+   `rafter-code-review` with `rafter secrets .`.
+4. Backend changes (migration, edge function, cron job) only after the user's go-ahead. Verify them on the live project.
+5. Commit, push and the `testflight` OTA only on "ship it". The user tests on the phone. Web: `npx vercel deploy --prod`.
+
+One batch at a time, smallest risk first. Every batch except E's background answering is JS plus database, so it ships
+over the air to build 1.0.4.
+
+## Batch A: answering and setup (UI only) — built 2026-12-07
+
+**3. Answer from Home.** Going / Maybe / Not going on the Home "Next up" card. A tap saves right away
+(the existing `setResponse`, as the Schedule card does), with a success haptic. "Change" opens the event for guests
+and a note. The event screen order stays as it is (decision below).
+
+**4. Next steps for a new team.** On the group screen and Home, a team you organize gets a "Finish setting up · 1 of 3"
+card: team created (done), invite people (opens the invite sheet), add the first event. It goes away once both are
+done, or when dismissed (per device). Worked out from member and event counts; no new tables.
+
+## Batch B: automatic reminders and deadlines (server)
+
+**5. Automatic reminders.** A per-team switch (admins, group settings; on by default for new teams):
+"Remind people who haven't answered, 2 days before." An hourly cron job finds events starting in 47–49 h with a team
+switch on, and sends the same `event_remind` notice. It reuses `event_reminders` with `sent_by` null (wording:
+"Riverside Hawks U12 is asking"). The once-a-day per-event limit covers manual and automatic reminders together.
+
+**9. Answer deadline.** An optional "Answer by" on events (games by default). The event screen and cards show
+"Answer by Wed 8 PM". The automatic reminder goes 24 h before the deadline instead of 48 h before the start. After the
+deadline, members can still answer; their answer is marked late for the organizer (decision below).
+
+## Batch C: default answer (server, changes counting)
+
+**8. "Everyone's going unless they say no."** A per-event (and per-series) switch for organizers. With it on,
+members with no answer count as Going in the count, the list ("Going (assumed)") and Live Activity, and aren't
+reminded. Capacity counts them too (decision below). Touches: response counts, `unansweredMembers`, the reminder
+recipients in SQL and notify, Schedule and Home cards, and the calendar feed (no change: the feed has no answers).
+
+## Batch D: invites (server, public lookup)
+
+**7. Show the team before sign-in.** An invite link opened while signed out shows "You're invited to
+Riverside Hawks U12 · Soccer" on the sign-in screen. Lookup through an edge function, without sign-in, rate-limited
+per IP and globally. It returns only the name, sport and cover photo, and nothing for a wrong code. Join codes are
+6 characters from 32, so the per-IP limit is what stops guessing. Needs the full security design pass.
+
+**Revisit: one-tap join** (decision below). After sign-in, the preview's "Join" button joins right away and shows
+"You're in!" with Go to events, replacing the separate join screen for invite links. Typed codes keep the join screen.
+
+## Batch E: answer from the notification
+
+**6. Going / Not going on the push.** Register an iOS notification category with expo-notifications (JS API). Add
+`categoryId` to new-event and reminder pushes. Each button opens the app, saves the answer and shows the event. That
+part should work over the air on 1.0.4; first check that category registration is in the installed module.
+Answering *without opening the app* needs a background notification task (expo-task-manager, a native module).
+That waits for the next native build (1.0.5), which also has to move to Xcode 27 before April 2027.
+
+## Decisions to confirm when each batch is mocked
+
+| Batch | Question | Proposed default |
+| --- | --- | --- |
+| A | Move the answer picker above map and weather on the event screen? | No. Home gets the picker; the event screen stays as is. |
+| B | Automatic reminders on by default for existing teams? | Off for existing teams, on for new teams. |
+| B | After the deadline, can members still answer? | Yes, marked "late" for organizers. |
+| C | Do assumed-going members count toward capacity? | Yes, otherwise the event looks emptier than it is. |
+| D | One-tap join from an invite link? | Yes for links; typed codes keep the join screen. |
+| E | Ship the open-the-app version now, background answering with 1.0.5? | Yes. |

@@ -3,10 +3,11 @@ import { Link, Stack, useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Button, Card, EventCard, GroupCard, HomeBanner, HomeHeaderActions, HomeQuickActions, HomeWeatherCard, Screen, ShineText } from '@/components';
+import { AppText, Button, Card, GroupCard, HomeBanner, HomeHeaderActions, HomeQuickActions, HomeWeatherCard, NextUpCard, Screen, ShineText, TeamSetupCard } from '@/components';
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
+import { needsSetup, setupSteps, useHiddenSetups } from '@/lib/teamSetup';
 import { canManage } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
@@ -39,6 +40,16 @@ export default function HomeScreen() {
   const router = useRouter();
   // Only admins and co-managers can create events; members get a way to the schedule instead.
   const managesAny = myGroups.some((g) => canManage(g.myRole));
+  // New teams you organize that still need people or an event (newest first); the card shows the first one.
+  const setupCandidates = useMemo(() => {
+    const withEvents = new Set(events.map((e) => e.groupId));
+    return myGroups
+      .filter((g) => needsSetup({ createdAt: g.createdAt, memberCount: g.memberCount, hasEvent: withEvents.has(g.id), canManage: canManage(g.myRole) }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((g) => ({ group: g, steps: setupSteps({ memberCount: g.memberCount, hasEvent: withEvents.has(g.id) }) }));
+  }, [myGroups, events]);
+  const { hidden: hiddenSetups, ready: setupReady } = useHiddenSetups(setupCandidates.map((c) => c.group.id));
+  const setup = setupReady ? setupCandidates.find((c) => !hiddenSetups.has(c.group.id)) : undefined;
   // The glint plays every time Home comes back into focus, not just the first time.
   const [shineKey, setShineKey] = useState(0);
   useFocusEffect(
@@ -74,11 +85,28 @@ export default function HomeScreen() {
         <HomeWeatherCard />
       </View>
 
+      {setup ? (
+        <View style={{ marginBottom: theme.space[7] }}>
+          <SectionHeader>Finish setting up</SectionHeader>
+          <TeamSetupCard
+            variant="compact"
+            teamName={setup.group.name}
+            steps={setup.steps}
+            onStep={(key) =>
+              key === 'event'
+                ? router.push({ pathname: '/events/create', params: { groupId: setup.group.id } })
+                : router.push({ pathname: '/groups/[id]', params: { id: setup.group.id, open: 'invite' } })
+            }
+            onSeeAll={() => router.push({ pathname: '/groups/[id]', params: { id: setup.group.id } })}
+          />
+        </View>
+      ) : null}
+
       <SectionHeader>Next up</SectionHeader>
       {eventsLoading && events.length === 0 ? (
         <Loading />
       ) : nextEvent ? (
-        <EventCard event={nextEvent} groupName={groupNames.get(nextEvent.groupId) ?? 'Group'} />
+        <NextUpCard event={nextEvent} groupName={groupNames.get(nextEvent.groupId) ?? 'Group'} />
       ) : (
         <Card style={{ gap: theme.space[5] }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
