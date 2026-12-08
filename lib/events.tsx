@@ -30,6 +30,8 @@ export interface CreateEventInput {
    * lib/recurrence). Omit for a one-off event, which uses startsAt/endsAt.
    */
   occurrences?: { startsAt: string; endsAt: string | null }[];
+  /** "Answer by" in days before the start; undefined leaves it as it is (lib/answerBy). */
+  answerDays?: number | null;
 }
 
 export type UpdateEventInput = Omit<CreateEventInput, 'groupId' | 'occurrences'>;
@@ -127,7 +129,7 @@ function createMockRepository(): EventsRepository {
       return { events: [...events], responses: [...responses] };
     },
     async create(input, user) {
-      const { occurrences, ...details } = input;
+      const { occurrences, answerDays, ...details } = input;
       const dates = occurrences && occurrences.length > 0 ? occurrences : [{ startsAt: input.startsAt, endsAt: input.endsAt }];
       const seriesId = dates.length > 1 ? `s-${Date.now().toString(36)}` : null;
       const created: Event[] = dates.map((d, i) => ({
@@ -144,6 +146,7 @@ function createMockRepository(): EventsRepository {
         opponent: '',
         scoreUs: null,
         scoreThem: null,
+        answerDays: answerDays ?? null,
       }));
       events = [...events, ...created];
       return created;
@@ -160,6 +163,7 @@ function createMockRepository(): EventsRepository {
         longitude: input.longitude,
         capacity: input.capacity,
         notes: input.notes.trim(),
+        ...(input.answerDays !== undefined ? { answerDays: input.answerDays } : {}),
       };
       const changed: Event[] = [];
       events = events.map((e) => {
@@ -232,6 +236,7 @@ interface EventRow {
   opponent: string;
   score_us: number | null;
   score_them: number | null;
+  answer_days?: number | null;
 }
 
 interface ResponseRow {
@@ -264,6 +269,7 @@ const toEvent = (r: EventRow): Event => ({
   opponent: r.opponent ?? '',
   scoreUs: r.score_us ?? null,
   scoreThem: r.score_them ?? null,
+  answerDays: r.answer_days ?? null,
 });
 
 const toResponse = (r: ResponseRow): EventResponse => ({
@@ -313,7 +319,14 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): EventsR
         p_ends: dates.some((d) => d.endsAt) ? dates.map((d) => d.endsAt) : null,
       });
       if (error) throw error;
-      return (data as EventRow[]).map(toEvent);
+      const created = (data as EventRow[]).map(toEvent);
+      // The deadline is set separately so create_event_series keeps its signature for older builds.
+      if (input.answerDays && created[0]) {
+        const { error: daysError } = await client.rpc('set_event_answer_days', { p_event: created[0].id, p_days: input.answerDays, p_following: true });
+        if (daysError) throw daysError;
+        return created.map((e) => ({ ...e, answerDays: input.answerDays ?? null }));
+      }
+      return created;
     },
     async update(eventId, input, following) {
       const { data, error } = await client.rpc('update_event', {
@@ -331,7 +344,11 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): EventsR
         p_following: following,
       });
       if (error) throw error;
-      return (data as EventRow[]).map(toEvent);
+      const changed = (data as EventRow[]).map(toEvent);
+      if (input.answerDays === undefined) return changed;
+      const { error: daysError } = await client.rpc('set_event_answer_days', { p_event: eventId, p_days: input.answerDays, p_following: following });
+      if (daysError) throw daysError;
+      return changed.map((e) => ({ ...e, answerDays: input.answerDays ?? null }));
     },
     async remove(eventId, following) {
       const { error } = await client.rpc('delete_event', { p_event_id: eventId, p_following: following });

@@ -289,21 +289,27 @@ export interface EventReminder {
   sentAt: string;
   /** Who this reminder went to. */
   recipients: Set<string>;
+  /** Sent by the team's automatic reminders (no sender), not an organizer's tap. */
+  automatic: boolean;
 }
 
 /** The newest reminder for an event, or null. Only organizers can read reminders (RLS). */
 export async function loadLastReminder(eventId: string): Promise<EventReminder | null> {
   const { data, error } = await client()
     .from('event_reminders')
-    .select('created_at, event_reminder_recipients(user_id)')
+    .select('created_at, sent_by, event_reminder_recipients(user_id)')
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) throw error;
-  const row = data as { created_at: string; event_reminder_recipients: { user_id: string }[] | null } | null;
+  const row = data as { created_at: string; sent_by: string | null; event_reminder_recipients: { user_id: string }[] | null } | null;
   if (!row) return null;
-  return { sentAt: row.created_at, recipients: new Set((row.event_reminder_recipients ?? []).map((r) => r.user_id)) };
+  return {
+    sentAt: row.created_at,
+    recipients: new Set((row.event_reminder_recipients ?? []).map((r) => r.user_id)),
+    automatic: row.sent_by === null,
+  };
 }
 
 /** Reminds everyone on the team who hasn't answered (the server works out who). Once per event per day. */

@@ -30,6 +30,7 @@ ignore chat mute on purpose. Blocking always wins: nobody is notified about some
 | Event time or place changed | group members | yes | yes | team |
 | Event cancelled (one date, or "this and following") | group members | "Cancelled: Title" | yes | team |
 | Organizer taps Remind (once a day per event) | members who haven't answered | "Are you going?" | yes | team |
+| Team auto-reminder (cron, 2 days before or 1 day before "Answer by") | members who haven't answered | "Are you going?" | yes | team |
 | Someone asks to join a team that approves members | team admins | "Join request · Team" | yes | team |
 | Join request approved (declined: Activity only) | the person who asked | "You're in: Team" | yes | team |
 | Someone joins a group | group admins | "New member · Group" | yes | team |

@@ -67,6 +67,8 @@ interface GroupsContextValue {
   setJoinCode: (groupId: string, code: string) => Promise<'ok' | 'taken'>;
   /** Group admins only (set_group_approval): "Approve new members". */
   setApproveMembers: (groupId: string, on: boolean) => Promise<void>;
+  /** Admins and co-managers (set_group_auto_remind): automatic reminders for people who haven't answered. */
+  setAutoRemind: (groupId: string, on: boolean) => Promise<void>;
 }
 
 const ROLE_ORDER: Record<GroupRole, number> = { admin: 0, manager: 1, member: 2 };
@@ -99,6 +101,7 @@ interface GroupsRepository {
   regenerateJoinCode(groupId: string): Promise<string>;
   setJoinCode(groupId: string, code: string): Promise<'ok' | 'taken'>;
   setApproveMembers(groupId: string, on: boolean): Promise<void>;
+  setAutoRemind(groupId: string, on: boolean): Promise<void>;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
@@ -215,6 +218,9 @@ function createMockRepository(): GroupsRepository {
     async setApproveMembers(groupId, on) {
       groups = groups.map((g) => (g.id === groupId ? { ...g, approveMembers: on } : g));
     },
+    async setAutoRemind(groupId, on) {
+      groups = groups.map((g) => (g.id === groupId ? { ...g, autoRemind: on } : g));
+    },
   };
 }
 
@@ -233,6 +239,7 @@ interface GroupRow {
   latitude?: number | null;
   longitude?: number | null;
   approve_members?: boolean;
+  auto_remind?: boolean;
 }
 
 interface RosterRow {
@@ -257,6 +264,7 @@ const toGroup = (r: GroupRow): Group => ({
   latitude: r.latitude ?? null,
   longitude: r.longitude ?? null,
   approveMembers: r.approve_members ?? false,
+  autoRemind: r.auto_remind ?? false,
 });
 
 const toMember = (r: RosterRow): GroupMember => ({
@@ -369,6 +377,10 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
     },
     async setApproveMembers(groupId, on) {
       const { error } = await client.rpc('set_group_approval', { p_group: groupId, p_on: on });
+      if (error) throw error;
+    },
+    async setAutoRemind(groupId, on) {
+      const { error } = await client.rpc('set_group_auto_remind', { p_group: groupId, p_on: on });
       if (error) throw error;
     },
   };
@@ -517,6 +529,11 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, approveMembers: on } : g)));
   }, []);
 
+  const setAutoRemind = useCallback(async (groupId: string, on: boolean): Promise<void> => {
+    await repository.setAutoRemind(groupId, on);
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, autoRemind: on } : g)));
+  }, []);
+
   const joinByCode = useCallback(
     async (code: string): Promise<JoinResult> => {
       const result = await repository.join(code, user);
@@ -527,8 +544,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

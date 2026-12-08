@@ -41,6 +41,8 @@ export { TeamSetupCard, type TeamSetupCardProps } from './TeamSetupCard';
 export { PendingJoinRequests } from './PendingJoinRequests';
 export { JoinRequestsSection, type JoinRequestsSectionProps } from './JoinRequestsSection';
 export { ApproveMembersRow, type ApproveMembersRowProps } from './ApproveMembersRow';
+export { AnswerByChip } from './AnswerByChip';
+export { AutoRemindSection, type AutoRemindSectionProps } from './AutoRemindSection';
 export { SettingsRow, type SettingsRowProps } from './SettingsRow';
 export { Toggle, type ToggleProps } from './Toggle';
 export { WalletEntryCard, type WalletEntryCardProps } from './WalletEntryCard';

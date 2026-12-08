@@ -25,7 +25,16 @@ and a note. The event screen order stays as it is (decision below).
 card: team created (done), invite people (opens the invite sheet), add the first event. It goes away once both are
 done, or when dismissed (per device). Worked out from member and event counts; no new tables.
 
-## Batch B: automatic reminders and deadlines (server)
+## Batch B: automatic reminders and deadlines (server) — built 2026-12-08
+
+As built (mock-up approved 2026-12-08): the switch is for admins and co-managers (`set_group_auto_remind`), on for new
+teams and off for existing ones. "Answer by" is stored as whole days before the start (`events.answer_days`, 1–7; the
+form offers none / 1 / 2 / 3, games default to 2), set through `set_event_answer_days` after `create_event_series` /
+`update_event` so their signatures stay. The hourly `auto-remind` cron job (`app.auto_remind_tick`) writes an
+`event_reminders` row with no sender. Late = `responded_at` after the deadline, shown to organizers only. Logic in
+`lib/answerBy.ts` (tested); UI: `AnswerByChip` on Home, Schedule and the event screen, `AutoRemindSection` on the team
+screen, "Answer by" in `EventEditor`.
+
 
 **5. Automatic reminders.** A per-team switch (admins, group settings; on by default for new teams):
 "Remind people who haven't answered, 2 days before." An hourly cron job finds events starting in 47–49 h with a team

@@ -26,6 +26,8 @@ export interface Group {
   longitude: number | null;
   /** Join requests need an admin's OK (docs/join-requests-design.md). Absent in mock data = off. */
   approveMembers?: boolean;
+  /** Automatic reminders to people who haven't answered (Batch B). Absent in mock data = off. */
+  autoRemind?: boolean;
 }
 
 export interface GroupMember {

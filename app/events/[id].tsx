@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 
 import {
   ActionMenu,
+  AnswerByChip,
   AddToCalendar,
   AppText,
   Avatar,
@@ -29,6 +30,7 @@ import { LIVE_ACTIVITY_WINDOW_MS, useLiveActivity } from '@/lib/liveActivity';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { answerByDate, answerByState, autoRemindDate, isLateAnswer, shortWhen } from '@/lib/answerBy';
 import { canManage, loadLastReminder, remindUnanswered, teamToolsErrorText, type EventReminder } from '@/lib/teamTools';
 import { reminderState, remindButtonText, unansweredCountText, unansweredMembers } from '@/lib/unanswered';
 import { useTheme } from '@/theme';
@@ -97,6 +99,13 @@ export default function EventDetailScreen() {
     : [{ label: 'Report event', destructive: true, onPress: () => setReporting(true) }];
   const showMenu = manager || (group?.myRole != null && isSupabaseConfigured);
 
+  const due = answerByDate(event.startsAt, event.answerDays);
+  const dueForOrganizers = due
+    ? due.getTime() > Date.now()
+      ? `Answers due ${shortWhen(due)}.`
+      : `Answers were due ${shortWhen(due)}. Later answers are marked "Late".`
+    : null;
+
   return (
     <Screen background="secondary">
       <Stack.Screen
@@ -164,9 +173,15 @@ export default function EventDetailScreen() {
       {isSupabaseConfigured ? <EventResultSection event={event} canEdit={manager} /> : null}
 
       <SectionTitle>Your response</SectionTitle>
+      {upcoming && !event.myResponse ? <AnswerByLine startsAt={event.startsAt} answerDays={event.answerDays} /> : null}
       <ResponseForm eventId={event.id} current={event.myResponse} isFull={event.isFull} />
 
       <SectionTitle style={{ marginTop: theme.space[7] }}>{`Responses · ${capacityLabel}`}</SectionTitle>
+      {manager && dueForOrganizers ? (
+        <AppText variant="caption" color="secondary" style={{ marginTop: -theme.space[1], marginBottom: theme.space[3] }}>
+          {dueForOrganizers}
+        </AppText>
+      ) : null}
       {responses.length === 0 ? (
         <Card>
           <AppText color="secondary">Nothing yet. Answers show up here as people reply.</AppText>
@@ -174,7 +189,12 @@ export default function EventDetailScreen() {
       ) : (
         <Card padded={false}>
           {responses.map((r, i) => (
-            <ResponseRow key={r.userId} response={r} showDivider={i < responses.length - 1} />
+            <ResponseRow
+              key={r.userId}
+              response={r}
+              late={manager && isLateAnswer(r.respondedAt, event.startsAt, event.answerDays)}
+              showDivider={i < responses.length - 1}
+            />
           ))}
         </Card>
       )}
@@ -182,7 +202,13 @@ export default function EventDetailScreen() {
       {/* Upcoming events only: after the start, attendance (below) is what counts. Organizers see who; members the count. */}
       {upcoming && unanswered.length > 0 ? (
         manager ? (
-          <UnansweredSection eventId={eventId} eventTitle={event.title} unanswered={unanswered} myId={user.id} />
+          <UnansweredSection
+            eventId={eventId}
+            eventTitle={event.title}
+            unanswered={unanswered}
+            myId={user.id}
+            autoRemindAt={group?.autoRemind ? autoRemindDate(event.startsAt, event.answerDays) : null}
+          />
         ) : (
           <AppText variant="bodySmall" color="secondary" style={{ marginTop: theme.space[3] }}>
             {unansweredCountText(unanswered.length)}
@@ -313,7 +339,24 @@ function ResponseForm({ eventId, current, isFull }: { eventId: string; current: 
 
 const RESPONSE_LABEL: Record<EventResponseChoice, string> = { yes: 'Going', maybe: 'Maybe', no: 'Not going' };
 
-function ResponseRow({ response, showDivider }: { response: EventResponse; showDivider: boolean }) {
+/** "Answer by Thu 10:00 AM" above the picker, or the passed note (Batch B). Hidden once you've answered. */
+function AnswerByLine({ startsAt, answerDays }: { startsAt: string; answerDays: number | null }) {
+  const theme = useTheme();
+  const due = answerByState(startsAt, answerDays);
+  if (due.kind === 'none') return null;
+  return (
+    <View style={{ gap: theme.space[2], marginBottom: theme.space[3], alignItems: 'flex-start' }}>
+      <AnswerByChip text={due.text} />
+      {due.kind === 'passed' ? (
+        <AppText variant="caption" color="secondary">
+          The answer-by time has passed. You can still answer; your organizer will see it came in late.
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
+function ResponseRow({ response, late, showDivider }: { response: EventResponse; late: boolean; showDivider: boolean }) {
   const theme = useTheme();
   const { user } = useSession();
   const isMe = response.userId === user.id;
@@ -344,6 +387,21 @@ function ResponseRow({ response, showDivider }: { response: EventResponse; showD
           </AppText>
         ) : null}
       </View>
+      {late ? (
+        <View
+          accessibilityLabel="Answered after the deadline"
+          style={{
+            paddingHorizontal: theme.space[2],
+            borderRadius: theme.radius.sm,
+            borderWidth: theme.borderWidth.thin,
+            borderColor: theme.color.border.default,
+          }}
+        >
+          <AppText variant="caption" color="secondary">
+            Late
+          </AppText>
+        </View>
+      ) : null}
       <AppText variant="label" color={response.response === 'yes' && !response.waitlisted ? 'primary' : 'secondary'}>
         {label}
         {guests}
@@ -362,11 +420,14 @@ function UnansweredSection({
   eventTitle,
   unanswered,
   myId,
+  autoRemindAt,
 }: {
   eventId: string;
   eventTitle: string;
   unanswered: GroupMember[];
   myId: string;
+  /** When the team's automatic reminder goes out; null when the team has it off. */
+  autoRemindAt: Date | null;
 }) {
   const theme = useTheme();
   const [last, setLast] = useState<EventReminder | null>(null);
@@ -395,7 +456,8 @@ function UnansweredSection({
 
   // The sender isn't reminded (the server leaves them out too).
   const toRemind = unanswered.filter((m) => m.userId !== myId);
-  const state = reminderState(last?.sentAt);
+  const state = reminderState(last?.sentAt, new Date(), last?.automatic ?? false);
+  const autoPending = autoRemindAt !== null && autoRemindAt.getTime() > Date.now() && !last?.automatic;
   const count = toRemind.length;
 
   async function send() {
@@ -403,7 +465,7 @@ function UnansweredSection({
     setSending(true);
     try {
       const { sentAt } = await remindUnanswered(eventId);
-      setLast({ sentAt, recipients: new Set(toRemind.map((m) => m.userId)) });
+      setLast({ sentAt, recipients: new Set(toRemind.map((m) => m.userId)), automatic: false });
       haptics.success();
     } catch (e) {
       haptics.error();
@@ -446,6 +508,7 @@ function UnansweredSection({
               />
               <AppText variant="caption" color="secondary">
                 One push, or an email if push is off. Once a day per event.
+                {autoPending ? ` Automatic reminder: ${shortWhen(autoRemindAt)}.` : ''}
               </AppText>
             </>
           ) : (

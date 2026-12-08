@@ -14,6 +14,7 @@ import {
   EventCard,
   GroupActionGrid,
   InviteSheet,
+  AutoRemindSection,
   JoinRequestsSection,
   Location,
   LocationPicker,
@@ -245,6 +246,8 @@ export default function GroupDetailScreen() {
         {isSupabaseConfigured ? <GroupFiles groupId={group.id} myId={user.id} canEdit={isManager} /> : null}
 
         {group.myRole ? <JoinCodeCard code={group.joinCode} onInvite={() => setInviteOpen(true)} /> : null}
+
+        {isManager ? <AutoRemindSection groupId={group.id} on={group.autoRemind ?? false} /> : null}
 
         {isAdmin && isSupabaseConfigured ? (
           <JoinRequestsSection groupId={group.id} joinCode={group.joinCode} approveMembers={group.approveMembers ?? false} />

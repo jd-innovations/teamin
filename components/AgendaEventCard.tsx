@@ -3,10 +3,12 @@ import { Link } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { answerByState } from '@/lib/answerBy';
 import { useEvents, type EventSummary } from '@/lib/events';
 import { formatEventTimeRange } from '@/lib/format';
 import { useTheme } from '@/theme';
 
+import { AnswerByChip } from './AnswerByChip';
 import { AppText } from './AppText';
 import { Card } from './Card';
 import { EventKindBadge } from './EventKindBadge';
@@ -28,6 +30,7 @@ export function AgendaEventCard({ event, groupName }: AgendaEventCardProps) {
   const theme = useTheme();
   const { respond } = useEvents();
   const [busy, setBusy] = useState(false);
+  const due = answerByState(event.startsAt, event.answerDays);
   const [error, setError] = useState(false);
 
   async function onRespond(response: 'yes' | 'no' | 'maybe') {
@@ -67,6 +70,11 @@ export function AgendaEventCard({ event, groupName }: AgendaEventCardProps) {
         </Pressable>
       </Link>
 
+      {event.myResponse === null && due.kind !== 'none' ? (
+        <View style={{ alignItems: 'flex-start' }}>
+          <AnswerByChip text={due.text} />
+        </View>
+      ) : null}
       {event.isFull && event.myResponse === null ? (
         <AppText variant="caption" color="tertiary">
           Full — Going joins the waitlist.

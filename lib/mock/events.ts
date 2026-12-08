@@ -32,6 +32,8 @@ export interface Event {
   opponent: string;
   scoreUs: number | null;
   scoreThem: number | null;
+  /** "Answer by": whole days before the start (1–7), or null for no deadline (lib/answerBy). */
+  answerDays: number | null;
 }
 
 export interface EventResponse {
@@ -74,6 +76,7 @@ export const MOCK_EVENTS: Event[] = [
     opponent: '',
     scoreUs: null,
     scoreThem: null,
+    answerDays: null,
   },
   {
     id: 'e-002',
@@ -94,6 +97,7 @@ export const MOCK_EVENTS: Event[] = [
     opponent: '',
     scoreUs: null,
     scoreThem: null,
+    answerDays: null,
   },
   {
     id: 'e-003',
@@ -114,6 +118,7 @@ export const MOCK_EVENTS: Event[] = [
     opponent: '',
     scoreUs: null,
     scoreThem: null,
+    answerDays: null,
   },
   {
     id: 'e-004',
@@ -134,6 +139,7 @@ export const MOCK_EVENTS: Event[] = [
     opponent: '',
     scoreUs: null,
     scoreThem: null,
+    answerDays: null,
   },
 ];
 

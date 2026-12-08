@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { ANSWER_DAY_CHOICES, answerBySummary, answerDaysLabel, defaultAnswerDays } from '@/lib/answerBy';
 import { useEvents, type EventKind, type EventSummary } from '@/lib/events';
 import { formatEventDate, parseLocalDateTime, toDateKey } from '@/lib/format';
 import { useGroups } from '@/lib/groups';
@@ -76,6 +77,9 @@ export function EventEditor(props: EventEditorProps) {
   }, [editing, groupId, managedGroups]);
 
   const [kind, setKind] = useState<EventKind>(editing?.kind ?? 'practice');
+  // Follows the type's default (games: 2 days) until the organizer picks one themselves.
+  const [answerDays, setAnswerDays] = useState<number | null>(editing ? editing.answerDays : defaultAnswerDays('practice'));
+  const [answerDaysTouched, setAnswerDaysTouched] = useState(!!editing);
   const [title, setTitle] = useState(editing?.title ?? '');
   const [date, setDate] = useState(editing ? toDateKey(editing.startsAt) : toDateKey(new Date(Date.now() + 86_400_000).toISOString()));
   const [startTime, setStartTime] = useState(editing ? timeOf(editing.startsAt) : '18:00');
@@ -107,6 +111,10 @@ export function EventEditor(props: EventEditorProps) {
     !editing && repeats === 'weekly'
       ? weeklyOccurrences({ startDate: date, untilDate, startTime, endTime, weekdays: weekdays.map((d) => Number(d) as Weekday) })
       : null;
+
+  const autoRemind = myGroups.find((g) => g.id === (editing?.groupId ?? groupId))?.autoRemind ?? false;
+  // For a weekly series the first date stands for all of them.
+  const answerSummary = answerBySummary(series?.ok ? series.occurrences[0].startsAt : startsAt, answerDays, autoRemind);
 
   /** Moving the start keeps the event's length, so the end follows along. */
   function changeStart(next: string) {
@@ -161,6 +169,7 @@ export function EventEditor(props: EventEditorProps) {
         longitude: coords?.longitude ?? null,
         capacity: cap,
         notes,
+        answerDays,
       };
       if (editing) {
         await updateEvent(editing.id, details, applyTo === 'following');
@@ -226,7 +235,10 @@ export function EventEditor(props: EventEditorProps) {
           { value: 'social', label: 'Social' },
         ]}
         value={kind}
-        onChange={(v) => setKind(v as EventKind)}
+        onChange={(v) => {
+          setKind(v as EventKind);
+          if (!answerDaysTouched) setAnswerDays(defaultAnswerDays(v as EventKind));
+        }}
       />
       {editing && editing.kind === 'game' && kind !== 'game' && editing.scoreUs !== null ? (
         <AppText variant="caption" color="secondary" style={{ marginTop: theme.space[2] }}>
@@ -293,6 +305,29 @@ export function EventEditor(props: EventEditorProps) {
           )}
         </>
       )}
+
+      <SectionTitle>Answer by</SectionTitle>
+      <ChipGrid
+        options={ANSWER_DAY_CHOICES.map((d) => ({ value: d === null ? 'none' : String(d), label: answerDaysLabel(d) }))}
+        value={answerDays === null ? 'none' : String(answerDays)}
+        onChange={(v) => {
+          setAnswerDaysTouched(true);
+          setAnswerDays(v === 'none' ? null : Number(v));
+        }}
+      />
+      {startsAt ? (
+        <View style={{ gap: theme.space[1], marginTop: theme.space[3], marginBottom: theme.space[2] }}>
+          <AppText variant="bodySmall">{answerSummary.seen}</AppText>
+          <AppText variant="caption" color="secondary">
+            {answerSummary.auto}
+          </AppText>
+        </View>
+      ) : null}
+      <AppText variant="caption" color="secondary" style={{ marginBottom: theme.space[5] }}>
+        {editing?.seriesId && applyTo === 'following'
+          ? 'Each date gets its own deadline. Late answers still count; organizers see them marked "late".'
+          : 'Late answers still count; organizers see them marked "late".'}
+      </AppText>
 
       <TextField label="Capacity" hint="Optional. Leave blank for unlimited." placeholder="Unlimited" value={capacity} onChangeText={setCapacity} error={show('capacity')} keyboardType="number-pad" style={{ marginBottom: theme.space[5] }} />
       <TextField label="Notes" placeholder="What to bring, where to park" value={notes} onChangeText={setNotes} multiline style={{ marginBottom: theme.space[5] }} />

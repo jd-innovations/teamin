@@ -28,8 +28,9 @@
 // push and email alike; safety, account and service notices ignore them. Every email uses the layout in email.ts.
 // event_cancelled is built from an event_cancellations row (the events are gone). Message pushes carry the unread
 // count as the app icon badge.
-// event_remind (docs/remind-design.md): an organizer asked the people who haven't answered an upcoming event. Sent to
-// the event_reminder_recipients rows that still haven't answered and are still members, minus blockers; Team category.
+// event_remind (docs/remind-design.md): an organizer, or the team's automatic reminder (no sender), asked the people who
+// haven't answered an upcoming event. Sent to the event_reminder_recipients rows that still haven't answered and are
+// still members, minus blockers; Team category.
 // join_request / join_approved / join_declined (docs/join-requests-design.md): a request to join a team that approves
 // members goes to its admins (minus anyone who blocked the requester); approval tells the person; decline is Activity only.
 
@@ -465,45 +466,52 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
   }
 
   if (input.event === 'event_remind') {
-    // Written by remind_unanswered(), which already checked the sender manages the group and the daily limit.
+    // Written by remind_unanswered() (an organizer; it already checked they manage the group and the daily limit) or by
+    // app.auto_remind_tick() (no sender: the team's automatic reminder, Batch B).
     const { data: row } = await supabase.from('event_reminders').select('event_id, group_id, sent_by, created_at').eq('id', input.payload.id).maybeSingle();
-    const r = row as { event_id: string; group_id: string; sent_by: string; created_at: string } | null;
+    const r = row as { event_id: string; group_id: string; sent_by: string | null; created_at: string } | null;
     if (!r || !isFresh(r.created_at)) return none;
+    const sentBy = r.sent_by;
     const [{ data: ev }, { data: group }, { data: sender }, { data: listed }, { data: answered }, { data: members }, { data: blockers }] = await Promise.all([
-      supabase.from('events').select('title, starts_at').eq('id', r.event_id).maybeSingle(),
+      supabase.from('events').select('title, starts_at, answer_days').eq('id', r.event_id).maybeSingle(),
       supabase.from('groups').select('name').eq('id', r.group_id).single(),
-      supabase.from('profiles').select('display_name').eq('id', r.sent_by).single(),
+      sentBy ? supabase.from('profiles').select('display_name').eq('id', sentBy).single() : Promise.resolve({ data: null }),
       supabase.from('event_reminder_recipients').select('user_id').eq('reminder_id', input.payload.id),
       supabase.from('event_responses').select('user_id').eq('event_id', r.event_id),
       supabase.from('group_members').select('user_id').eq('group_id', r.group_id),
-      supabase.from('user_blocks').select('blocker_id').eq('blocked_id', r.sent_by),
+      sentBy ? supabase.from('user_blocks').select('blocker_id').eq('blocked_id', sentBy) : Promise.resolve({ data: [] }),
     ]);
-    const e = ev as { title: string; starts_at: string } | null;
+    const e = ev as { title: string; starts_at: string; answer_days: number | null } | null;
     if (!e || new Date(e.starts_at).getTime() <= Date.now()) return none;
-    // Someone may have answered, left the team or blocked the sender since the button was tapped.
+    // Someone may have answered, left the team or blocked the sender since the reminder was recorded.
     const ids = (rows: unknown, key: string) => new Set(((rows as Record<string, string>[] | null) ?? []).map((x) => x[key]));
     const done = ids(answered, 'user_id');
     const stillMember = ids(members, 'user_id');
     const blockedBy = ids(blockers, 'blocker_id');
     const audience = ((listed as { user_id: string }[] | null) ?? [])
       .map((x) => x.user_id)
-      .filter((uid) => uid !== r.sent_by && stillMember.has(uid) && !done.has(uid) && !blockedBy.has(uid));
+      .filter((uid) => uid !== sentBy && stillMember.has(uid) && !done.has(uid) && !blockedBy.has(uid));
     const recipients = await wanting(audience, 'team');
     const groupName = (group as { name: string } | null)?.name ?? 'Your team';
-    const senderName = (sender as { display_name: string } | null)?.display_name ?? 'An organizer';
+    const senderName = (sender as { display_name: string } | null)?.display_name ?? (sentBy ? 'An organizer' : null);
     const when = formatShortWhen(e.starts_at);
+    const dueAt = e.answer_days ? new Date(new Date(e.starts_at).getTime() - e.answer_days * 86_400_000).toISOString() : null;
+    const due = dueAt && new Date(dueAt).getTime() > Date.now() ? formatShortWhen(dueAt) : null;
+    // A person asking: "Sam C. is asking." The team's automatic reminder: the deadline if there is one.
+    const tail = senderName ? `${clip(senderName, 40)} is asking.` : due ? `Answer by ${due}.` : 'Tap to answer.';
     const path = `/events/${r.event_id}`;
-    const body = `${clip(e.title, 60)}, ${when} · ${clip(groupName, 40)}. ${clip(senderName, 40)} is asking.`;
+    const body = `${clip(e.title, 60)}, ${when} · ${clip(groupName, 40)}. ${tail}`;
     const tokens = await tokensFor(recipients);
     const push = recipients.flatMap((uid) =>
       (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title: 'Are you going?', body, data: { url: path }, sound: 'default' as const })),
     );
+    const who = senderName ? `${senderName} asked everyone on ${groupName} who hasn't answered yet.` : `${groupName} asks everyone who hasn't answered yet.`;
     const emails = (await emailFallback(recipients, tokens)).map((to) =>
       composeEmail(
         to,
         `Are you going? ${oneLine(e.title, 60)}, ${formatShortWhen(e.starts_at)}`,
         'Are you going?',
-        [`${e.title}: ${formatWhen(e.starts_at)}.`, `${senderName} asked everyone on ${groupName} who hasn't answered yet.`],
+        [`${e.title}: ${formatWhen(e.starts_at)}.`, due ? `${who} Please answer by ${due}.` : who],
         { path, button: 'Answer in TeamIn', footer: FOOTERS.member },
       ),
     );
@@ -512,7 +520,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       'team',
       input.event,
       `Are you going? ${e.title}`,
-      `${when} · ${groupName}. ${senderName} is asking.`,
+      `${when} · ${groupName}. ${tail}`,
       path,
       `event_remind:${input.payload.id}`,
     );

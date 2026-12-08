@@ -61,3 +61,24 @@ organizer, or leave the team.
 
 Residual risk accepted: times in push and email use the function's time zone (`EMAIL_TIME_ZONE`), like the other event
 notices, with the zone name shown ("Thu 6:00 PM CST"), so a team elsewhere can tell.
+
+## Automatic reminders and "Answer by" (Batch B, 2026-12-08)
+
+- Teams have `groups.auto_remind` (admins and co-managers switch it with `set_group_auto_remind`). Existing teams start
+  off, new teams on. The hourly cron job `auto-remind` runs `app.auto_remind_tick()` (SECURITY DEFINER, no client
+  EXECUTE). It picks events whose reminder time (`app.auto_remind_at`: 1 day before the answer-by time, else 2 days
+  before the start) fell in the last 2 hours, and writes an `event_reminders` row with `sent_by` null plus recipients
+  (everyone on the roster who hasn't answered, not banned).
+- Limits are shared with the button: no automatic reminder if any reminder for the event went out in the last 24 h,
+  at most one automatic reminder per event ever, and the 10-a-day per-team cap. Events made after their reminder
+  time are skipped, not reminded late.
+- notify `event_remind` with no sender names the team ("Answer by Thu 10:00 AM CST." or "Tap to answer.") and skips
+  the block check (there is no sender to block). Same Team category, push then email fallback, Activity row.
+- `events.answer_days` (1–7, check constraint) is set only by managers: `set_event_answer_days(event, days,
+  following)` (can_manage_group; with `following`, later dates of the same series), or the existing manager UPDATE
+  policy on events. Members can still answer after the deadline; `responded_at` is written only by
+  `respond_to_event` (server time), so "Late" can't be faked by the member. Changing an answer after the deadline
+  also counts as late.
+
+STRIDE additions: no new client-writable data beyond two manager-only settings; automatic pushes are bounded by the
+same per-event and per-team limits; the cron function can't be called by clients.

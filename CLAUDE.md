@@ -417,6 +417,16 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   (managers read, nobody writes directly). notify `event_remind`: "Are you going?", Team category, push then email
   fallback, Activity row; re-checks answers, membership and blocks at send time.
 
+## Automatic reminders and Answer by notes (flow plan batch B)
+
+- `groups.auto_remind` (admins and co-managers, `set_group_auto_remind`; on for new teams, off for teams before
+  2026-12-08). Hourly cron `auto-remind` → `app.auto_remind_tick()` writes `event_reminders` with `sent_by` null; notify
+  `event_remind` then names the team, not a person. Shares the once-a-day per event and 10-a-day per team limits.
+- `events.answer_days` (1–7 days before the start, null = none) via `set_event_answer_days(event, days, following)`,
+  called after `create_event_series` / `update_event`. Pure rules in `lib/answerBy.ts` (must match `app.auto_remind_at`).
+  Late = `responded_at` after the deadline, organizers only. `AnswerByChip` shows on Home, Schedule and the event screen
+  until you answer.
+
 ## Answer from Home and team setup notes (flow plan batch A)
 
 - Plan for changes 3–9: `docs/flow-improvements-plan.md`. Home "Next up" is `components/NextUpCard` (event card plus

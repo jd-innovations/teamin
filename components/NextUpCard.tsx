@@ -3,12 +3,14 @@ import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { answerByState } from '@/lib/answerBy';
 import { useEvents, type EventResponseChoice, type EventSummary } from '@/lib/events';
 import { formatEventTimeRange } from '@/lib/format';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { Card } from './Card';
+import { AnswerByChip } from './AnswerByChip';
 import { ResponsePicker } from './ResponsePicker';
 
 export interface NextUpCardProps {
@@ -43,6 +45,8 @@ export function NextUpCard({ event, groupName }: NextUpCardProps) {
   }
 
   const prompt = mine ? (mine.waitlisted ? 'You’re on the waitlist.' : 'Saved. Change it any time.') : 'Are you going?';
+  // "Answer by" only matters until you've answered (Batch B).
+  const due = mine ? ({ kind: 'none' } as const) : answerByState(event.startsAt, event.answerDays);
 
   return (
     <Card style={{ gap: theme.space[4] }}>
@@ -70,7 +74,17 @@ export function NextUpCard({ event, groupName }: NextUpCardProps) {
       </Link>
 
       <View style={{ borderTopWidth: theme.borderWidth.thin, borderTopColor: theme.color.border.subtle, paddingTop: theme.space[4], gap: theme.space[3] }}>
-        <AppText variant="bodyStrong">{prompt}</AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space[3] }}>
+          <AppText variant="bodyStrong" style={{ flexShrink: 1 }}>
+            {prompt}
+          </AppText>
+          {due.kind !== 'none' ? <AnswerByChip text={due.text} /> : null}
+        </View>
+        {due.kind === 'passed' ? (
+          <AppText variant="caption" color="secondary">
+            The answer-by time has passed. You can still answer; your organizer will see it came in late.
+          </AppText>
+        ) : null}
         {event.isFull && !mine ? (
           <AppText variant="caption" color="tertiary">
             Full — Going joins the waitlist.

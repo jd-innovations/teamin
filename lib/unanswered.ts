@@ -39,11 +39,12 @@ const timeText = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', m
 
 /**
  * Whether an organizer can send a reminder now, and the lines to show while they can't:
- * "Reminded today at 4:12 PM" / "You can remind again tomorrow at 4:12 PM."
+ * "Reminded today at 4:12 PM" (or "Reminded automatically …") / "You can remind again tomorrow at 4:12 PM."
  */
 export function reminderState(
   lastSentAt: string | null | undefined,
   now: Date = new Date(),
+  automatic = false,
 ): { canRemind: true } | { canRemind: false; sentText: string; againText: string } {
   if (!lastSentAt) return { canRemind: true };
   const sent = new Date(lastSentAt);
@@ -51,7 +52,7 @@ export function reminderState(
   if (Number.isNaN(sent.getTime()) || next.getTime() <= now.getTime()) return { canRemind: true };
   return {
     canRemind: false,
-    sentText: `Reminded ${dayWord(sent, now)} at ${timeText(sent)}`,
+    sentText: `${automatic ? 'Reminded automatically' : 'Reminded'} ${dayWord(sent, now)} at ${timeText(sent)}`,
     againText: `You can remind again ${dayWord(next, now)} at ${timeText(next)}.`,
   };
 }
