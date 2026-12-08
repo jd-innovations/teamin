@@ -9,11 +9,11 @@ import type { ActionMenuProps } from './ActionMenu';
  * iOS: the native action sheet (UIAlertController), opened whenever `visible` turns true.
  * Renders nothing itself. Same props and behavior as the web sheet in ActionMenu.tsx.
  */
-export function ActionMenu({ visible, title, options, onClose }: ActionMenuProps) {
+export function ActionMenu({ visible, title, message, options, onClose }: ActionMenuProps) {
   const theme = useTheme();
   // The sheet is shown once per open; read the latest options and handlers when a choice is made.
-  const latest = useRef({ title, options, onClose });
-  latest.current = { title, options, onClose };
+  const latest = useRef({ title, message, options, onClose });
+  latest.current = { title, message, options, onClose };
 
   useEffect(() => {
     if (!visible) return;
@@ -23,6 +23,7 @@ export function ActionMenu({ visible, title, options, onClose }: ActionMenuProps
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: latest.current.title,
+        message: latest.current.message,
         options: labels,
         cancelButtonIndex: labels.length - 1,
         destructiveButtonIndex: destructive.length > 0 ? destructive : undefined,

@@ -283,6 +283,38 @@ export async function removeCalendarFeed(): Promise<void> {
   if (error) throw error;
 }
 
+// Reminders (docs/remind-design.md) -----------------------------------------------------------
+
+export interface EventReminder {
+  sentAt: string;
+  /** Who this reminder went to. */
+  recipients: Set<string>;
+}
+
+/** The newest reminder for an event, or null. Only organizers can read reminders (RLS). */
+export async function loadLastReminder(eventId: string): Promise<EventReminder | null> {
+  const { data, error } = await client()
+    .from('event_reminders')
+    .select('created_at, event_reminder_recipients(user_id)')
+    .eq('event_id', eventId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  const row = data as { created_at: string; event_reminder_recipients: { user_id: string }[] | null } | null;
+  if (!row) return null;
+  return { sentAt: row.created_at, recipients: new Set((row.event_reminder_recipients ?? []).map((r) => r.user_id)) };
+}
+
+/** Reminds everyone on the team who hasn't answered (the server works out who). Once per event per day. */
+export async function remindUnanswered(eventId: string): Promise<{ sentAt: string; count: number }> {
+  const { data, error } = await client().rpc('remind_unanswered', { p_event_id: eventId });
+  if (error) throw error;
+  const row = (data as { sent_at: string; recipients: number }[] | null)?.[0];
+  if (!row) throw new Error('remind_failed');
+  return { sentAt: row.sent_at, count: row.recipients };
+}
+
 // Email and promotion preferences moved to lib/notificationPrefs.ts (Me > Notifications).
 
 // Errors ---------------------------------------------------------------------------------------
@@ -306,6 +338,10 @@ export function teamToolsErrorText(e: unknown): string {
   const msg = err?.message ?? '';
   if (msg.includes('slot_full') || err?.code === 'P0014') return 'That slot just filled up.';
   if (msg.includes('too_many_slots') || err?.code === 'P0013') return `An event can have up to ${SLOTS_PER_EVENT} sign-up slots.`;
+  if (msg.includes('remind_group_limit')) return 'This team has sent 10 reminders today. Try again tomorrow.';
+  if (msg.includes('remind_limit')) return 'Someone already reminded people about this event today. You can remind again tomorrow.';
+  if (msg.includes('event_started') || err?.code === 'P0027') return 'This event has already started.';
+  if (msg.includes('nobody_to_remind') || err?.code === 'P0028') return 'Everyone has answered already.';
   if (msg.includes('announcement_email_limit')) return 'This group has emailed 3 announcements today. Post it without email, or try again tomorrow.';
   if (msg.includes('announcement_limit')) return 'This group has posted 10 announcements today. Try again tomorrow.';
   if (msg.includes('not_started') || err?.code === 'P0011') return 'Attendance opens 30 minutes before the start.';

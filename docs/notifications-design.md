@@ -29,6 +29,7 @@ ignore chat mute on purpose. Blocking always wins: nobody is notified about some
 | New event or series | group members | yes | yes | team |
 | Event time or place changed | group members | yes | yes | team |
 | Event cancelled (one date, or "this and following") | group members | "Cancelled: Title" | yes | team |
+| Organizer taps Remind (once a day per event) | members who haven't answered | "Are you going?" | yes | team |
 | Someone joins a group | group admins | "New member · Group" | yes | team |
 | Listing expires in 7 days | seller (lesson wording for coaches) | yes | yes | marketplace |
 | Report reviewed | reporter | yes | yes | always |

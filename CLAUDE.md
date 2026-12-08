@@ -408,6 +408,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   PDF/JPEG/PNG/WebP. `lib/pickFile.ts` uses expo-document-picker only when its native module exists (builds after
   2026-11-23); older iOS builds pick photos.
 
+## Remind notes (who hasn't answered)
+
+- Design: `docs/remind-design.md`. Organizers see "No answer yet" on upcoming events (`lib/unanswered.ts`); members see
+  only the count. "Remind N people" calls `remind_unanswered(event)` (SECURITY DEFINER, can_manage_group): the server
+  picks the recipients (roster minus the sender, anyone who answered, banned), once per event per 24 h (`remind_limit`)
+  and 10 per team per day (`remind_group_limit`), both 54000. Rows in `event_reminders` / `event_reminder_recipients`
+  (managers read, nobody writes directly). notify `event_remind`: "Are you going?", Team category, push then email
+  fallback, Activity row; re-checks answers, membership and blocks at send time.
+
 ## Live Activities notes
 
 - `expo-widgets` (+ `@expo/ui`) since 1.0.2. Layout: `widgets/NextEventActivity.tsx` (`'widget'` directive: Babel turns

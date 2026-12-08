@@ -14,6 +14,8 @@ export interface ActionMenuOption {
 export interface ActionMenuProps {
   visible: boolean;
   title?: string;
+  /** A line under the title (what the action will do). */
+  message?: string;
   options: ActionMenuOption[];
   onClose: () => void;
 }
@@ -23,10 +25,11 @@ export interface ActionMenuProps {
  * (ActionMenu.ios.tsx): the native action sheet. Screens use it the same way on both.
  * Choosing an option closes the menu first, then runs the option.
  */
-export function ActionMenu({ visible, title, options, onClose }: ActionMenuProps) {
+export function ActionMenu({ visible, title, message, options, onClose }: ActionMenuProps) {
   return (
     <Sheet visible={visible} onClose={onClose}>
       {title ? <AppText variant="heading">{title}</AppText> : null}
+      {message ? <AppText color="secondary">{message}</AppText> : null}
       {options.map((option) => (
         <Button
           key={option.label}

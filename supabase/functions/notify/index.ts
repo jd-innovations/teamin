@@ -28,6 +28,8 @@
 // push and email alike; safety, account and service notices ignore them. Every email uses the layout in email.ts.
 // event_cancelled is built from an event_cancellations row (the events are gone). Message pushes carry the unread
 // count as the app icon badge.
+// event_remind (docs/remind-design.md): an organizer asked the people who haven't answered an upcoming event. Sent to
+// the event_reminder_recipients rows that still haven't answered and are still members, minus blockers; Team category.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -45,6 +47,7 @@ type Event =
   | { event: 'event_created'; payload: { id: string } }
   | { event: 'event_updated'; payload: { id: string } }
   | { event: 'event_cancelled'; payload: { id: string } }
+  | { event: 'event_remind'; payload: { id: string } }
   | { event: 'report_filed'; payload: { kind: 'message' | 'content'; id: string } }
   | { event: 'report_resolved'; payload: { kind: 'message' | 'content'; id: string } }
   | { event: 'sanction'; payload: { id: string } }
@@ -113,6 +116,7 @@ function parseEvent(raw: unknown): Event | null {
       event === 'event_created' ||
       event === 'event_updated' ||
       event === 'event_cancelled' ||
+      event === 'event_remind' ||
       event === 'sanction' ||
       event === 'appeal_filed' ||
       event === 'appeal_resolved' ||
@@ -255,6 +259,12 @@ function formatWhen(iso: string): string {
     minute: '2-digit',
     timeZoneName: 'short',
   }).format(new Date(iso));
+}
+
+/** "Thu 6:00 PM CST": short enough for a push. */
+function formatShortWhen(iso: string): string {
+  const timeZone = Deno.env.get('EMAIL_TIME_ZONE') || 'America/Chicago';
+  return new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso));
 }
 
 /** A row for the person's Activity list (docs/activity-design.md). Written for the whole audience of a notice, whatever
@@ -442,6 +452,61 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       `${groupName} · now ${formatWhen(e.starts_at)} at ${e.location_name}`,
       path,
       `event_updated:${input.payload.id}:${e.updated_at}`,
+    );
+    return { push, emails, activity };
+  }
+
+  if (input.event === 'event_remind') {
+    // Written by remind_unanswered(), which already checked the sender manages the group and the daily limit.
+    const { data: row } = await supabase.from('event_reminders').select('event_id, group_id, sent_by, created_at').eq('id', input.payload.id).maybeSingle();
+    const r = row as { event_id: string; group_id: string; sent_by: string; created_at: string } | null;
+    if (!r || !isFresh(r.created_at)) return none;
+    const [{ data: ev }, { data: group }, { data: sender }, { data: listed }, { data: answered }, { data: members }, { data: blockers }] = await Promise.all([
+      supabase.from('events').select('title, starts_at').eq('id', r.event_id).maybeSingle(),
+      supabase.from('groups').select('name').eq('id', r.group_id).single(),
+      supabase.from('profiles').select('display_name').eq('id', r.sent_by).single(),
+      supabase.from('event_reminder_recipients').select('user_id').eq('reminder_id', input.payload.id),
+      supabase.from('event_responses').select('user_id').eq('event_id', r.event_id),
+      supabase.from('group_members').select('user_id').eq('group_id', r.group_id),
+      supabase.from('user_blocks').select('blocker_id').eq('blocked_id', r.sent_by),
+    ]);
+    const e = ev as { title: string; starts_at: string } | null;
+    if (!e || new Date(e.starts_at).getTime() <= Date.now()) return none;
+    // Someone may have answered, left the team or blocked the sender since the button was tapped.
+    const ids = (rows: unknown, key: string) => new Set(((rows as Record<string, string>[] | null) ?? []).map((x) => x[key]));
+    const done = ids(answered, 'user_id');
+    const stillMember = ids(members, 'user_id');
+    const blockedBy = ids(blockers, 'blocker_id');
+    const audience = ((listed as { user_id: string }[] | null) ?? [])
+      .map((x) => x.user_id)
+      .filter((uid) => uid !== r.sent_by && stillMember.has(uid) && !done.has(uid) && !blockedBy.has(uid));
+    const recipients = await wanting(audience, 'team');
+    const groupName = (group as { name: string } | null)?.name ?? 'Your team';
+    const senderName = (sender as { display_name: string } | null)?.display_name ?? 'An organizer';
+    const when = formatShortWhen(e.starts_at);
+    const path = `/events/${r.event_id}`;
+    const body = `${clip(e.title, 60)}, ${when} · ${clip(groupName, 40)}. ${clip(senderName, 40)} is asking.`;
+    const tokens = await tokensFor(recipients);
+    const push = recipients.flatMap((uid) =>
+      (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title: 'Are you going?', body, data: { url: path }, sound: 'default' as const })),
+    );
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      composeEmail(
+        to,
+        `Are you going? ${oneLine(e.title, 60)}, ${formatShortWhen(e.starts_at)}`,
+        'Are you going?',
+        [`${e.title}: ${formatWhen(e.starts_at)}.`, `${senderName} asked everyone on ${groupName} who hasn't answered yet.`],
+        { path, button: 'Answer in TeamIn', footer: FOOTERS.member },
+      ),
+    );
+    const activity = activityFor(
+      audience,
+      'team',
+      input.event,
+      `Are you going? ${e.title}`,
+      `${when} · ${groupName}. ${senderName} is asking.`,
+      path,
+      `event_remind:${input.payload.id}`,
     );
     return { push, emails, activity };
   }
@@ -1069,7 +1134,7 @@ Deno.serve(async (req) => {
       messages = out.push;
       activity = out.activity;
       emailed = await sendEmails(out.emails, input.event);
-    } else if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated' || input.event === 'event_cancelled') {
+    } else if (input.event === 'announcement' || input.event === 'event_created' || input.event === 'event_updated' || input.event === 'event_cancelled' || input.event === 'event_remind') {
       const out = await buildGroupNotice(input);
       messages = out.push;
       activity = out.activity;

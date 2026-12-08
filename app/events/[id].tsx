@@ -29,8 +29,8 @@ import { LIVE_ACTIVITY_WINDOW_MS, useLiveActivity } from '@/lib/liveActivity';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { canManage, teamToolsErrorText } from '@/lib/teamTools';
-import { unansweredCountText, unansweredMembers } from '@/lib/unanswered';
+import { canManage, loadLastReminder, remindUnanswered, teamToolsErrorText, type EventReminder } from '@/lib/teamTools';
+import { reminderState, remindButtonText, unansweredCountText, unansweredMembers } from '@/lib/unanswered';
 import { useTheme } from '@/theme';
 
 export default function EventDetailScreen() {
@@ -182,17 +182,7 @@ export default function EventDetailScreen() {
       {/* Upcoming events only: after the start, attendance (below) is what counts. Organizers see who; members the count. */}
       {upcoming && unanswered.length > 0 ? (
         manager ? (
-          <>
-            <SectionTitle style={{ marginTop: theme.space[7] }}>{`No answer yet (${unanswered.length})`}</SectionTitle>
-            <Card padded={false}>
-              {unanswered.map((m, i) => (
-                <UnansweredRow key={m.userId} member={m} isMe={m.userId === user.id} showDivider={i < unanswered.length - 1} />
-              ))}
-            </Card>
-            <AppText variant="caption" color="secondary" style={{ marginTop: theme.space[2] }}>
-              Only organizers see this list.
-            </AppText>
-          </>
+          <UnansweredSection eventId={eventId} eventTitle={event.title} unanswered={unanswered} myId={user.id} />
         ) : (
           <AppText variant="bodySmall" color="secondary" style={{ marginTop: theme.space[3] }}>
             {unansweredCountText(unanswered.length)}
@@ -362,7 +352,140 @@ function ResponseRow({ response, showDivider }: { response: EventResponse; showD
   );
 }
 
-function UnansweredRow({ member, isMe, showDivider }: { member: GroupMember; isMe: boolean; showDivider: boolean }) {
+/**
+ * Organizers only: who hasn't answered, and the Remind button (docs/remind-design.md). The server decides who gets the
+ * reminder (everyone here but you) and allows one per event per day; the last one is read back so the locked state
+ * survives leaving the screen.
+ */
+function UnansweredSection({
+  eventId,
+  eventTitle,
+  unanswered,
+  myId,
+}: {
+  eventId: string;
+  eventTitle: string;
+  unanswered: GroupMember[];
+  myId: string;
+}) {
+  const theme = useTheme();
+  const [last, setLast] = useState<EventReminder | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let live = true;
+    loadLastReminder(eventId)
+      .then((r) => {
+        if (!live) return;
+        setLast(r);
+        setLoaded(true);
+      })
+      .catch(() => {
+        // The button still works; the server enforces the daily limit and says so.
+        if (live) setLoaded(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [eventId]);
+
+  // The sender isn't reminded (the server leaves them out too).
+  const toRemind = unanswered.filter((m) => m.userId !== myId);
+  const state = reminderState(last?.sentAt);
+  const count = toRemind.length;
+
+  async function send() {
+    setError(null);
+    setSending(true);
+    try {
+      const { sentAt } = await remindUnanswered(eventId);
+      setLast({ sentAt, recipients: new Set(toRemind.map((m) => m.userId)) });
+      haptics.success();
+    } catch (e) {
+      haptics.error();
+      setError(teamToolsErrorText(e));
+      // Someone else may have just reminded; show their time.
+      loadLastReminder(eventId).then(setLast, () => undefined);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <>
+      <SectionTitle style={{ marginTop: theme.space[7] }}>{`No answer yet (${unanswered.length})`}</SectionTitle>
+      <Card padded={false}>
+        {unanswered.map((m, i) => (
+          <UnansweredRow
+            key={m.userId}
+            member={m}
+            isMe={m.userId === myId}
+            reminded={last?.recipients.has(m.userId) ?? false}
+            showDivider={i < unanswered.length - 1}
+          />
+        ))}
+      </Card>
+      <AppText variant="caption" color="secondary" style={{ marginTop: theme.space[2] }}>
+        Only organizers see this list.
+      </AppText>
+
+      {isSupabaseConfigured && loaded && (count > 0 || !state.canRemind) ? (
+        <View style={{ marginTop: theme.space[5], gap: theme.space[2] }}>
+          {state.canRemind ? (
+            <>
+              <Button
+                label={remindButtonText(count)}
+                variant="secondary"
+                icon="notifications-outline"
+                loading={sending}
+                onPress={() => setConfirming(true)}
+              />
+              <AppText variant="caption" color="secondary">
+                One push, or an email if push is off. Once a day per event.
+              </AppText>
+            </>
+          ) : (
+            <>
+              <Button label={state.sentText} variant="secondary" icon="checkmark" disabled onPress={() => undefined} />
+              <AppText variant="caption" color="secondary">
+                {state.againText}
+              </AppText>
+            </>
+          )}
+          {error ? (
+            <AppText variant="bodySmall" color="secondary">
+              {error}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
+
+      <ActionMenu
+        visible={confirming}
+        title={`${remindButtonText(count)}?`}
+        message={`They'll get a push, or an email if push is off: "Are you going? ${eventTitle}." You can remind once a day.`}
+        options={[{ label: 'Send reminder', onPress: () => void send() }]}
+        onClose={() => setConfirming(false)}
+      />
+    </>
+  );
+}
+
+function UnansweredRow({
+  member,
+  isMe,
+  reminded,
+  showDivider,
+}: {
+  member: GroupMember;
+  isMe: boolean;
+  reminded: boolean;
+  showDivider: boolean;
+}) {
   const theme = useTheme();
   return (
     <View
@@ -381,6 +504,11 @@ function UnansweredRow({ member, isMe, showDivider }: { member: GroupMember; isM
         {member.displayName}
         {isMe ? ' (you)' : ''}
       </AppText>
+      {reminded ? (
+        <AppText variant="bodySmall" color="secondary">
+          Reminded
+        </AppText>
+      ) : null}
     </View>
   );
 }
