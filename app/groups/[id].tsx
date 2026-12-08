@@ -14,6 +14,7 @@ import {
   EventCard,
   GroupActionGrid,
   InviteSheet,
+  JoinRequestsSection,
   Location,
   LocationPicker,
   MemberRow,
@@ -245,6 +246,10 @@ export default function GroupDetailScreen() {
 
         {group.myRole ? <JoinCodeCard code={group.joinCode} onInvite={() => setInviteOpen(true)} /> : null}
 
+        {isAdmin && isSupabaseConfigured ? (
+          <JoinRequestsSection groupId={group.id} joinCode={group.joinCode} approveMembers={group.approveMembers ?? false} />
+        ) : null}
+
         <View
           style={{ gap: theme.space[3] }}
           onLayout={(e) => {
@@ -323,6 +328,8 @@ export default function GroupDetailScreen() {
           code={group.joinCode}
           onNewCode={isAdmin && isSupabaseConfigured ? async () => void (await regenerateJoinCode(group.id)) : undefined}
           onShared={isManager ? () => markInviteShared(group.id) : undefined}
+          onChangeCode={isAdmin && isSupabaseConfigured ? () => router.push({ pathname: '/groups/code/[id]', params: { id: group.id } }) : undefined}
+          approveMembers={group.approveMembers ?? false}
         />
       ) : null}
 

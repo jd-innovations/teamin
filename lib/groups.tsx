@@ -36,7 +36,9 @@ export interface CreateGroupInput extends GroupLocationInput {
 
 export type JoinResult =
   | { ok: true; group: Group; members: GroupMember[] }
-  | { ok: false; reason: 'not_found' | 'already_member' | 'rate_limited' };
+  | { ok: false; reason: 'not_found' | 'already_member' | 'rate_limited' }
+  /** The team approves members: a request was sent (or one is already waiting). */
+  | { ok: false; reason: 'requested' | 'already_requested'; groupId: string; groupName: string };
 
 interface GroupsContextValue {
   /** Groups the current user belongs to, newest first. */
@@ -61,6 +63,10 @@ interface GroupsContextValue {
   deleteGroup: (groupId: string) => Promise<void>;
   /** Group admins only (enforced by the RPC): replace the join code; old links stop working. */
   regenerateJoinCode: (groupId: string) => Promise<string>;
+  /** Group admins only (set_join_code): a chosen code. 'taken' if another team has it. */
+  setJoinCode: (groupId: string, code: string) => Promise<'ok' | 'taken'>;
+  /** Group admins only (set_group_approval): "Approve new members". */
+  setApproveMembers: (groupId: string, on: boolean) => Promise<void>;
 }
 
 const ROLE_ORDER: Record<GroupRole, number> = { admin: 0, manager: 1, member: 2 };
@@ -91,6 +97,8 @@ interface GroupsRepository {
   leaveGroup(groupId: string, userId: string): Promise<void>;
   deleteGroup(groupId: string): Promise<void>;
   regenerateJoinCode(groupId: string): Promise<string>;
+  setJoinCode(groupId: string, code: string): Promise<'ok' | 'taken'>;
+  setApproveMembers(groupId: string, on: boolean): Promise<void>;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
@@ -198,6 +206,15 @@ function createMockRepository(): GroupsRepository {
       groups = groups.map((g) => (g.id === groupId ? { ...g, joinCode } : g));
       return joinCode;
     },
+    async setJoinCode(groupId, code) {
+      const joinCode = normalizeJoinCode(code);
+      if (groups.some((g) => g.id !== groupId && g.joinCode === joinCode)) return 'taken';
+      groups = groups.map((g) => (g.id === groupId ? { ...g, joinCode } : g));
+      return 'ok';
+    },
+    async setApproveMembers(groupId, on) {
+      groups = groups.map((g) => (g.id === groupId ? { ...g, approveMembers: on } : g));
+    },
   };
 }
 
@@ -215,6 +232,7 @@ interface GroupRow {
   location_name?: string;
   latitude?: number | null;
   longitude?: number | null;
+  approve_members?: boolean;
 }
 
 interface RosterRow {
@@ -238,6 +256,7 @@ const toGroup = (r: GroupRow): Group => ({
   locationName: r.location_name ?? '',
   latitude: r.latitude ?? null,
   longitude: r.longitude ?? null,
+  approveMembers: r.approve_members ?? false,
 });
 
 const toMember = (r: RosterRow): GroupMember => ({
@@ -286,18 +305,22 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       return { group, members };
     },
     async join(code) {
-      const { data, error } = await client.rpc('join_group_by_code', { p_code: normalizeJoinCode(code) });
+      const { data, error } = await client.rpc('join_group_with_code', { p_code: normalizeJoinCode(code) });
       if (error) {
-        if (error.code === 'P0002') return { ok: false, reason: 'not_found' };
+        if (error.code === '54000' && error.message.includes('request_limit')) throw error;
         if (error.code === '54000') return { ok: false, reason: 'rate_limited' };
         throw error;
       }
-      const row = (data as (GroupRow & { already_member: boolean })[])[0];
-      if (!row) return { ok: false, reason: 'not_found' };
-      if (row.already_member) return { ok: false, reason: 'already_member' };
-      // The RPC's return type predates the location columns; now a member, read the full row.
-      const { data: full } = await client.from('groups').select('*').eq('id', row.id).maybeSingle();
-      const group = toGroup((full as GroupRow | null) ?? row);
+      const row = (data as { status: string; group_id: string | null; group_name: string | null }[])[0];
+      if (!row || row.status === 'not_found' || !row.group_id) return { ok: false, reason: 'not_found' };
+      if (row.status === 'already_member') return { ok: false, reason: 'already_member' };
+      if (row.status === 'requested' || row.status === 'already_requested') {
+        return { ok: false, reason: row.status, groupId: row.group_id, groupName: row.group_name ?? 'the team' };
+      }
+      // Joined: now a member, read the full row.
+      const { data: full, error: readError } = await client.from('groups').select('*').eq('id', row.group_id).single();
+      if (readError) throw readError;
+      const group = toGroup(full as GroupRow);
       const members = await loadRoster([group.id]);
       return { ok: true, group, members };
     },
@@ -338,6 +361,15 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       const { data, error } = await client.rpc('regenerate_join_code', { p_group: groupId });
       if (error) throw error;
       return data as string;
+    },
+    async setJoinCode(groupId, code) {
+      const { data, error } = await client.rpc('set_join_code', { p_group: groupId, p_code: normalizeJoinCode(code) });
+      if (error) throw error;
+      return data === 'taken' ? 'taken' : 'ok';
+    },
+    async setApproveMembers(groupId, on) {
+      const { error } = await client.rpc('set_group_approval', { p_group: groupId, p_on: on });
+      if (error) throw error;
     },
   };
 }
@@ -471,6 +503,20 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     return joinCode;
   }, []);
 
+  const setJoinCode = useCallback(async (groupId: string, code: string): Promise<'ok' | 'taken'> => {
+    const result = await repository.setJoinCode(groupId, code);
+    if (result === 'ok') {
+      const joinCode = normalizeJoinCode(code);
+      setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, joinCode } : g)));
+    }
+    return result;
+  }, []);
+
+  const setApproveMembers = useCallback(async (groupId: string, on: boolean): Promise<void> => {
+    await repository.setApproveMembers(groupId, on);
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, approveMembers: on } : g)));
+  }, []);
+
   const joinByCode = useCallback(
     async (code: string): Promise<JoinResult> => {
       const result = await repository.join(code, user);
@@ -481,8 +527,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

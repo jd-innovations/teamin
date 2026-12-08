@@ -19,8 +19,8 @@ describe('parseInviteCode', () => {
   });
   it('rejects anything that cannot be a join code', () => {
     expect(parseInviteCode('HAWK4')).toBeNull(); // too short
-    expect(parseInviteCode('HAWK420')).toBeNull(); // too long
-    expect(parseInviteCode('HAWK0O')).toBeNull(); // 0 and O are never used
+    expect(parseInviteCode('RIVERSIDEHAWK1')).toBeNull(); // too long (custom codes go up to 12)
+    expect(parseInviteCode('HAWK!2')).toBeNull(); // only letters, digits, spaces and dashes
     expect(parseInviteCode(undefined)).toBeNull();
     expect(parseInviteCode(['HAWK42'])).toBeNull();
   });

@@ -24,6 +24,8 @@ export interface Group {
   locationName: string;
   latitude: number | null;
   longitude: number | null;
+  /** Join requests need an admin's OK (docs/join-requests-design.md). Absent in mock data = off. */
+  approveMembers?: boolean;
 }
 
 export interface GroupMember {

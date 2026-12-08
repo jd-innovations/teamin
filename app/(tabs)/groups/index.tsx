@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
-import { AppText, Button, Card, CategoryChips, GroupCard, Screen } from '@/components';
+import { AppText, Button, Card, CategoryChips, GroupCard, PendingJoinRequests, Screen } from '@/components';
 import { normalizeJoinCode, useGroups } from '@/lib/groups';
 import { haptics } from '@/lib/haptics';
 import { useMessages } from '@/lib/messages';
@@ -42,6 +42,7 @@ export default function GroupsScreen() {
           <View style={{ marginBottom: theme.space[5] }}>
             <FindPeopleRow />
             <JoinBar />
+            <PendingJoinRequests />
             {sports.length > 1 ? (
               <View style={{ marginHorizontal: -theme.space[5], marginTop: theme.space[5] }}>
                 <CategoryChips categories={sports} value={sport} onChange={setSport} />
@@ -99,6 +100,12 @@ function JoinBar() {
     setError(undefined);
     try {
       const result = await joinByCode(normalized);
+      if (!result.ok && (result.reason === 'requested' || result.reason === 'already_requested')) {
+        haptics.success();
+        setCode('');
+        router.push({ pathname: '/groups/requested', params: { groupId: result.groupId, name: result.groupName } });
+        return;
+      }
       if (!result.ok) {
         haptics.error();
         setError(

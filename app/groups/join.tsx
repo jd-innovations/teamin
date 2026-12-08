@@ -5,9 +5,8 @@ import { haptics } from '@/lib/haptics';
 import { parseInviteCode } from '@/lib/invite';
 import { AppText, Button, Screen, TextField } from '@/components';
 import { normalizeJoinCode, useGroups } from '@/lib/groups';
+import { CODE_MAX, CODE_MIN } from '@/lib/joinRequests';
 import { useTheme } from '@/theme';
-
-const CODE_LENGTH = 6;
 
 export default function JoinGroupScreen() {
   const theme = useTheme();
@@ -22,16 +21,21 @@ export default function JoinGroupScreen() {
   const [joining, setJoining] = useState(false);
 
   const normalized = normalizeJoinCode(code);
-  const canSubmit = normalized.length === CODE_LENGTH && !joining;
+  const canSubmit = normalized.length >= CODE_MIN && normalized.length <= CODE_MAX && !joining;
 
   async function onSubmit() {
-    if (normalized.length !== CODE_LENGTH) {
-      setError(`Codes are ${CODE_LENGTH} characters.`);
+    if (normalized.length < CODE_MIN || normalized.length > CODE_MAX) {
+      setError(`Codes are ${CODE_MIN} to ${CODE_MAX} letters and numbers.`);
       return;
     }
     setJoining(true);
     try {
       const result = await joinByCode(normalized);
+      if (!result.ok && (result.reason === 'requested' || result.reason === 'already_requested')) {
+        haptics.success();
+        router.replace({ pathname: '/groups/requested', params: { groupId: result.groupId, name: result.groupName } });
+        return;
+      }
       if (!result.ok) {
         haptics.error();
         setError(
@@ -68,11 +72,11 @@ export default function JoinGroupScreen() {
           if (error) setError(undefined);
         }}
         error={error}
-        hint={error ? undefined : `${CODE_LENGTH} letters and numbers, not case sensitive.`}
+        hint={error ? undefined : 'Letters and numbers, not case sensitive.'}
         autoFocus={!invited}
         autoCapitalize="characters"
         autoCorrect={false}
-        maxLength={CODE_LENGTH + 2}
+        maxLength={CODE_MAX + 4}
         returnKeyType="go"
         onSubmitEditing={onSubmit}
         style={{ marginBottom: theme.space[7] }}

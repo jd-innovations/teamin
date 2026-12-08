@@ -20,13 +20,17 @@ export interface InviteSheetProps {
   onNewCode?: () => Promise<void>;
   /** Called when the invite went out: Messages opened, shared, or the link or code copied. */
   onShared?: () => void;
+  /** Group admins only: open Change code (docs/join-requests-design.md). */
+  onChangeCode?: () => void;
+  /** The team approves new members, so the sheet says so. */
+  approveMembers?: boolean;
 }
 
 /**
  * Invite people to a group: a QR code to scan, Messages and share-sheet buttons, and the code
  * itself for typing. Every member can open it (docs/invite-design.md).
  */
-export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onShared }: InviteSheetProps) {
+export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onShared, onChangeCode, approveMembers = false }: InviteSheetProps) {
   const theme = useTheme();
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
@@ -164,8 +168,26 @@ export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onSh
             <Button label="Keep this code" variant="ghost" onPress={() => setConfirmNew(false)} disabled={busy} />
           </View>
         ) : (
-          <Button label="New code" variant="ghost" size="sm" onPress={() => setConfirmNew(true)} style={{ alignSelf: 'center' }} />
+          <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: theme.space[2] }}>
+            {onChangeCode ? (
+              <Button
+                label="Change code"
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  onClose();
+                  onChangeCode();
+                }}
+              />
+            ) : null}
+            <Button label="New random code" variant="ghost" size="sm" onPress={() => setConfirmNew(true)} />
+          </View>
         )
+      ) : null}
+      {onNewCode ? (
+        <AppText variant="caption" color="secondary" align="center">
+          {approveMembers ? "Anyone with this code can ask to join. New members need an admin's OK." : 'Anyone with this code can join.'}
+        </AppText>
       ) : null}
 
       {error ? (

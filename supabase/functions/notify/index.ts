@@ -30,6 +30,8 @@
 // count as the app icon badge.
 // event_remind (docs/remind-design.md): an organizer asked the people who haven't answered an upcoming event. Sent to
 // the event_reminder_recipients rows that still haven't answered and are still members, minus blockers; Team category.
+// join_request / join_approved / join_declined (docs/join-requests-design.md): a request to join a team that approves
+// members goes to its admins (minus anyone who blocked the requester); approval tells the person; decline is Activity only.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -48,6 +50,9 @@ type Event =
   | { event: 'event_updated'; payload: { id: string } }
   | { event: 'event_cancelled'; payload: { id: string } }
   | { event: 'event_remind'; payload: { id: string } }
+  | { event: 'join_request'; payload: { id: string } }
+  | { event: 'join_approved'; payload: { id: string } }
+  | { event: 'join_declined'; payload: { id: string } }
   | { event: 'report_filed'; payload: { kind: 'message' | 'content'; id: string } }
   | { event: 'report_resolved'; payload: { kind: 'message' | 'content'; id: string } }
   | { event: 'sanction'; payload: { id: string } }
@@ -117,6 +122,9 @@ function parseEvent(raw: unknown): Event | null {
       event === 'event_updated' ||
       event === 'event_cancelled' ||
       event === 'event_remind' ||
+      event === 'join_request' ||
+      event === 'join_approved' ||
+      event === 'join_declined' ||
       event === 'sanction' ||
       event === 'appeal_filed' ||
       event === 'appeal_resolved' ||
@@ -1040,7 +1048,18 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
       supabase.from('profiles').select('display_name').eq('id', user_id).single(),
       supabase.from('groups').select('name').eq('id', group_id).single(),
     ]);
-    const adminIds = (admins as { user_id: string }[] | null)?.map((a) => a.user_id) ?? [];
+    // If an admin just approved this person's join request, they don't need "joined" about it.
+    const { data: approval } = await supabase
+      .from('join_requests')
+      .select('decided_by, decided_at')
+      .eq('group_id', group_id)
+      .eq('user_id', user_id)
+      .eq('status', 'approved')
+      .order('decided_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const approver = approval && isFresh((approval as { decided_at: string | null }).decided_at) ? (approval as { decided_by: string | null }).decided_by : null;
+    const adminIds = ((admins as { user_id: string }[] | null)?.map((a) => a.user_id) ?? []).filter((u) => u !== approver);
     const recipients = await wanting(adminIds, 'team');
     const tokens = await tokensFor(recipients);
     const joinerName = (joiner as { display_name: string } | null)?.display_name ?? 'Someone';
@@ -1053,6 +1072,62 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
       emailFor(to, `${clip(joinerName, 40)} joined ${clip(groupName, 60)}`, `${joinerName} joined ${groupName}`, ['They can now see the group, its events and its chat.'], path),
     );
     const activity = activityFor(adminIds, 'team', input.event, `New member · ${groupName}`, `${joinerName} joined.`, path, `group_join:${group_id}:${user_id}:${r.joined_at}`);
+    return { push, emails, activity };
+  }
+
+  if (input.event === 'join_request' || input.event === 'join_approved' || input.event === 'join_declined') {
+    const { data: row } = await supabase
+      .from('join_requests')
+      .select('group_id, user_id, status, created_at, decided_at')
+      .eq('id', input.payload.id)
+      .maybeSingle();
+    const r = row as { group_id: string; user_id: string; status: string; created_at: string; decided_at: string | null } | null;
+    if (!r) return none;
+    const { data: group } = await supabase.from('groups').select('name').eq('id', r.group_id).single();
+    const groupName = (group as { name: string } | null)?.name ?? 'the team';
+    const path = `/groups/${r.group_id}`;
+
+    if (input.event === 'join_request') {
+      if (r.status !== 'pending' || !isFresh(r.created_at)) return none;
+      const [{ data: admins }, { data: who }, { data: blockers }] = await Promise.all([
+        supabase.from('group_members').select('user_id').eq('group_id', r.group_id).eq('role', 'admin'),
+        supabase.from('profiles').select('display_name').eq('id', r.user_id).single(),
+        supabase.from('user_blocks').select('blocker_id').eq('blocked_id', r.user_id),
+      ]);
+      const blockedBy = new Set(((blockers as { blocker_id: string }[] | null) ?? []).map((b) => b.blocker_id));
+      const adminIds = ((admins as { user_id: string }[] | null) ?? []).map((a) => a.user_id).filter((u) => !blockedBy.has(u));
+      const name = (who as { display_name: string } | null)?.display_name ?? 'Someone';
+      const recipients = await wanting(adminIds, 'team');
+      const tokens = await tokensFor(recipients);
+      const title = `Join request · ${clip(groupName, 50)}`;
+      const body = `${clip(name, 40)} wants to join. Tap to approve or decline.`;
+      const push = recipients.flatMap((uid) => (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title, body, data: { url: path }, sound: 'default' as const })));
+      const emails = (await emailFallback(recipients, tokens)).map((to) =>
+        emailFor(to, `${clip(name, 40)} wants to join ${clip(groupName, 60)}`, `${name} wants to join ${groupName}`, ['Approve or decline the request on the team screen.'], path),
+      );
+      const activity = activityFor(adminIds, 'team', input.event, title, `${name} wants to join.`, path, `join_request:${input.payload.id}`);
+      return { push, emails, activity };
+    }
+
+    // Approved or declined: only the person who asked, and only right after the decision.
+    const approved = input.event === 'join_approved';
+    if (r.status !== (approved ? 'approved' : 'declined') || !isFresh(r.decided_at)) return none;
+    if (!approved) {
+      return {
+        push: [],
+        emails: [],
+        activity: activityFor([r.user_id], 'team', input.event, 'Request not approved', `Your request to join ${groupName} wasn't approved.`, null, `join_declined:${input.payload.id}`),
+      };
+    }
+    const recipients = await wanting([r.user_id], 'team');
+    const tokens = await tokensFor(recipients);
+    const title = `You're in: ${clip(groupName, 50)}`;
+    const body = 'See the schedule and say hi in the team chat.';
+    const push = recipients.flatMap((uid) => (tokens.get(uid) ?? []).map((to) => ({ to, _user: uid, title, body, data: { url: path }, sound: 'default' as const })));
+    const emails = (await emailFallback(recipients, tokens)).map((to) =>
+      emailFor(to, `You're in: ${clip(groupName, 60)}`, `Welcome to ${groupName}`, ['An admin approved your request. You can now see the schedule, answer events and use the team chat.'], path),
+    );
+    const activity = activityFor([r.user_id], 'team', input.event, title, body, path, `join_approved:${input.payload.id}`);
     return { push, emails, activity };
   }
 
@@ -1139,7 +1214,13 @@ Deno.serve(async (req) => {
       messages = out.push;
       activity = out.activity;
       emailed = await sendEmails(out.emails, input.event);
-    } else if (input.event === 'group_join' || input.event === 'listing_expiring') {
+    } else if (
+      input.event === 'group_join' ||
+      input.event === 'listing_expiring' ||
+      input.event === 'join_request' ||
+      input.event === 'join_approved' ||
+      input.event === 'join_declined'
+    ) {
       const out = await buildOtherNotice(input);
       messages = out.push;
       activity = out.activity;

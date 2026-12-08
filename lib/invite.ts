@@ -8,11 +8,14 @@ import { storage } from './storage';
 /** Always the public domain, so the link is a Universal Link on iOS and works in any browser. */
 export const INVITE_ORIGIN = 'https://jointeamin.com';
 
-const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+// Random codes are 6 characters; admins can pick 6 to 12 letters and digits (docs/join-requests-design.md).
+const CODE = /^[A-Z0-9]{6,12}$/;
 
 /** A join code from a link, QR scan or typing: normalized, or null if it can't be a code. */
 export function parseInviteCode(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
+  // Only letters, digits, spaces and dashes; anything else isn't a code someone was given.
+  if (/[^A-Za-z0-9\s-]/.test(raw)) return null;
   const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   return CODE.test(code) ? code : null;
 }

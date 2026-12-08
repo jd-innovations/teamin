@@ -43,8 +43,8 @@ A private group will turn a code or link join into a request that an admin appro
 sheet stay as they are; only `join_group_by_code` changes. In a private group it records a
 request instead of a membership.
 
-## Known gap
+## Known gap (closed 2026-12-08)
 
-Group admins can still `update groups.join_code` directly, because the "admins can update their
-groups" policy has no column grants. The check constraint keeps the format valid and the unique
-index keeps codes unique, so the worst an admin can do is pick a code for their own group.
+Group admins could `update groups.join_code` directly. Migration 20261208000001 limits client writes to the
+descriptive columns; codes change only through `regenerate_join_code` and `set_join_code`
+(docs/join-requests-design.md). Private groups ("Later" above) are now the "Approve new members" setting.

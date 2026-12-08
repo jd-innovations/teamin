@@ -61,6 +61,25 @@ part should work over the air on 1.0.4; first check that category registration i
 Answering *without opening the app* needs a background notification task (expo-task-manager, a native module).
 That waits for the next native build (1.0.5), which also has to move to Xcode 27 before April 2027.
 
+## Batch F: custom join codes (server, added 2026-12-07) — built 2026-12-08
+
+**Pick your own code.** Group admins can change the join code to something memorable ("HAWKS12") from the invite
+sheet, next to New code. Links and QR codes use the new code, and the old one stops working, as New code does today.
+
+- Through a new RPC `set_join_code(group, code)` (admins only, SECURITY DEFINER), replacing `regenerate_join_code`'s
+  random code with the chosen one. This also closes the known gap in `docs/invite-design.md`: admins can still
+  `update groups.join_code` directly today, so the migration adds column grants to stop that.
+- Rules: 6–12 letters and numbers, no spaces, case-insensitive, unique across all teams. Look-alike characters
+  (O/0, I/1/L) are mapped when matching, so a typed code still works. The word filter (`app.moderate_text`) and a
+  reserved list (TEAMIN, ADMIN, SUPPORT…) apply.
+- "That code is taken" must not become a way to find teams. Set-code attempts are capped (for example 10 an hour per
+  admin), and the reply never says which team has the code.
+- **The trade-off:** a random code is one of about a billion; "HAWKS" is easy to guess. Anyone who guesses it joins.
+  The 10-wrong-codes-an-hour limit slows guessing, but a common name gets found. So the screen says
+  "Anyone with this code can join", and admins can switch back to a random code at any time.
+  The stronger answer is "approve new members" (the private-group request in `docs/invite-design.md`), which could
+  be built alongside (decision below).
+
 ## Decisions to confirm when each batch is mocked
 
 | Batch | Question | Proposed default |
@@ -71,3 +90,5 @@ That waits for the next native build (1.0.5), which also has to move to Xcode 27
 | C | Do assumed-going members count toward capacity? | Yes, otherwise the event looks emptier than it is. |
 | D | One-tap join from an invite link? | Yes for links; typed codes keep the join screen. |
 | E | Ship the open-the-app version now, background answering with 1.0.5? | Yes. |
+| F | Minimum length for a custom code? | 6 characters, at least one number (cuts down on plain team names). |
+| F | Build "admins approve new members" with it? | Yes, as an option per team, off by default. Recommended if teams with kids use simple codes. |

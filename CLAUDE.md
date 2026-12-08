@@ -427,6 +427,22 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `InviteSheet` `onShared` (Messages opened, shared, or link/code copied), which ticks Invite people before anyone joins.
   Nothing stored on the server.
 
+## Custom join codes and join requests notes (flow plan batch F)
+
+- Design: `docs/join-requests-design.md`. Codes are 6–12 letters/digits (`groups_join_code_check`); random ones stay 6
+  from the old alphabet. `groups.join_code_key` (generated, unique) maps look-alikes (0→O, 1/L→I) and every lookup goes
+  through `app.join_code_lookup_key()`. Admins pick a code with `set_join_code` (needs a digit, reserved words and the
+  word filter refused, 'taken' never names the team, 10 tries an hour in `join_code_attempts`); screen
+  `app/groups/code/[id].tsx`, from the invite sheet (Change code) and the team screen.
+- `authenticated` no longer has table-wide INSERT/UPDATE on `groups`: only the descriptive columns are granted. New
+  client-writable group columns need a grant; join_code and approve_members change only through RPCs.
+- `groups.approve_members` (`set_group_approval`): joining runs `app.join_with_code`, which creates a `join_requests` row
+  instead of a membership. New app calls `join_group_with_code` (status joined / requested / already_requested /
+  already_member / not_found); old builds' `join_group_by_code` returns no rows for requests. Admins: `group_join_requests`,
+  `decide_join_request` (components/JoinRequestsSection on the team screen). Requester: `my_join_requests`,
+  `cancel_join_request` (`app/groups/requested.tsx`, Groups tab "Waiting for approval"). Pending > 30 days = expired.
+  notify: `join_request` (admins), `join_approved` (person), `join_declined` (Activity only).
+
 ## Live Activities notes
 
 - `expo-widgets` (+ `@expo/ui`) since 1.0.2. Layout: `widgets/NextEventActivity.tsx` (`'widget'` directive: Babel turns
