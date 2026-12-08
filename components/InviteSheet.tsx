@@ -18,13 +18,15 @@ export interface InviteSheetProps {
   code: string;
   /** Group admins only: replace the code (old links and QR codes stop working). */
   onNewCode?: () => Promise<void>;
+  /** Called when the invite went out: Messages opened, shared, or the link or code copied. */
+  onShared?: () => void;
 }
 
 /**
  * Invite people to a group: a QR code to scan, Messages and share-sheet buttons, and the code
  * itself for typing. Every member can open it (docs/invite-design.md).
  */
-export function InviteSheet({ visible, onClose, groupName, code, onNewCode }: InviteSheetProps) {
+export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onShared }: InviteSheetProps) {
   const theme = useTheme();
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
@@ -51,6 +53,7 @@ export function InviteSheet({ visible, onClose, groupName, code, onNewCode }: In
     await Clipboard.setStringAsync(what === 'code' ? code : url);
     haptics.success();
     setCopied(what);
+    onShared?.();
   }
 
   async function shareViaMessages() {
@@ -58,6 +61,7 @@ export function InviteSheet({ visible, onClose, groupName, code, onNewCode }: In
     const sms = `sms:${Platform.OS === 'ios' ? '&' : '?'}body=${encodeURIComponent(message)}`;
     try {
       await Linking.openURL(sms);
+      onShared?.();
     } catch {
       setError('Messages is not available on this device. Use Share link instead.');
     }
@@ -70,8 +74,13 @@ export function InviteSheet({ visible, onClose, groupName, code, onNewCode }: In
       return;
     }
     try {
-      if (nav?.share) await nav.share({ title: `Join ${groupName} on TeamIn`, text: message });
-      else await Share.share({ message });
+      if (nav?.share) {
+        await nav.share({ title: `Join ${groupName} on TeamIn`, text: message });
+        onShared?.();
+      } else {
+        const result = await Share.share({ message });
+        if (result.action !== Share.dismissedAction) onShared?.();
+      }
     } catch {
       // Dismissed: nothing to do.
     }

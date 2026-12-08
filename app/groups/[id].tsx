@@ -38,7 +38,7 @@ import { moderationErrorText } from '@/lib/moderation';
 import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { needsSetup, setupSteps, useHiddenSetups } from '@/lib/teamSetup';
+import { hideSetup, markInviteShared, needsSetup, setupSteps, useSetupFlags } from '@/lib/teamSetup';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
@@ -71,7 +71,7 @@ export default function GroupDetailScreen() {
 
   const group = getGroup(id);
   const members = group ? getMembers(group.id) : [];
-  const setupHidden = useHiddenSetups(group ? [group.id] : []);
+  const setupFlags = useSetupFlags(group ? [group.id] : []);
 
   if (!group) {
     return (
@@ -138,11 +138,12 @@ export default function GroupDetailScreen() {
 
   // "Finish setting up" for a new team you organize (lib/teamSetup.ts); any event on its schedule counts.
   const hasEvent = events.some((e) => e.groupId === group.id);
-  const setup = setupSteps({ memberCount: group.memberCount, hasEvent });
+  const inviteShared = setupFlags.invited.has(group.id);
+  const setup = setupSteps({ memberCount: group.memberCount, hasEvent, inviteShared });
   const showSetup =
-    setupHidden.ready &&
-    !setupHidden.hidden.has(group.id) &&
-    needsSetup({ createdAt: group.createdAt, memberCount: group.memberCount, hasEvent, canManage: isManager });
+    setupFlags.ready &&
+    !setupFlags.hidden.has(group.id) &&
+    needsSetup({ createdAt: group.createdAt, memberCount: group.memberCount, hasEvent, canManage: isManager, inviteShared });
 
   const actions: GroupAction[] = [
     {
@@ -197,7 +198,7 @@ export default function GroupDetailScreen() {
             onStep={(key) =>
               key === 'event' ? router.push({ pathname: '/events/create', params: { groupId: group.id } }) : setInviteOpen(true)
             }
-            onHide={() => setupHidden.hide(group.id)}
+            onHide={() => hideSetup(group.id)}
           />
         ) : null}
 
@@ -321,6 +322,7 @@ export default function GroupDetailScreen() {
           groupName={group.name}
           code={group.joinCode}
           onNewCode={isAdmin && isSupabaseConfigured ? async () => void (await regenerateJoinCode(group.id)) : undefined}
+          onShared={isManager ? () => markInviteShared(group.id) : undefined}
         />
       ) : null}
 

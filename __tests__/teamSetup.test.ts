@@ -18,6 +18,13 @@ describe('setupSteps', () => {
     expect(setupSteps({ memberCount: 4, hasEvent: false })[1].detail).toBe('3 people joined');
   });
 
+  it('counts a sent invite before anyone joins', () => {
+    const steps = setupSteps({ memberCount: 1, hasEvent: false, inviteShared: true });
+    expect(steps[1]).toMatchObject({ done: true, detail: 'Invite sent. Nobody has joined yet.' });
+    expect(nextSetupStep(steps)?.key).toBe('event');
+    expect(needsSetup({ ...base, inviteShared: true, hasEvent: true }, now)).toBe(false);
+  });
+
   it('points at the event once people joined', () => {
     const steps = setupSteps({ memberCount: 3, hasEvent: false });
     expect(nextSetupStep(steps)?.key).toBe('event');

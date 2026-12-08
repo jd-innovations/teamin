@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { storage } from '@/lib/storage';
 
@@ -26,17 +26,24 @@ export interface SetupInput {
   hasEvent: boolean;
   /** Admin or co-manager. */
   canManage: boolean;
+  /** An invite was sent from this phone (it counts even before anyone joins). */
+  inviteShared?: boolean;
 }
 
-export function setupSteps({ memberCount, hasEvent }: Pick<SetupInput, 'memberCount' | 'hasEvent'>): SetupStep[] {
+export function setupSteps({ memberCount, hasEvent, inviteShared = false }: Pick<SetupInput, 'memberCount' | 'hasEvent' | 'inviteShared'>): SetupStep[] {
   const others = memberCount - 1;
   return [
     { key: 'created', title: 'Create the team', detail: 'Done', done: true },
     {
       key: 'invite',
       title: 'Invite people',
-      detail: others > 0 ? `${others} ${others === 1 ? 'person' : 'people'} joined` : 'Share a link, a QR code or the join code',
-      done: others > 0,
+      detail:
+        others > 0
+          ? `${others} ${others === 1 ? 'person' : 'people'} joined`
+          : inviteShared
+            ? 'Invite sent. Nobody has joined yet.'
+            : 'Share a link, a QR code or the join code',
+      done: others > 0 || inviteShared,
     },
     {
       key: 'event',
@@ -69,41 +76,60 @@ export function setupHint(steps: SetupStep[]): string {
   return second ? `Next: ${lower(first)}. Then ${lower(second)}.` : `Next: ${lower(first)}.`;
 }
 
-const hiddenKey = (groupId: string) => `teamSetupHidden.${groupId}`;
+// Per-device flags: the card was hidden, or an invite was sent from the invite sheet.
+type Flag = 'hidden' | 'invited';
+const flagKey = (flag: Flag, groupId: string) => (flag === 'hidden' ? `teamSetupHidden.${groupId}` : `teamSetupInvited.${groupId}`);
+const listeners = new Set<() => void>();
 
-export async function isSetupHidden(groupId: string): Promise<boolean> {
-  return (await storage.getItem(hiddenKey(groupId))) === '1';
+async function readFlag(flag: Flag, groupId: string): Promise<boolean> {
+  return (await storage.getItem(flagKey(flag, groupId))) === '1';
 }
 
-export async function hideSetup(groupId: string): Promise<void> {
-  await storage.setItem(hiddenKey(groupId), '1');
+async function setFlag(flag: Flag, groupId: string): Promise<void> {
+  await storage.setItem(flagKey(flag, groupId), '1');
+  listeners.forEach((l) => l());
+}
+
+/** Remember that an invite went out (Messages, share sheet, copied link or code), so the invite step ticks. */
+export function markInviteShared(groupId: string): void {
+  void setFlag('invited', groupId);
+}
+
+export function hideSetup(groupId: string): void {
+  void setFlag('hidden', groupId);
 }
 
 /**
- * Which of these teams had the card hidden on this device. `ready` is false until read, so the card doesn't flash.
+ * The per-device flags for these teams. `ready` is false until read, so the card doesn't flash. Every screen using it
+ * updates when a flag changes anywhere (Home stays mounted while the team screen is open).
  */
-export function useHiddenSetups(groupIds: string[]): { hidden: Set<string>; ready: boolean; hide: (groupId: string) => void } {
+export function useSetupFlags(groupIds: string[]): { hidden: Set<string>; invited: Set<string>; ready: boolean } {
   const key = groupIds.join(',');
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [ready, setReady] = useState(groupIds.length === 0);
+  const [state, setState] = useState<{ hidden: Set<string>; invited: Set<string>; ready: boolean }>({
+    hidden: new Set(),
+    invited: new Set(),
+    ready: groupIds.length === 0,
+  });
 
   useEffect(() => {
     let live = true;
     const ids = key ? key.split(',') : [];
-    Promise.all(ids.map(async (id) => [id, await isSetupHidden(id)] as const)).then((rows) => {
-      if (!live) return;
-      setHidden(new Set(rows.filter(([, h]) => h).map(([id]) => id)));
-      setReady(true);
-    });
+    const load = () =>
+      Promise.all(ids.map(async (id) => [id, await readFlag('hidden', id), await readFlag('invited', id)] as const)).then((rows) => {
+        if (!live) return;
+        setState({
+          hidden: new Set(rows.filter(([, h]) => h).map(([id]) => id)),
+          invited: new Set(rows.filter(([, , i]) => i).map(([id]) => id)),
+          ready: true,
+        });
+      });
+    void load();
+    listeners.add(load);
     return () => {
       live = false;
+      listeners.delete(load);
     };
   }, [key]);
 
-  const hide = useCallback((groupId: string) => {
-    setHidden((prev) => new Set(prev).add(groupId));
-    void hideSetup(groupId);
-  }, []);
-
-  return { hidden, ready, hide };
+  return state;
 }

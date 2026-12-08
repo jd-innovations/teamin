@@ -423,7 +423,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `ResponsePicker`; a tap saves through `respond`, keeping existing guests and note). The event screen order is unchanged.
 - "Finish setting up · 1 of 3" (`components/TeamSetupCard`, logic in `lib/teamSetup.ts`): organizers of teams created in
   the last 30 days that still have one member or no events. Compact on Home (newest such team), full on the team screen
-  with a hide button (per device, `teamSetupHidden.<group id>` in lib/storage). Nothing stored on the server.
+  with a hide button. Per-device flags in lib/storage: `teamSetupHidden.<group id>`, and `teamSetupInvited.<group id>` set by
+  `InviteSheet` `onShared` (Messages opened, shared, or link/code copied), which ticks Invite people before anyone joins.
+  Nothing stored on the server.
 
 ## Live Activities notes
 

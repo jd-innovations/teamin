@@ -7,7 +7,7 @@ import { AppText, Button, Card, GroupCard, HomeBanner, HomeHeaderActions, HomeQu
 import { useEvents } from '@/lib/events';
 import { useGroups } from '@/lib/groups';
 import { useSession } from '@/lib/session';
-import { needsSetup, setupSteps, useHiddenSetups } from '@/lib/teamSetup';
+import { needsSetup, setupSteps, useSetupFlags } from '@/lib/teamSetup';
 import { canManage } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
@@ -41,15 +41,25 @@ export default function HomeScreen() {
   // Only admins and co-managers can create events; members get a way to the schedule instead.
   const managesAny = myGroups.some((g) => canManage(g.myRole));
   // New teams you organize that still need people or an event (newest first); the card shows the first one.
-  const setupCandidates = useMemo(() => {
+  const managedIds = myGroups.filter((g) => canManage(g.myRole)).map((g) => g.id);
+  const setupFlags = useSetupFlags(managedIds);
+  const setup = useMemo(() => {
+    if (!setupFlags.ready) return undefined;
     const withEvents = new Set(events.map((e) => e.groupId));
     return myGroups
-      .filter((g) => needsSetup({ createdAt: g.createdAt, memberCount: g.memberCount, hasEvent: withEvents.has(g.id), canManage: canManage(g.myRole) }))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((g) => ({ group: g, steps: setupSteps({ memberCount: g.memberCount, hasEvent: withEvents.has(g.id) }) }));
-  }, [myGroups, events]);
-  const { hidden: hiddenSetups, ready: setupReady } = useHiddenSetups(setupCandidates.map((c) => c.group.id));
-  const setup = setupReady ? setupCandidates.find((c) => !hiddenSetups.has(c.group.id)) : undefined;
+      .map((g) => {
+        const input = {
+          createdAt: g.createdAt,
+          memberCount: g.memberCount,
+          hasEvent: withEvents.has(g.id),
+          canManage: canManage(g.myRole),
+          inviteShared: setupFlags.invited.has(g.id),
+        };
+        return { group: g, input, steps: setupSteps(input) };
+      })
+      .filter((c) => needsSetup(c.input) && !setupFlags.hidden.has(c.group.id))
+      .sort((a, b) => b.group.createdAt.localeCompare(a.group.createdAt))[0];
+  }, [myGroups, events, setupFlags]);
   // The glint plays every time Home comes back into focus, not just the first time.
   const [shineKey, setShineKey] = useState(0);
   useFocusEffect(
