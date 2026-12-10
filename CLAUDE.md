@@ -680,3 +680,12 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   - Chat messages are logged as "Chat message from <name>" with no body.
   - Moderator alerts keep only their subject.
   - Email recipients are named through `emailOwner`, filled by `emailFallback` / `emailEveryone`.
+
+## Wallet partner shop notes
+
+- Design: `docs/wallet-shop-design.md`. `promo_codes.shop_url / checkout_code / commission_note` (admin-only writes; rules
+  in `lib/promoShop.ts` match the check constraints). Members read the Wallet through `my_wallet()` (never the link or
+  the note); the `wallet_entries` view returned nothing for members and is no longer used by the app.
+- Shop button → `jointeamin.com/go/<code id>` (vercel.json rewrite) → public `go` function (verify_jwt off) →
+  `promo_shop_target_service` counts the tap in `promo_shop_taps` and returns the stored link → 302. Ended or unknown
+  codes get the same 404 page. Opened with `Linking.openURL` so the affiliate cookie lands in the real browser.

@@ -31,6 +31,17 @@ export interface AdminPromoCode {
   active: boolean;
   createdAt: string;
   redemptionCount: number;
+  /** Partner shop (docs/wallet-shop-design.md): affiliate link, code to type at checkout, admin-only note. */
+  shopUrl: string | null;
+  checkoutCode: string | null;
+  commissionNote: string;
+  shopTapCount: number;
+}
+
+export interface PromoShopInput {
+  shopUrl: string | null;
+  checkoutCode: string | null;
+  commissionNote: string;
 }
 
 export interface CreatePromoCodeInput {
@@ -41,6 +52,7 @@ export interface CreatePromoCodeInput {
   partnerName: string;
   maxRedemptions: number | null;
   expiresAt: string | null;
+  shop?: PromoShopInput;
 }
 
 interface PromoRow {
@@ -56,6 +68,10 @@ interface PromoRow {
   active: boolean;
   created_at: string;
   redemption_count: number;
+  shop_url: string | null;
+  checkout_code: string | null;
+  commission_note: string | null;
+  shop_tap_count: number | null;
 }
 
 const toPromo = (r: PromoRow): AdminPromoCode => ({
@@ -71,7 +87,23 @@ const toPromo = (r: PromoRow): AdminPromoCode => ({
   active: r.active,
   createdAt: r.created_at,
   redemptionCount: Number(r.redemption_count ?? 0),
+  shopUrl: r.shop_url ?? null,
+  checkoutCode: r.checkout_code ?? null,
+  commissionNote: r.commission_note ?? '',
+  shopTapCount: Number(r.shop_tap_count ?? 0),
 });
+
+const shopColumns = (shop: PromoShopInput) => ({
+  shop_url: shop.shopUrl,
+  checkout_code: shop.checkoutCode,
+  commission_note: shop.commissionNote,
+});
+
+/** Saves a code's partner shop fields (empty link = no Shop button). */
+export async function setPromoShop(id: string, shop: PromoShopInput): Promise<void> {
+  const { error } = await client().from('promo_codes').update(shopColumns(shop)).eq('id', id);
+  if (error) throw error;
+}
 
 export async function listPromoCodes(): Promise<AdminPromoCode[]> {
   const { data, error } = await client().from('admin_promo_code_stats').select('*').order('created_at', { ascending: false });
@@ -89,6 +121,7 @@ export async function createPromoCode(input: CreatePromoCodeInput, createdBy: st
     max_redemptions: input.maxRedemptions,
     expires_at: input.expiresAt,
     created_by: createdBy,
+    ...(input.shop ? shopColumns(input.shop) : {}),
   });
   if (error) throw error;
 }

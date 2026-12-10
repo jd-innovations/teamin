@@ -47,6 +47,8 @@ interface EntryRow {
   partner_name: string;
   redeemed_at: string;
   expires_at: string | null;
+  checkout_code?: string | null;
+  shop_id?: string | null;
 }
 
 const toEntry = (r: EntryRow): WalletEntry => ({
@@ -58,6 +60,8 @@ const toEntry = (r: EntryRow): WalletEntry => ({
   partnerName: r.partner_name,
   redeemedAt: r.redeemed_at,
   expiresAt: r.expires_at,
+  checkoutCode: r.checkout_code ?? null,
+  shopId: r.shop_id ?? null,
 });
 
 const FAILURE_BY_CODE: Record<string, RedeemFailure> = {
@@ -71,7 +75,9 @@ const FAILURE_BY_CODE: Record<string, RedeemFailure> = {
 function createSupabaseRepository(client: NonNullable<typeof supabase>): WalletRepository {
   return {
     async loadEntries() {
-      const { data, error } = await client.from('wallet_entries').select('*').order('redeemed_at', { ascending: false });
+      // my_wallet() returns only what a member may see (never the partner's link) and works for members; the old
+      // wallet_entries view came back empty for them (docs/wallet-shop-design.md).
+      const { data, error } = await client.rpc('my_wallet');
       if (error) throw error;
       return (data as EntryRow[]).map(toEntry);
     },
@@ -125,10 +131,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const redeem = useCallback(
     async (code: string) => {
       const result = await repository.redeem(code, user);
-      if (result.ok) setEntries((prev) => [result.entry, ...prev]);
+      if (result.ok) {
+        setEntries((prev) => [result.entry, ...prev]);
+        // The redeem RPC doesn't return the shop fields; a fresh read fills in the Shop button and checkout code.
+        void refresh();
+      }
       return result;
     },
-    [user],
+    [user, refresh],
   );
 
   const value = useMemo<WalletContextValue>(() => ({ entries, isLoading, error, refresh, redeem }), [entries, isLoading, error, refresh, redeem]);

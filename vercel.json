@@ -10,6 +10,10 @@
       "source": "/unsubscribe/:token([0-9a-f-]{36}\\.[A-Za-z0-9_-]{43})",
       "destination": "https://kgdljbqjioigdrcminlq.supabase.co/functions/v1/unsubscribe?t=:token"
     },
+    {
+      "source": "/go/:id([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+      "destination": "https://kgdljbqjioigdrcminlq.supabase.co/functions/v1/go?id=:id"
+    },
     { "source": "/((?!\\.well-known/).*)", "destination": "/index.html" }
   ],
   "headers": [

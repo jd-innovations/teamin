@@ -73,6 +73,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
       'Resend: sign-in codes and email notifications.',
       'OpenStreetMap: maps and place names on the website. Rounded coordinates or the place you type are sent when you look up a place.',
       'Google Calendar: only if you choose to add an event to it.',
+      'Partner stores: when you tap Shop on a Wallet offer, you leave TeamIn for the partner’s site through an affiliate link. TeamIn counts the tap without recording who tapped, and may earn a commission if you buy. What you do on the partner’s site is covered by its own privacy policy.',
     ],
   },
   {

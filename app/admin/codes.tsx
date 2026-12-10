@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { AppText, Button, Card, DateTimeField, Screen, TextField } from '@/components';
-import { createPromoCode, listPromoCodes, setPromoCodeActive, type AdminPromoCode } from '@/lib/admin';
+import { createPromoCode, listPromoCodes, setPromoCodeActive, setPromoShop, type AdminPromoCode, type PromoShopInput } from '@/lib/admin';
 import { formatEventDate } from '@/lib/format';
+import { checkoutCodeError, commissionNoteError, shopUrlError } from '@/lib/promoShop';
 import { useSession } from '@/lib/session';
 import { useAsync } from '@/lib/useAsync';
 import { useTheme } from '@/theme';
@@ -20,6 +21,7 @@ export default function AdminCodes() {
   const [description, setDescription] = useState('');
   const [max, setMax] = useState('');
   const [expires, setExpires] = useState('');
+  const [shop, setShop] = useState<ShopDraft>(EMPTY_SHOP);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | undefined>();
@@ -32,6 +34,7 @@ export default function AdminCodes() {
     discount: discount.trim().length === 0 ? 'What does it give? e.g. 10% off' : undefined,
     max: max.trim() && (!/^\d+$/.test(max.trim()) || Number(max) < 1) ? 'Whole number, or blank for unlimited.' : undefined,
     expires: expires.trim() && (!/^\d{4}-\d{2}-\d{2}$/.test(expires.trim()) || Number.isNaN(expiresAt?.getTime())) ? 'Pick a date, or leave it blank.' : undefined,
+    ...shopErrors(shop),
   };
   const hasErrors = Object.values(errors).some(Boolean);
   const show = (k: keyof typeof errors) => (submitted ? errors[k] : undefined);
@@ -51,6 +54,7 @@ export default function AdminCodes() {
           partnerName: partner.trim(),
           maxRedemptions: max.trim() ? Number(max) : null,
           expiresAt: expiresAt ? expiresAt.toISOString() : null,
+          shop: toShopInput(shop),
         },
         user.id,
       );
@@ -61,6 +65,7 @@ export default function AdminCodes() {
       setDescription('');
       setMax('');
       setExpires('');
+      setShop(EMPTY_SHOP);
       setSubmitted(false);
       await refresh();
     } catch (e) {
@@ -89,6 +94,7 @@ export default function AdminCodes() {
           <TextField label="Max redemptions" placeholder="Unlimited" value={max} onChangeText={setMax} error={show('max')} keyboardType="number-pad" style={{ flex: 1 }} />
           <DateTimeField label="Expires" mode="date" hint="Optional" value={expires} onChange={setExpires} error={show('expires')} style={{ flex: 1 }} />
         </View>
+        <ShopFields value={shop} onChange={setShop} errors={submitted ? shopErrors(shop) : {}} />
         {saveError ? <AppText variant="bodySmall">{saveError}</AppText> : null}
         <Button label="Create code" onPress={() => void onCreate()} loading={saving} />
       </Card>
@@ -115,48 +121,162 @@ export default function AdminCodes() {
 function CodeRow({ code, onChanged }: { code: AdminPromoCode; onChanged: () => Promise<void> }) {
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const expired = code.expiresAt !== null && new Date(code.expiresAt).getTime() < Date.now();
   const usage = code.maxRedemptions !== null ? `${code.redemptionCount}/${code.maxRedemptions}` : String(code.redemptionCount);
 
   return (
-    <Card style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
-      <View style={{ flex: 1, gap: theme.space[1] }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-          <AppText variant="bodyStrong">{code.code}</AppText>
-          <AppText variant="bodySmall" color="secondary">
-            {code.discountText}
-          </AppText>
-          {!code.active ? (
-            <AppText variant="caption" color="tertiary">
-              INACTIVE
+    <Card style={{ gap: theme.space[4] }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
+        <View style={{ flex: 1, gap: theme.space[1] }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
+            <AppText variant="bodyStrong">{code.code}</AppText>
+            <AppText variant="bodySmall" color="secondary">
+              {code.discountText}
             </AppText>
-          ) : expired ? (
+            {!code.active ? (
+              <AppText variant="caption" color="tertiary">
+                INACTIVE
+              </AppText>
+            ) : expired ? (
+              <AppText variant="caption" color="tertiary">
+                EXPIRED
+              </AppText>
+            ) : null}
+          </View>
+          <AppText variant="bodySmall">{code.title}{code.partnerName ? ` · ${code.partnerName}` : ''}</AppText>
+          <AppText variant="caption" color="tertiary">
+            {usage} redeemed{code.shopUrl ? ` · ${code.shopTapCount} shop ${code.shopTapCount === 1 ? 'tap' : 'taps'}` : ''}
+            {code.expiresAt ? ` · expires ${formatEventDate(code.expiresAt)}` : ''}
+          </AppText>
+          {code.shopUrl ? (
             <AppText variant="caption" color="tertiary">
-              EXPIRED
+              {`Shop link · checkout code ${code.checkoutCode ?? code.code}${code.commissionNote ? ` · ${code.commissionNote}` : ''}`}
             </AppText>
           ) : null}
         </View>
-        <AppText variant="bodySmall">{code.title}{code.partnerName ? ` · ${code.partnerName}` : ''}</AppText>
-        <AppText variant="caption" color="tertiary">
-          {usage} redeemed{code.expiresAt ? ` · expires ${formatEventDate(code.expiresAt)}` : ''}
+        <Button label={editing ? 'Close' : code.shopUrl ? 'Edit shop' : 'Add shop'} variant="ghost" size="sm" onPress={() => setEditing((v) => !v)} />
+        <Button
+          label={code.active ? 'Deactivate' : 'Activate'}
+          variant="secondary"
+          size="sm"
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              await setPromoCodeActive(code.id, !code.active);
+              await onChanged();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </View>
+      {editing ? (
+        <ShopEditor
+          code={code}
+          onSaved={async () => {
+            setEditing(false);
+            await onChanged();
+          }}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+// Partner shop (docs/wallet-shop-design.md) -------------------------------------------------------------
+
+interface ShopDraft {
+  url: string;
+  checkout: string;
+  note: string;
+}
+
+const EMPTY_SHOP: ShopDraft = { url: '', checkout: '', note: '' };
+
+function shopErrors(d: ShopDraft) {
+  return { shopUrl: shopUrlError(d.url), checkout: checkoutCodeError(d.checkout), note: commissionNoteError(d.note) };
+}
+
+function toShopInput(d: ShopDraft): PromoShopInput {
+  return { shopUrl: d.url.trim() || null, checkoutCode: d.checkout.trim() || null, commissionNote: d.note.trim() };
+}
+
+type ShopErrors = Partial<ReturnType<typeof shopErrors>>;
+
+function ShopFields({ value, onChange, errors }: { value: ShopDraft; onChange: (d: ShopDraft) => void; errors: ShopErrors }) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.space[4], paddingTop: theme.space[4], borderTopWidth: theme.borderWidth.hairline, borderTopColor: theme.color.border.subtle }}>
+      <View>
+        <AppText variant="bodyStrong">Partner shop (optional)</AppText>
+        <AppText variant="bodySmall" color="secondary">
+          Adds a Shop button and the commission line to the member&apos;s Wallet card.
         </AppText>
       </View>
+      <TextField
+        label="Shop link"
+        placeholder="https://…"
+        value={value.url}
+        onChangeText={(url) => onChange({ ...value, url })}
+        error={errors.shopUrl}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        hint="The affiliate link from the partner's program, https only. Put the code in the network's sub-ID setting so its reports show which offer sold. Members go through jointeamin.com/go/… so taps are counted."
+      />
+      <TextField
+        label="Code at checkout"
+        placeholder="Leave empty to show the TeamIn code"
+        value={value.checkout}
+        onChangeText={(checkout) => onChange({ ...value, checkout })}
+        error={errors.checkout}
+        autoCapitalize="characters"
+        autoCorrect={false}
+      />
+      <TextField
+        label="Commission note"
+        placeholder="e.g. 8% on orders, 30-day cookie"
+        value={value.note}
+        onChangeText={(note) => onChange({ ...value, note })}
+        error={errors.note}
+        hint="Admins only. Never shown to members."
+      />
+    </View>
+  );
+}
+
+function ShopEditor({ code, onSaved }: { code: AdminPromoCode; onSaved: () => Promise<void> }) {
+  const theme = useTheme();
+  const [draft, setDraft] = useState<ShopDraft>({ url: code.shopUrl ?? '', checkout: code.checkoutCode ?? '', note: code.commissionNote });
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const errors = shopErrors(draft);
+  return (
+    <View style={{ gap: theme.space[3] }}>
+      <ShopFields value={draft} onChange={setDraft} errors={submitted ? errors : {}} />
+      {saveError ? <AppText variant="bodySmall">{saveError}</AppText> : null}
       <Button
-        label={code.active ? 'Deactivate' : 'Activate'}
-        variant="secondary"
-        size="sm"
-        loading={busy}
+        label="Save shop"
+        loading={saving}
         onPress={async () => {
-          setBusy(true);
+          setSubmitted(true);
+          if (Object.values(errors).some(Boolean)) return;
+          setSaving(true);
+          setSaveError(null);
           try {
-            await setPromoCodeActive(code.id, !code.active);
-            await onChanged();
+            await setPromoShop(code.id, toShopInput(draft));
+            await onSaved();
+          } catch {
+            setSaveError('Could not save. Check the link and try again.');
           } finally {
-            setBusy(false);
+            setSaving(false);
           }
         }}
       />
-    </Card>
+    </View>
   );
 }
 
