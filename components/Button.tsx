@@ -8,7 +8,7 @@ import { AppText } from './AppText';
 
 export interface ButtonProps extends Omit<PressableProps, 'style' | 'children'> {
   label: string;
-  variant?: 'primary' | 'secondary' | 'ghost' | 'destructive';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'destructive' | 'destructiveGhost';
   size?: 'md' | 'sm';
   loading?: boolean;
   /** Optional Ionicons glyph before the label. */
@@ -19,7 +19,7 @@ export interface ButtonProps extends Omit<PressableProps, 'style' | 'children'> 
   style?: Omit<ViewStyle, 'backgroundColor' | 'borderColor' | 'padding' | 'paddingHorizontal' | 'paddingVertical'>;
 }
 
-/** Standard action button. All four variants map directly to `color.action.*` tokens. */
+/** Standard action button. Every variant maps directly to `color.action.*` tokens; destructiveGhost is a red label with no fill. */
 export function Button({
   label,
   variant = 'primary',
@@ -34,7 +34,7 @@ export function Button({
   const theme = useTheme();
   const action = theme.color.action[variant];
   const isDisabled = disabled || loading;
-  const textColor = variant === 'primary' || variant === 'destructive' ? 'inverse' : 'primary';
+  const textColor = variant === 'primary' || variant === 'destructive' ? 'inverse' : variant === 'destructiveGhost' ? 'danger' : 'primary';
 
   return (
     <Pressable

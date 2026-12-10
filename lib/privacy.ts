@@ -5,7 +5,7 @@
  */
 import type { TermsSection } from '@/lib/terms';
 
-export const PRIVACY_UPDATED = 'December 2, 2026';
+export const PRIVACY_UPDATED = 'December 10, 2026';
 
 export const PRIVACY_POLICY: TermsSection[] = [
   {
@@ -89,7 +89,7 @@ export const PRIVACY_POLICY: TermsSection[] = [
     bullets: [
       'Your account information is kept while your account is open.',
       'Weather lookups are cached for up to a day without your identity.',
-      'A record of each notification we send you (type, push or email, delivered or failed) is kept for 90 days to check delivery.',
+      'A record of each notification we send you (type, push or email, its title and text, and whether it was delivered) is kept for 90 days to check delivery. For chat messages we keep only who wrote, never what they wrote.',
       'When you delete your account, we delete your sign-in, profile, details, directory entry, photos, listings, messages, reports you filed and other content you added, and remove you from your groups. Groups where you were the only member are deleted; in other groups another member becomes admin and the events you created stay with the group.',
       'Our hosting providers keep backups and technical logs for a limited time before they are deleted.',
     ],

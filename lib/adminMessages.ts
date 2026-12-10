@@ -208,28 +208,87 @@ export async function currentBanner(): Promise<Banner | null> {
 
 // Notification log -------------------------------------------------------------------------------------
 
+export type LogStatus = 'sent' | 'failed' | 'paused';
+
 export interface LogEntry {
   id: number;
   createdAt: string;
   event: string;
   channel: 'push' | 'email';
-  userId: string | null;
-  ok: boolean;
+  status: LogStatus;
   error: string | null;
+  /** What it said. Chat messages keep only "Chat message from <name>" and no body. */
+  title: string | null;
+  body: string | null;
+  userId: string | null;
+  userName: string | null;
+  groupId: string | null;
+  groupName: string | null;
   broadcastId: string | null;
 }
 
+/** The log with names (view admin_notification_log, admins only), newest first. */
 export async function listNotificationLog(limit = 1000): Promise<LogEntry[]> {
-  const { data, error } = await client().from('notification_log').select('*').order('created_at', { ascending: false }).limit(limit);
+  const { data, error } = await client().from('admin_notification_log').select('*').order('created_at', { ascending: false }).limit(limit);
   if (error) throw error;
   return ((data as Record<string, unknown>[]) ?? []).map((r) => ({
     id: Number(r.id),
     createdAt: String(r.created_at),
     event: String(r.event),
     channel: r.channel as LogEntry['channel'],
-    userId: (r.user_id as string | null) ?? null,
-    ok: r.ok === true,
+    status: (r.status as LogStatus) ?? 'sent',
     error: (r.error as string | null) ?? null,
+    title: (r.title as string | null) ?? null,
+    body: (r.body as string | null) ?? null,
+    userId: (r.user_id as string | null) ?? null,
+    userName: (r.user_name as string | null) ?? null,
+    groupId: (r.group_id as string | null) ?? null,
+    groupName: (r.group_name as string | null) ?? null,
     broadcastId: (r.broadcast_id as string | null) ?? null,
   }));
+}
+
+// Notification switches (docs/notification-controls-design.md) -----------------------------------------
+
+export interface SwitchChange {
+  id: number;
+  createdAt: string;
+  actorName: string | null;
+  key: string;
+  channel: 'push' | 'email';
+  on: boolean;
+}
+
+/** Every switch row: key → push / email (null where the type doesn't use that channel). */
+export async function listNotificationSwitches(): Promise<Record<string, { push: boolean | null; email: boolean | null }>> {
+  const { data, error } = await client().from('notification_switches').select('key, push, email');
+  if (error) throw error;
+  return Object.fromEntries(((data as { key: string; push: boolean | null; email: boolean | null }[]) ?? []).map((r) => [r.key, { push: r.push, email: r.email }]));
+}
+
+export async function setNotificationSwitch(key: string, channel: 'push' | 'email', on: boolean): Promise<void> {
+  const { error } = await client().rpc('admin_set_notification_switch', { p_key: key, p_channel: channel, p_on: on });
+  if (error) throw error;
+}
+
+/** The latest switch changes from the admin activity log. */
+export async function listSwitchChanges(limit = 8): Promise<SwitchChange[]> {
+  const { data, error } = await client()
+    .from('admin_activity')
+    .select('id, created_at, actor_name, record_id, before, after')
+    .eq('table_name', 'notification_switches')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  const out: SwitchChange[] = [];
+  for (const r of (data as Record<string, unknown>[]) ?? []) {
+    const before = (r.before as Record<string, unknown> | null) ?? {};
+    const after = (r.after as Record<string, unknown> | null) ?? {};
+    for (const channel of ['push', 'email'] as const) {
+      if (before[channel] !== after[channel] && typeof after[channel] === 'boolean') {
+        out.push({ id: Number(r.id), createdAt: String(r.created_at), actorName: (r.actor_name as string | null) ?? null, key: String(r.record_id), channel, on: after[channel] as boolean });
+      }
+    }
+  }
+  return out;
 }

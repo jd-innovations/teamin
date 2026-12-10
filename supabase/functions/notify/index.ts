@@ -33,6 +33,10 @@
 // still members, minus blockers; Team category.
 // join_request / join_approved / join_declined (docs/join-requests-design.md): a request to join a team that approves
 // members goes to its admins (minus anyone who blocked the requester); approval tells the person; decline is Activity only.
+// Admin switches (docs/notification-controls-design.md): notification_switches pauses a type's push or email, or all of
+// them ('all'). Checked in sendPush / sendEmails after everyone's own settings; paused sends are logged as 'paused' and
+// not sent. Safety notices (ALWAYS_ON) and broadcast tests ignore the switches. The log keeps each notice's title and
+// text, except chat messages, which keep only who wrote.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -71,6 +75,8 @@ interface Email {
   headers?: Record<string, string>;
   /** Recipient, for the notification log only. */
   _user?: string;
+  /** What the log keeps as the text; null keeps none. Defaults to nothing. */
+  _logBody?: string | null;
 }
 
 interface PushMessage {
@@ -85,6 +91,9 @@ interface PushMessage {
   categoryId?: 'event_answer';
   /** Recipient, for the notification log only; removed before sending to Expo. */
   _user?: string;
+  /** Log-only title and text; undefined uses the push's own. Removed before sending. */
+  _logTitle?: string;
+  _logBody?: string | null;
 }
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -200,6 +209,9 @@ async function groupAudience(groupId: string, authorId: string): Promise<string[
   return ((members as { user_id: string }[] | null) ?? []).map((m) => m.user_id).filter((uid) => !blockedBy.has(uid));
 }
 
+/** Who each fallback address belongs to, so the log can name the person. An address belongs to one account. */
+const emailOwner = new Map<string, string>();
+
 /** Email addresses for members push can't reach who haven't turned email off. */
 async function emailFallback(userIds: string[], tokens: Map<string, string[]>): Promise<string[]> {
   const unreached = userIds.filter((uid) => !tokens.has(uid));
@@ -211,7 +223,10 @@ async function emailFallback(userIds: string[], tokens: Map<string, string[]>): 
     const { data } = await supabase.auth.admin.getUserById(uid);
     const email = data?.user?.email;
     // Seed and test accounts use example.com, which never receives mail.
-    if (email && !email.endsWith('@example.com')) addresses.push(email);
+    if (email && !email.endsWith('@example.com')) {
+      addresses.push(email);
+      emailOwner.set(email, uid);
+    }
   }
   return addresses;
 }
@@ -227,7 +242,10 @@ async function emailEveryone(userIds: string[]): Promise<string[]> {
     const found = await Promise.all(wanted.slice(i, i + 10).map((uid) => supabase.auth.admin.getUserById(uid)));
     for (const { data } of found) {
       const email = data?.user?.email;
-      if (email && !email.endsWith('@example.com')) addresses.push(email);
+      if (email && !email.endsWith('@example.com')) {
+        addresses.push(email);
+        emailOwner.set(email, data.user!.id);
+      }
     }
   }
   return addresses;
@@ -247,11 +265,20 @@ function composeEmail(
   subject: string,
   heading: string,
   lines: string[],
-  opts: { path?: string | null; button?: string; footer: string; footerLink?: EmailButton | null; headers?: Record<string, string>; user?: string },
+  opts: {
+    path?: string | null;
+    button?: string;
+    footer: string;
+    footerLink?: EmailButton | null;
+    headers?: Record<string, string>;
+    user?: string;
+    /** false: the log keeps only the subject (staff alerts quoting reports or appeals). */
+    logBody?: boolean;
+  },
 ): Email {
   const button = opts.path ? { label: opts.button ?? 'Open in TeamIn', url: `${appOrigin()}${opts.path}` } : null;
   const { html, text } = renderEmail({ heading, lines, button, footer: opts.footer, footerLink: opts.footerLink, logoUrl: `${appOrigin()}/brand/teamin-email-badge.png` });
-  return { to, subject, text, html, headers: opts.headers, _user: opts.user };
+  return { to, subject, text, html, headers: opts.headers, _user: opts.user, _logBody: opts.logBody === false ? null : lines.join(' ') };
 }
 
 /** A member notice sent because push couldn't reach them. */
@@ -317,6 +344,8 @@ interface Outgoing {
   push: PushMessage[];
   emails: Email[];
   activity: ActivityRow[];
+  /** The team it's about, for the notification log. */
+  groupId?: string;
 }
 
 async function buildGroupNotice(input: Event): Promise<Outgoing> {
@@ -350,7 +379,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
           emailFor(to, `Announcement from ${clip(groupName, 60)}`, `${groupName}: announcement`, [a.body, `From ${authorName}`], path),
         );
     const activity = activityFor(audience, 'team', input.event, `Announcement · ${groupName}`, `${authorName}: ${a.body}`, path, `announcement:${input.payload.id}`);
-    return { push, emails, activity };
+    return { push, emails, activity, groupId: a.group_id };
   }
 
   if (input.event === 'event_created') {
@@ -410,7 +439,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       path,
       `event_created:${input.payload.id}`,
     );
-    return { push, emails, activity };
+    return { push, emails, activity, groupId: e.group_id };
   }
 
   if (input.event === 'event_updated') {
@@ -466,7 +495,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       path,
       `event_updated:${input.payload.id}:${e.updated_at}`,
     );
-    return { push, emails, activity };
+    return { push, emails, activity, groupId: e.group_id };
   }
 
   if (input.event === 'event_remind') {
@@ -528,7 +557,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       path,
       `event_remind:${input.payload.id}`,
     );
-    return { push, emails, activity };
+    return { push, emails, activity, groupId: r.group_id };
   }
 
   if (input.event === 'event_cancelled') {
@@ -590,7 +619,7 @@ async function buildGroupNotice(input: Event): Promise<Outgoing> {
       path,
       `event_cancelled:${input.payload.id}`,
     );
-    return { push, emails, activity };
+    return { push, emails, activity, groupId: c.group_id };
   }
 
   return none;
@@ -658,6 +687,7 @@ async function buildReportAlert(input: Extract<Event, { event: 'report_filed' }>
       path: '/admin/reports',
       button: 'Open the report queue',
       footer: FOOTERS.staff,
+      logBody: false,
     }),
   ];
 }
@@ -732,7 +762,7 @@ async function buildAppealAlert(appealId: string): Promise<Email[]> {
   const to = Deno.env.get('MODERATION_EMAIL') || 'support@jointeamin.com';
   const heading = `New appeal against a ${a.sanction_kind}`;
   const lines = [`Appeal: ${clip(a.message, 1000)}`, 'Please review it within 24 hours.'];
-  return [composeEmail(to, `TeamIn appeal (${a.sanction_kind})`, heading, lines, { path: '/admin/appeals', button: 'Open appeals', footer: FOOTERS.staff })];
+  return [composeEmail(to, `TeamIn appeal (${a.sanction_kind})`, heading, lines, { path: '/admin/appeals', button: 'Open appeals', footer: FOOTERS.staff, logBody: false })];
 }
 
 /** Tells the person how their appeal was decided, with the moderator's response. */
@@ -760,21 +790,83 @@ interface LogRow {
   channel: 'push' | 'email';
   user_id: string | null;
   ok: boolean;
+  status: 'sent' | 'failed' | 'paused';
   error: string | null;
   broadcast_id: string | null;
+  title: string | null;
+  body: string | null;
+  group_id: string | null;
 }
 
 async function writeLog(rows: LogRow[]): Promise<void> {
   if (rows.length === 0) return;
-  const { error } = await supabase.from('notification_log').insert(rows);
-  if (error) console.error('notification_log insert failed', error.message);
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabase.from('notification_log').insert(rows.slice(i, i + 500));
+    if (error) console.error('notification_log insert failed', error.message);
+  }
 }
 
-/** Sends emails through Resend in batches of 100 (one recipient each) and logs each one. Returns how many went out. */
-async function sendEmails(emails: Email[], event = 'email', broadcastId: string | null = null): Promise<number> {
+// --- Admin switches (docs/notification-controls-design.md) ----------------------------------------------
+
+/** Safety and account notices people must get: never paused. */
+const ALWAYS_ON = new Set(['sanction', 'appeal_resolved', 'report_resolved', 'broadcast_test']);
+
+/** The switch a logged event name belongs to. */
+const switchKey = (event: string) => (event.startsWith('broadcast_') && event !== 'broadcast_test' ? 'broadcast' : event);
+
+type Switches = Map<string, { push: boolean | null; email: boolean | null }>;
+
+/** Reads the switches. Cached for 15 seconds per warm instance so a broadcast doesn't re-read them for every batch. If
+ *  they can't be read, everything is allowed: a failed lookup must not silently stop notices. */
+let switchCache: { at: number; value: Switches } | null = null;
+async function switches(): Promise<Switches> {
+  if (switchCache && Date.now() - switchCache.at < 15_000) return switchCache.value;
+  const { data, error } = await supabase.from('notification_switches').select('key, push, email');
+  const value: Switches = new Map();
+  if (error) console.error('notification_switches read failed', error.message);
+  for (const r of (data as { key: string; push: boolean | null; email: boolean | null }[] | null) ?? []) value.set(r.key, { push: r.push, email: r.email });
+  switchCache = { at: Date.now(), value };
+  return value;
+}
+
+async function allowed(event: string, channel: 'push' | 'email'): Promise<boolean> {
+  if (ALWAYS_ON.has(event)) return true;
+  const all = await switches();
+  if (all.get('all')?.[channel] === false) return false;
+  return all.get(switchKey(event))?.[channel] !== false;
+}
+
+/** Log-safe text: one line, clipped. */
+const logText = (s: string | null | undefined, n: number) => (s == null ? null : oneLine(s, n) || null);
+
+/** Sends emails through Resend in batches of 100 (one recipient each) and logs each one. Returns how many went out.
+ *  If an admin paused this type's email, nothing is sent and each is logged as paused. */
+async function sendEmails(emails: Email[], event = 'email', broadcastId: string | null = null, groupId: string | null = null): Promise<number> {
+  if (emails.length === 0) return 0;
+  const row = (m: Email, status: LogRow['status'], error: string | null): LogRow => ({
+    event,
+    channel: 'email',
+    user_id: m._user ?? emailOwner.get(m.to) ?? null,
+    ok: status === 'sent',
+    status,
+    error,
+    broadcast_id: broadcastId,
+    title: logText(m.subject, 300),
+    body: logText(m._logBody, 600),
+    group_id: groupId,
+  });
+  const done = (batch: Email[]) => batch.forEach((m) => emailOwner.delete(m.to));
+  if (!(await allowed(event, 'email'))) {
+    await writeLog(emails.map((m) => row(m, 'paused', null)));
+    done(emails);
+    return 0;
+  }
   const key = resendKey();
   const from = Deno.env.get('EMAIL_FROM');
-  if (!key || !from || emails.length === 0) return 0;
+  if (!key || !from) {
+    done(emails);
+    return 0;
+  }
   let sent = 0;
   for (let i = 0; i < emails.length; i += 100) {
     const batch = emails.slice(i, i + 100);
@@ -787,27 +879,46 @@ async function sendEmails(emails: Email[], event = 'email', broadcastId: string 
     const error = res.ok ? null : `resend ${res.status}`;
     if (!res.ok) console.error('resend error', res.status, (await res.text()).slice(0, 300));
     else sent += batch.length;
-    await writeLog(batch.map((m) => ({ event, channel: 'email', user_id: m._user ?? null, ok: res.ok, error, broadcast_id: broadcastId })));
+    await writeLog(batch.map((m) => row(m, res.ok ? 'sent' : 'failed', error)));
+    done(batch);
   }
   return sent;
 }
 
-/** Sends pushes through Expo in batches of 100 and logs each ticket. Returns sent and failed counts. */
+/** Sends pushes through Expo in batches of 100 and logs each ticket. Returns sent and failed counts.
+ *  If an admin paused this type's push, nothing is sent and each is logged as paused. */
 async function sendPush(
   messages: PushMessage[],
   event: string,
   broadcastId: string | null = null,
   shouldStop?: () => Promise<boolean>,
-): Promise<{ sent: number; failed: number; stopped: boolean }> {
+  groupId: string | null = null,
+): Promise<{ sent: number; failed: number; stopped: boolean; paused: boolean }> {
+  const row = (m: PushMessage, status: LogRow['status'], error: string | null): LogRow => ({
+    event,
+    channel: 'push',
+    user_id: m._user ?? null,
+    ok: status === 'sent',
+    status,
+    error,
+    broadcast_id: broadcastId,
+    title: logText(m._logTitle ?? m.title, 300),
+    body: m._logBody === undefined ? logText(m.body, 600) : logText(m._logBody, 600),
+    group_id: groupId,
+  });
+  if (messages.length > 0 && !(await allowed(event, 'push'))) {
+    await writeLog(messages.map((m) => row(m, 'paused', null)));
+    return { sent: 0, failed: 0, stopped: false, paused: true };
+  }
   let sent = 0;
   let failed = 0;
   for (let i = 0; i < messages.length; i += 100) {
-    if (shouldStop && (await shouldStop())) return { sent, failed, stopped: true };
+    if (shouldStop && (await shouldStop())) return { sent, failed, stopped: true, paused: false };
     const batch = messages.slice(i, i + 100);
     const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(batch.map(({ _user: _ignored, ...m }) => m)),
+      body: JSON.stringify(batch.map(({ _user: _u, _logTitle: _t, _logBody: _b, ...m }) => m)),
     });
     let tickets: { status?: string; message?: string }[] = [];
     if (res.ok) {
@@ -818,13 +929,13 @@ async function sendPush(
     const rows: LogRow[] = batch.map((m, idx) => {
       const t = tickets[idx];
       const ok = res.ok && t?.status === 'ok';
-      return { event, channel: 'push', user_id: m._user ?? null, ok, error: ok ? null : (t?.message ?? `expo ${res.status}`).slice(0, 200), broadcast_id: broadcastId };
+      return row(m, ok ? 'sent' : 'failed', ok ? null : (t?.message ?? `expo ${res.status}`).slice(0, 200));
     });
     sent += rows.filter((r) => r.ok).length;
     failed += rows.filter((r) => !r.ok).length;
     await writeLog(rows);
   }
-  return { sent, failed, stopped: false };
+  return { sent, failed, stopped: false, paused: false };
 }
 
 // --- Broadcasts -------------------------------------------------------------------------------------
@@ -904,7 +1015,7 @@ async function runBroadcast(id: string): Promise<{ sent: number; emailed: number
     const { data } = await supabase.from('broadcasts').select('status').eq('id', id).maybeSingle();
     return (data as { status: string } | null)?.status === 'cancelled';
   };
-  let push = { sent: 0, failed: 0, stopped: false };
+  let push = { sent: 0, failed: 0, stopped: false, paused: false };
   let emailSent = 0;
   let emailFailed = 0;
   let recipients = 0;
@@ -928,6 +1039,7 @@ async function runBroadcast(id: string): Promise<{ sent: number; emailed: number
       // 'email': everyone who takes email. 'push_email': email only those push couldn't reach.
       const emailPeople = people.filter((p) => p.email && p.wants_email && (b.channels === 'email' || !pushed.has(p.user_id)));
       const address = b.kind === 'promotion' ? await mailingAddress() : null;
+      const emailPaused = !(await allowed(`broadcast_${b.kind}`, 'email'));
       for (let i = 0; i < emailPeople.length; i += 100) {
         if (await cancelled()) break;
         const emails = (await Promise.all(emailPeople.slice(i, i + 100).map((p) => broadcastEmail(b, p.email!, p.user_id, address, false)))).filter(
@@ -935,7 +1047,8 @@ async function runBroadcast(id: string): Promise<{ sent: number; emailed: number
         );
         const sent = await sendEmails(emails, `broadcast_${b.kind}`, id);
         emailSent += sent;
-        emailFailed += emails.length - sent;
+        // Paused email (admin switch) is logged as paused, not counted as failed.
+        if (!emailPaused) emailFailed += emails.length - sent;
       }
     }
   } catch (e) {
@@ -980,7 +1093,7 @@ async function runBroadcastTest(id: string, userId: string): Promise<{ sent: num
   return { sent, emailed };
 }
 
-async function buildMessages(input: Event): Promise<PushMessage[]> {
+async function buildMessages(input: Event): Promise<{ push: PushMessage[]; groupId?: string }> {
   if (input.event === 'message') {
     const { data: msg } = await supabase
       .from('messages')
@@ -988,7 +1101,7 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
       .eq('id', input.payload.id)
       .maybeSingle();
     const m = msg as { conversation_id: string; sender_id: string; body: string; kind: string; created_at: string; deleted_at: string | null } | null;
-    if (!m || m.deleted_at || !isFresh(m.created_at)) return [];
+    if (!m || m.deleted_at || !isFresh(m.created_at)) return { push: [] };
     const [{ data: members }, { data: sender }, { data: convo }, { data: blockers }] = await Promise.all([
       supabase.from('conversation_members').select('user_id, viewing_until, muted').eq('conversation_id', m.conversation_id).neq('user_id', m.sender_id),
       supabase.from('profiles').select('display_name').eq('id', m.sender_id).single(),
@@ -999,7 +1112,7 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
     const blockedBy = new Set(((blockers as { blocker_id: string }[] | null) ?? []).map((b) => b.blocker_id));
     // Nor do members who muted the chat or have it on screen right now (viewing heartbeat).
     const now = Date.now();
-    const c = convo as { groups?: { name: string } | null; listings?: { title: string } | null } | null;
+    const c = convo as { group_id?: string | null; groups?: { name: string } | null; listings?: { title: string } | null } | null;
     const listingTitle = c?.listings?.title ?? null;
     // Offer steps and listing status lines are marketplace activity; people's own words are messages.
     const automatic = m.kind === 'offer_event' || m.kind === 'system';
@@ -1018,7 +1131,9 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
     const title = m.kind === 'system' && item ? item : item ? `${senderName} · ${item}` : groupName ? `${senderName} in ${groupName}` : senderName;
     const body = clip(m.body, 140);
     const tokens = await tokensFor(recipients);
-    return recipients.flatMap((uid) =>
+    // The log names who wrote, never what they wrote (docs/notification-controls-design.md).
+    const logTitle = m.kind === 'system' || m.kind === 'offer_event' ? (item ? `Listing update · ${item}` : 'Chat update') : `Chat message from ${senderName}`;
+    const push = recipients.flatMap((uid) =>
       (tokens.get(uid) ?? []).map((to) => ({
         to,
         _user: uid,
@@ -1026,11 +1141,14 @@ async function buildMessages(input: Event): Promise<PushMessage[]> {
         body,
         data: { url: `/conversations/${m.conversation_id}` },
         sound: 'default' as const,
+        _logTitle: logTitle,
+        _logBody: null,
       })),
     );
+    return { push, groupId: c?.group_id ?? undefined };
   }
 
-  return [];
+  return { push: [] };
 }
 
 /** Unread messages per person, for the app icon badge (same count as the inbox). */
@@ -1084,7 +1202,7 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
       emailFor(to, `${clip(joinerName, 40)} joined ${clip(groupName, 60)}`, `${joinerName} joined ${groupName}`, ['They can now see the group, its events and its chat.'], path),
     );
     const activity = activityFor(adminIds, 'team', input.event, `New member · ${groupName}`, `${joinerName} joined.`, path, `group_join:${group_id}:${user_id}:${r.joined_at}`);
-    return { push, emails, activity };
+    return { push, emails, activity, groupId: group_id };
   }
 
   if (input.event === 'join_request' || input.event === 'join_approved' || input.event === 'join_declined') {
@@ -1118,7 +1236,7 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
         emailFor(to, `${clip(name, 40)} wants to join ${clip(groupName, 60)}`, `${name} wants to join ${groupName}`, ['Approve or decline the request on the team screen.'], path),
       );
       const activity = activityFor(adminIds, 'team', input.event, title, `${name} wants to join.`, path, `join_request:${input.payload.id}`);
-      return { push, emails, activity };
+      return { push, emails, activity, groupId: r.group_id };
     }
 
     // Approved or declined: only the person who asked, and only right after the decision.
@@ -1140,7 +1258,7 @@ async function buildOtherNotice(input: Event): Promise<Outgoing> {
       emailFor(to, `You're in: ${clip(groupName, 60)}`, `Welcome to ${groupName}`, ['An admin approved your request. You can now see the schedule, answer events and use the team chat.'], path),
     );
     const activity = activityFor([r.user_id], 'team', input.event, title, body, path, `join_approved:${input.payload.id}`);
-    return { push, emails, activity };
+    return { push, emails, activity, groupId: r.group_id };
   }
 
   if (input.event === 'listing_expiring') {
@@ -1203,6 +1321,7 @@ Deno.serve(async (req) => {
     let messages: PushMessage[];
     let emailed = 0;
     let activity: ActivityRow[] = [];
+    let groupId: string | null = null;
     if (input.event === 'broadcast') return Response.json(await runBroadcast(input.payload.id));
     if (input.event === 'broadcast_test') return Response.json(await runBroadcastTest(input.payload.id, input.payload.user_id));
     if (input.event === 'report_filed') {
@@ -1225,7 +1344,8 @@ Deno.serve(async (req) => {
       const out = await buildGroupNotice(input);
       messages = out.push;
       activity = out.activity;
-      emailed = await sendEmails(out.emails, input.event);
+      groupId = out.groupId ?? null;
+      emailed = await sendEmails(out.emails, input.event, null, groupId);
     } else if (
       input.event === 'group_join' ||
       input.event === 'listing_expiring' ||
@@ -1236,17 +1356,20 @@ Deno.serve(async (req) => {
       const out = await buildOtherNotice(input);
       messages = out.push;
       activity = out.activity;
-      emailed = await sendEmails(out.emails, input.event);
+      groupId = out.groupId ?? null;
+      emailed = await sendEmails(out.emails, input.event, null, groupId);
     } else if (input.event === 'wallet_redemption') {
       // The person just redeemed the code on screen; a push saying so added nothing (docs/notifications-design.md).
       messages = [];
     } else {
-      messages = await buildMessages(input);
+      const out = await buildMessages(input);
+      messages = out.push;
+      groupId = out.groupId ?? null;
     }
     // Activity first, so the icon number on these pushes already counts it.
     await recordActivity(activity);
     if (messages.length === 0) return Response.json({ sent: 0, emailed });
-    const { sent } = await sendPush(await withBadges(messages), input.event);
+    const { sent } = await sendPush(await withBadges(messages), input.event, null, undefined, groupId);
     return Response.json({ sent, emailed });
   } catch (e) {
     console.error('notify failed', e);

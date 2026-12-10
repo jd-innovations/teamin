@@ -127,7 +127,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Chat photos: private bucket `chat-images/{conversation_id}/{uuid}.jpg`, members only, 8 MB,
   jpeg/png/webp, no update/delete policy (no overwrites). Read through 1 h signed URLs cached 50 min
   (`photoUrl` in `lib/messages.tsx`). `lib/chatPhoto.web.ts` re-encodes on a canvas to drop EXIF.
-  "Take photo" needs `NSCameraUsageDescription`, so it waits for the next native build.
+  "Take photo" (camera) is in builds 1.0.3+ (`lib/camera.ts`).
 - Marketplace chats: "Message seller" calls `get_or_create_listing_conversation` (a `direct` chat with
   `listing_id`/`buyer_id`, key `listing:{listing}:{buyer}`). `conversation_summaries.listing` (jsonb,
   via `app.conversation_listing`) feeds the listing strip and the Buying/Selling inbox line, even after
@@ -441,7 +441,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   kept invite code; `/groups/join` from a link shows the preview, one Join button, then "You're in!".
 - Push buttons: category `event_answer` (Going / Can't go, open the app) registered in `lib/notificationActions.ts`;
   notify sets `categoryId` on `event_created` and `event_remind`; `app/_layout.tsx` saves the answer, then opens the
-  event. Answering without opening the app needs expo-task-manager (next native build).
+  event. Answering without opening the app is not possible with Expo on iOS (its background task never runs for
+  action taps, checked in expo-notifications 57.0.18); it would need custom Swift. Deferred on 2026-12-08, no 1.0.5 for now.
 
 ## Answer from Home and team setup notes (flow plan batch A)
 
@@ -661,3 +662,18 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   `components/LessonSafetyCard` (compact). Report category `child_safety` is due in 2 hours in `admin_safety_queue`.
 - Terms version 2 (lessons). `accept_terms` takes the current or next version; `20261002000003_terms_v2.sql` makes 2 current
   and is applied after the app update ships.
+
+## Notification controls notes
+
+- Design: `docs/notification-controls-design.md`. Admin → Notifications has two tabs, Controls and Log.
+- **Switches:** stored in `notification_switches`, one row per type plus an `all` master row; a null channel means the type
+  doesn't use it. The only writer is `admin_set_notification_switch`, and every change is logged in `admin_activity`.
+- **Where they're checked:** in the notify function's `sendPush` / `sendEmails`, after people's own settings. A paused
+  send is logged with status `paused` and never sent later.
+- **Always on:** `sanction`, `appeal_resolved`, `report_resolved` and `broadcast_test` ignore the switches. The function's
+  `ALWAYS_ON` set and `lib/notificationTypes.ts` must agree, and a new notice type needs a row there and a switch row.
+- **Log columns:** `notification_log` has `status`, `title`, `body` and `group_id`, and admins read it through the view
+  `admin_notification_log`, which adds names.
+  - Chat messages are logged as "Chat message from <name>" with no body.
+  - Moderator alerts keep only their subject.
+  - Email recipients are named through `emailOwner`, filled by `emailFallback` / `emailEveryone`.

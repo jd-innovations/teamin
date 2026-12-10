@@ -232,7 +232,7 @@ function DeleteAccount() {
             <Button label="Keep my account" variant="ghost" onPress={() => setConfirming(false)} disabled={busy} />
           </>
         ) : (
-          <Button label="Delete account" variant="ghost" onPress={() => setConfirming(true)} />
+          <Button label="Delete account" variant="destructiveGhost" onPress={() => setConfirming(true)} />
         )}
         {error ? <AppText variant="bodySmall">{error}</AppText> : null}
       </Card>

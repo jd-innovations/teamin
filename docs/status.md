@@ -1,12 +1,15 @@
 # TeamIn: build status
 
-Last updated 2026-11-27 (build 1.0.3 prepared).
+Last updated 2026-12-10 (TestFlight build 1.0.4; JS-only changes ship over the air on channel `testflight`).
 
 Every launch feature in the PRD is built and running on both surfaces:
 
 - **Web:** https://jointeamin.com, deployed with `npx vercel deploy --prod`.
-- **iOS:** EAS preview build 1.0.2, installed on a test iPhone. JS-only changes ship over the air
-  with `eas update --channel preview`.
+- **iOS:** TestFlight build 1.0.4 (public link). JS-only changes ship over the air with
+  `eas update --channel testflight --environment production`. Background answering of event pushes needs custom
+  Swift, so build 1.0.5 is on hold (2026-12-08).
+- **Admin:** notification controls (pause push or email per type or all at once; safety notices always on) and a
+  readable notification log, 2026-12-10.
 
 The code is on GitHub at `jd-innovations/teamin`, and `master` is the default branch. What's left
 is launch work (see the last sections), not features.

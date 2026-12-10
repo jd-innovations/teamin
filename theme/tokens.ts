@@ -44,6 +44,15 @@ export const brand = {
   orangeOnDark: '#F07A3A',
 } as const;
 
+/**
+ * Red for actions that destroy data (Delete account). Apple's accessible system red, light and dark, so the bold label
+ * keeps 4.5:1 contrast. Only for destructive actions, never status text or decoration.
+ */
+export const danger = {
+  red: '#D70015',
+  redOnDark: '#FF6961',
+} as const;
+
 /** Spacing scale in dp/px. 4-point base with a tighter 2 at the bottom. */
 export const space = {
   0: 0,
@@ -209,6 +218,8 @@ export interface SemanticColors {
     link: string;
     /** Brand accent (the logo's orange "!"). Decorative only: a glyph or two at large sizes, never whole sentences. */
     brand: string;
+    /** Label of a destructive action (red). */
+    danger: string;
   };
   icon: {
     primary: string;
@@ -228,6 +239,8 @@ export interface SemanticColors {
     primary: { background: string; backgroundPressed: string; text: string };
     secondary: { background: string; backgroundPressed: string; text: string; border: string };
     ghost: { background: string; backgroundPressed: string; text: string };
+    /** Text-only destructive action: a red label, no fill. */
+    destructiveGhost: { background: string; backgroundPressed: string; text: string };
     destructive: { background: string; backgroundPressed: string; text: string };
   };
   status: {
@@ -271,6 +284,7 @@ export const lightColors: SemanticColors = {
     onOverlay: gray[0],
     link: gray[900],
     brand: brand.orange,
+    danger: danger.red,
   },
   icon: {
     primary: gray[900],
@@ -289,6 +303,7 @@ export const lightColors: SemanticColors = {
     primary: { background: gray[900], backgroundPressed: gray[700], text: gray[0] },
     secondary: { background: gray[0], backgroundPressed: gray[100], text: gray[900], border: gray[300] },
     ghost: { background: 'transparent', backgroundPressed: gray[100], text: gray[900] },
+    destructiveGhost: { background: 'transparent', backgroundPressed: gray[100], text: danger.red },
     destructive: { background: gray[900], backgroundPressed: gray[700], text: gray[0] },
   },
   status: {
@@ -329,6 +344,7 @@ export const darkColors: SemanticColors = {
     onOverlay: gray[0],
     link: gray[50],
     brand: brand.orangeOnDark,
+    danger: danger.redOnDark,
   },
   icon: {
     primary: gray[50],
@@ -347,6 +363,7 @@ export const darkColors: SemanticColors = {
     primary: { background: gray[50], backgroundPressed: gray[300], text: gray[950] },
     secondary: { background: gray[950], backgroundPressed: gray[800], text: gray[50], border: gray[700] },
     ghost: { background: 'transparent', backgroundPressed: gray[800], text: gray[50] },
+    destructiveGhost: { background: 'transparent', backgroundPressed: gray[800], text: danger.redOnDark },
     destructive: { background: gray[50], backgroundPressed: gray[300], text: gray[950] },
   },
   status: {

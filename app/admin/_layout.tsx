@@ -37,7 +37,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/broadcasts', label: 'Broadcasts', icon: 'paper-plane-outline', adminOnly: true },
       { href: '/admin/banners', label: 'Banners', icon: 'megaphone-outline', adminOnly: true },
-      { href: '/admin/notifications', label: 'Notification log', icon: 'notifications-outline', adminOnly: true },
+      { href: '/admin/notifications', label: 'Notifications', icon: 'notifications-outline', adminOnly: true },
     ],
   },
   {

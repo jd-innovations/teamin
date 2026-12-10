@@ -81,7 +81,7 @@ per IP and globally. It returns only the name, sport and cover photo, and nothin
 
 As built: `lib/notificationActions.ts` registers the `event_answer` category (Going / Can't go, both open the app) at
 launch; notify adds `categoryId: 'event_answer'` to new-event and reminder pushes; the root layout saves the answer
-(keeping guests and note) and opens the event, once per response. Background answering stays for build 1.0.5.
+(keeping guests and note) and opens the event, once per response. Background answering is deferred (see below).
 
 
 **6. Going / Not going on the push.** Register an iOS notification category with expo-notifications (JS API). Add
@@ -89,6 +89,9 @@ launch; notify adds `categoryId: 'event_answer'` to new-event and reminder pushe
 part should work over the air on 1.0.4; first check that category registration is in the installed module.
 Answering *without opening the app* needs a background notification task (expo-task-manager, a native module).
 That waits for the next native build (1.0.5), which also has to move to Xcode 27 before April 2027.
+Update 2026-12-08: expo-notifications runs its background task on iOS only for silent pushes, never for action taps
+(docs say Android only; confirmed in the 57.0.18 native code), so this needs custom Swift that saves the answer itself.
+Deferred; build 1.0.5 is on hold until there is other native work.
 
 ## Batch F: custom join codes (server, added 2026-12-07) — built 2026-12-08
 
