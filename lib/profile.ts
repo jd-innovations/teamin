@@ -1,6 +1,7 @@
 import { readUploadImage, UPLOAD_MAX_SIDE } from '@/lib/uploadImage';
 import { supabase } from '@/lib/supabase';
 import { moderationErrorText } from '@/lib/moderation';
+import { UPLOAD_CACHE_SECONDS } from '@/lib/imageSize';
 
 const BUCKET = 'avatars';
 
@@ -16,7 +17,7 @@ export async function uploadAvatar(uri: string, userId: string): Promise<string>
   const image = await readUploadImage(uri, UPLOAD_MAX_SIDE.avatar);
   const path = `${userId}/${Date.now().toString(36)}.${image.ext}`;
 
-  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
+  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false, cacheControl: UPLOAD_CACHE_SECONDS });
   if (uploadError) throw uploadError;
 
   const publicUrl = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;

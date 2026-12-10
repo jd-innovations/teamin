@@ -132,6 +132,9 @@ export default function ListingDetailScreen() {
             >
               <Image
                 source={{ uri: sizedImageUrl(uri, 'large') }}
+                // The browse card already cached the 'thumb' copy: show it at once, then sharpen.
+                placeholder={{ uri: sizedImageUrl(uri, 'thumb') }}
+                placeholderContentFit="cover"
                 style={{ width: imageWidth, aspectRatio: 4 / 3, borderRadius: theme.radius.lg, backgroundColor: theme.color.surface.sunken }}
                 contentFit="cover"
                 transition={150}

@@ -14,7 +14,7 @@ import {
   type SpotMeta,
 } from '@/lib/mock/messages';
 import { preparePhoto } from '@/lib/chatPhoto';
-import { imageTransform } from '@/lib/imageSize';
+import { imageTransform, UPLOAD_CACHE_SECONDS } from '@/lib/imageSize';
 import { useSafety } from '@/lib/safety';
 import { useSession, type SessionUser } from '@/lib/session';
 import { emitUserEvent } from '@/lib/userEvents';
@@ -401,7 +401,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Message
     async uploadPhoto(conversationId, uri, width, height) {
       const photo = await preparePhoto(uri, width, height);
       const path = `${conversationId}/${newClientId()}.${photo.ext}`;
-      const { error } = await client.storage.from('chat-images').upload(path, photo.body, { contentType: photo.contentType, upsert: false });
+      const { error } = await client.storage.from('chat-images').upload(path, photo.body, { contentType: photo.contentType, upsert: false, cacheControl: UPLOAD_CACHE_SECONDS });
       if (error) throw error;
       return { path, width: photo.width, height: photo.height };
     },

@@ -53,3 +53,9 @@ export function sizedImageUrl(url: string | null | undefined, size: ImageSize): 
   if (!url) return url;
   return sizedImageUrlFor(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', url, size);
 }
+
+/**
+ * Cache-Control max-age (seconds) for uploaded photos. Every upload is a new file name and files are never
+ * overwritten, so a year is safe; it lets the CDN keep resized copies instead of making them again every hour.
+ */
+export const UPLOAD_CACHE_SECONDS = '31536000';

@@ -17,6 +17,7 @@ import { useSession, type SessionUser } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { moderationErrorText } from '@/lib/moderation';
 import { lessonPriceText, type LessonDetails, type LessonFormat, type LessonLevel, type LessonMode, type LessonPriceUnit, type ListingKind } from '@/lib/lessons';
+import { UPLOAD_CACHE_SECONDS } from '@/lib/imageSize';
 
 export type { Listing, ListingCategory, ListingCondition, ListingStatus };
 export type { LessonDetails, ListingKind };
@@ -411,7 +412,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
         const uri = input.imageUris[i]!;
         const image = await readUploadImage(uri, UPLOAD_MAX_SIDE.listing);
         const path = `${user.id}/${listingId}/${i}-${Date.now().toString(36)}.${image.ext}`;
-        const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
+        const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false, cacheControl: UPLOAD_CACHE_SECONDS });
         if (upErr) throw upErr;
         const { error: imgErr } = await client.from('listing_images').insert({ listing_id: listingId, storage_path: path, position: i });
         if (imgErr) throw imgErr;
@@ -459,7 +460,7 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): Listing
         onProgress?.(i, added.length);
         const image = await readUploadImage(added[i]!.uri, UPLOAD_MAX_SIDE.listing);
         const path = `${user.id}/${id}/${position}-${Date.now().toString(36)}.${image.ext}`;
-        const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false });
+        const { error: upErr } = await client.storage.from(BUCKET).upload(path, image.body, { contentType: image.contentType, upsert: false, cacheControl: UPLOAD_CACHE_SECONDS });
         if (upErr) throw upErr;
         const { error: imgErr } = await client.from('listing_images').insert({ listing_id: id, storage_path: path, position });
         if (imgErr) throw imgErr;

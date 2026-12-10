@@ -536,6 +536,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   Web redraws through a canvas to JPEG (drops EXIF, falls back to the original bytes if the browser can't decode
   it). iOS (build 1.0.4+) scales down and re-encodes to JPEG with expo-image-manipulator, which drops EXIF; older
   builds or undecodable files upload the picker's file as-is. Chat photos keep `lib/chatPhoto`.
+- Uploads set `cacheControl: UPLOAD_CACHE_SECONDS` (1 year; file names are never reused) so the CDN keeps resized
+  copies. Files uploaded before 2026-12-10 keep max-age=3600: Storage serves the header stored with the file, and editing
+  `storage.objects.metadata` doesn't change it. The listing screen shows the card's cached 'thumb' as a placeholder.
 - Full-screen viewing: `components/PhotoViewer` (chat photos, listing photos). iOS (`PhotoViewer.ios.tsx`) zooms with
   UIScrollView's own `maximumZoomScale` (no gesture library, no native build) plus double-tap via
   `scrollResponderZoomTo`; web (`PhotoViewer.tsx`) uses DOM pointer events for pinch, wheel, double-tap, drag and
