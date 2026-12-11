@@ -331,7 +331,7 @@ export const lightColors: SemanticColors = {
   qr: { foreground: gray[1000], background: gray[0] },
   photoViewer: 'rgba(0, 0, 0, 0.96)',
   photoScrim:
-    'linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.5) 45%, rgba(255, 255, 255, 0.3) 62%, rgba(255, 255, 255, 0) 74%, rgba(0, 0, 0, 0) 82%, rgba(0, 0, 0, 0.35) 100%)',
+    'linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.5) 74%, rgba(255, 255, 255, 0) 88%, rgba(0, 0, 0, 0.3) 100%)',
 };
 
 export const darkColors: SemanticColors = {

@@ -202,7 +202,10 @@ function SignInSteps() {
 
   if (step === 'start') {
     return (
-      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[9] }}>
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[7] }}>
+        {/* Equal growing space above the form and above the footer centers the form on the screen; on a short
+            screen both shrink to nothing and it starts at the top. */}
+        <View style={{ flexGrow: 1 }} />
         {invitedTo ? (
           <InvitePreviewCard
             name={invitedTo.name}
