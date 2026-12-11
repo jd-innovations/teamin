@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Modal, Platform, Pressable, View } from 'react-native';
 
 import type { Message } from '@/lib/messages';
@@ -6,6 +6,7 @@ import { REACTION_CHOICES } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
+import { MessageMenuProvider } from './messageMenuContext';
 
 export interface MessageMenuAction {
   key: 'react' | 'copy' | 'report' | 'block' | 'delete';
@@ -28,6 +29,7 @@ export interface MessageMenuProps {
 export function MessageMenu({ actions, onAction, children }: MessageMenuProps) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
+  const openMenu = useCallback(() => setOpen(true), []);
 
   const webProps =
     Platform.OS === 'web'
@@ -46,9 +48,11 @@ export function MessageMenu({ actions, onAction, children }: MessageMenuProps) {
 
   return (
     <>
-      <Pressable onLongPress={() => setOpen(true)} delayLongPress={300} accessibilityHint="Long press for options" {...webProps}>
-        {children}
-      </Pressable>
+      <MessageMenuProvider value={openMenu}>
+        <Pressable onLongPress={openMenu} delayLongPress={300} accessibilityHint="Long press for options" {...webProps}>
+          {children}
+        </Pressable>
+      </MessageMenuProvider>
       {/* No animation: react-native-web keeps an animated Modal mounted until animationend, which some embedded browsers never fire. */}
       <Modal visible={open} transparent animationType="none" onRequestClose={() => setOpen(false)}>
         <Pressable

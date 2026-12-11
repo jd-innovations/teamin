@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useMessages } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
+import { useOpenMessageMenu } from './messageMenuContext';
+
 export interface ChatPhotoProps {
   /** Storage path in the private chat-images bucket, once uploaded. */
   path?: string;
@@ -24,6 +26,7 @@ export interface ChatPhotoProps {
 export function ChatPhoto({ path, localUri, width, height, onPress }: ChatPhotoProps) {
   const theme = useTheme();
   const { photoUrl } = useMessages();
+  const openMenu = useOpenMessageMenu();
   const [remote, setRemote] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -47,6 +50,8 @@ export function ChatPhoto({ path, localUri, width, height, onPress }: ChatPhotoP
       accessibilityLabel="Photo"
       disabled={!uri || !onPress}
       onPress={() => uri && onPress?.(uri, path)}
+      onLongPress={openMenu ?? undefined}
+      delayLongPress={300}
       style={{
         width: theme.space[11] * 4,
         maxWidth: '100%',

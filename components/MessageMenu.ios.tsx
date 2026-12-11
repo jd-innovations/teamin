@@ -6,6 +6,7 @@ import { REACTION_CHOICES } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
 import type { MessageMenuProps } from './MessageMenu';
+import { MessageMenuProvider } from './messageMenuContext';
 
 /**
  * iOS: long-press opens the native action sheet (UIAlertController). Same
@@ -41,8 +42,10 @@ export function MessageMenu({ actions, onAction, children }: MessageMenuProps) {
   }
 
   return (
-    <Pressable onLongPress={open} delayLongPress={300} accessibilityHint="Long press for options">
-      {children}
-    </Pressable>
+    <MessageMenuProvider value={open}>
+      <Pressable onLongPress={open} delayLongPress={300} accessibilityHint="Long press for options">
+        {children}
+      </Pressable>
+    </MessageMenuProvider>
   );
 }
