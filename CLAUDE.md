@@ -209,6 +209,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 
 - `push_tokens` stores Expo push tokens per user/device. `lib/push.ts` registers on iOS when
   `extra.eas.projectId` is set in app.json (fill it in after `eas init`); web is a no-op.
+  Registration goes through `register_push_token()` (SECURITY DEFINER), which moves a token to whoever is signed in;
+  a direct upsert is refused by RLS when another account on the phone had the token. Sign-out deletes the phone's row
+  first (`unregisterPushOnSignOut`). `lib/supabase.ts` starts/stops token auto-refresh with AppState on native.
 - Database triggers (`messages`, `group_members`, `wallet_redemptions`) call `app.notify()`, which
   POSTs through pg_net to the `notify` edge function (`supabase/functions/notify`). The function
   runs with the service role, resolves recipients, and calls Expo's push API. Verified end to end:

@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 
 import { NATIVE_AUTH_REDIRECT, googleSignInAvailable } from '@/lib/googleSignIn';
 import { codeErrorText, newPasswordErrorText, signInErrorText } from '@/lib/passwordRules';
+import { unregisterPushOnSignOut } from '@/lib/push';
 import { createSetupAuthClient, supabase } from '@/lib/supabase';
 import { TERMS_VERSION } from '@/lib/terms';
 
@@ -339,6 +340,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
+    await unregisterPushOnSignOut();
     await supabase.auth.signOut();
   }, []);
 

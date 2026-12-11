@@ -13,7 +13,10 @@ import { supabase } from '@/lib/supabase';
  * once `eas init` has run; without it registration is skipped silently.
  */
 
-export async function registerForPush(userId: string): Promise<string | null> {
+/** The token this phone registered for the signed-in account, so sign-out can remove it. */
+let registeredToken: string | null = null;
+
+export async function registerForPush(): Promise<string | null> {
   if (Platform.OS === 'web' || !supabase) return null;
 
   const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
@@ -24,16 +27,23 @@ export async function registerForPush(userId: string): Promise<string | null> {
   if (status !== 'granted') return null;
 
   const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
-  const { error } = await supabase
-    .from('push_tokens')
-    .upsert({ token, user_id: userId, platform: Platform.OS, updated_at: new Date().toISOString() }, { onConflict: 'token' });
+  // The server moves the token to whoever is signed in now, even if another account on this phone had it.
+  const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: Platform.OS });
   if (error) return null;
+  registeredToken = token;
   return token;
 }
 
 export async function unregisterPush(token: string): Promise<void> {
   if (!supabase) return;
   await supabase.from('push_tokens').delete().eq('token', token);
+  if (registeredToken === token) registeredToken = null;
+}
+
+/** Called before signing out, while the session can still delete its own row: stops this phone getting that account's pushes. */
+export async function unregisterPushOnSignOut(): Promise<void> {
+  if (!registeredToken) return;
+  await unregisterPush(registeredToken).catch(() => undefined);
 }
 
 /** Route carried in a notification's data, or null. */

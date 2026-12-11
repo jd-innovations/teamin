@@ -608,6 +608,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!user.id) return;
     repository.loadFavoriteIds(user).then(setFavoriteIds).catch(() => undefined);
   }, [user]);
 

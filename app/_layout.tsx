@@ -121,7 +121,7 @@ function ThemedNavigator() {
     if (Platform.OS === 'web' || !isSignedIn || !user.id || !pushPref.isReady) return;
 
     if (pushPref.enabled) {
-      void registerForPush(user.id).then((token) => {
+      void registerForPush().then((token) => {
         pushToken.current = token;
       });
     } else if (pushToken.current) {

@@ -3,7 +3,8 @@ import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import {
   ActionMenu,
@@ -545,7 +546,7 @@ function CoverHeader({
   return (
     <View style={{ height: coverHeight, backgroundColor: theme.color.surface.inverse }}>
       {group.coverImageUrl ? (
-        <Image source={{ uri: sizedImageUrl(group.coverImageUrl, 'large') }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={{ uri: sizedImageUrl(group.coverImageUrl, 'large') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
       ) : null}
 
       <Pressable

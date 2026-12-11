@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { storage } from '@/lib/storage';
 
@@ -34,6 +34,17 @@ export const supabase: SupabaseClient | null =
     : null;
 
 export const isSupabaseConfigured = supabase !== null;
+
+// On the phone, timers stop while the app is in the background, so the sign-in token isn't renewed there. Renew it
+// as soon as the app is back, before screens reload; otherwise the first requests after an hour away are refused.
+// The browser handles this itself.
+if (supabase && Platform.OS !== 'web') {
+  if (AppState.currentState === 'active') void supabase.auth.startAutoRefresh();
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void supabase.auth.startAutoRefresh();
+    else void supabase.auth.stopAutoRefresh();
+  });
+}
 
 /**
  * A short-lived auth client that keeps its session in memory only. Used to check an emailed code and set a

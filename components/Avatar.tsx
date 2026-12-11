@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, View } from 'react-native';
+import { Image } from 'expo-image';
+import { View } from 'react-native';
 
 import { sizedImageUrl } from '@/lib/imageSize';
 import { useTheme } from '@/theme';
@@ -32,6 +33,9 @@ export function Avatar({ name, uri, size = 'md' }: AvatarProps) {
         source={{ uri: sizedImageUrl(uri, 'avatar') }}
         accessibilityLabel={name}
         style={{ width: dimension, height: dimension, borderRadius: theme.radius.full }}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        recyclingKey={uri}
       />
     );
   }
