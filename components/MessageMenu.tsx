@@ -1,12 +1,11 @@
-import React, { useCallback, useState } from 'react';
-import { Modal, Platform, Pressable, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, View, type LayoutRectangle } from 'react-native';
 
+import { haptics } from '@/lib/haptics';
 import type { Message } from '@/lib/messages';
-import { REACTION_CHOICES } from '@/lib/messages';
-import { useTheme } from '@/theme';
 
-import { AppText } from './AppText';
-import { MessageMenuProvider } from './messageMenuContext';
+import { MessageMenuProvider, type MessageMenuControls } from './messageMenuContext';
+import { ReactionMenu } from './ReactionMenu';
 
 export interface MessageMenuAction {
   key: 'react' | 'copy' | 'report' | 'block' | 'delete';
@@ -18,102 +17,106 @@ export interface MessageMenuProps {
   message: Message;
   actions: MessageMenuAction[];
   onAction: (key: MessageMenuAction['key'], emoji?: string) => void;
+  /** Emoji you already reacted with (outlined in the bar). */
+  myReactions?: string[];
+  /** Which side the menu lines up with: right for your own messages. */
+  align?: 'left' | 'right';
   children: React.ReactElement;
 }
 
+/** Two taps closer together than this are a double-tap (❤️). */
+const DOUBLE_TAP_MS = 280;
+const DOUBLE_TAP_EMOJI = '❤️';
+
 /**
- * Web / default: right-click (or long-press) opens a small popover with the
- * reaction row and the same actions the native iOS menu offers. iOS uses
- * MessageMenu.ios.tsx. The wrapped child is the message bubble.
+ * Wraps a chat message. Long-press (or right-click on web) opens ReactionMenu with the emoji bar and the other
+ * actions; double-tap toggles ❤️. Pressables inside the bubble (a chat photo) take the touch themselves, so they
+ * reach these through messageMenuContext.
  */
-export function MessageMenu({ actions, onAction, children }: MessageMenuProps) {
-  const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  const openMenu = useCallback(() => setOpen(true), []);
+export function MessageMenu({ actions, onAction, myReactions = [], align = 'left', children }: MessageMenuProps) {
+  const ref = useRef<View>(null);
+  const [anchor, setAnchor] = useState<LayoutRectangle | null>(null);
+  const lastTap = useRef(0);
+  const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (pendingTap.current) clearTimeout(pendingTap.current);
+  }, []);
+
+  const open = useCallback(() => {
+    haptics.press();
+    ref.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+  }, []);
+
+  const tap = useCallback(
+    (single?: () => void) => {
+      const now = Date.now();
+      if (now - lastTap.current < DOUBLE_TAP_MS) {
+        lastTap.current = 0;
+        if (pendingTap.current) clearTimeout(pendingTap.current);
+        pendingTap.current = null;
+        onAction('react', DOUBLE_TAP_EMOJI);
+        return;
+      }
+      lastTap.current = now;
+      if (single) {
+        if (pendingTap.current) clearTimeout(pendingTap.current);
+        pendingTap.current = setTimeout(() => {
+          pendingTap.current = null;
+          single();
+        }, DOUBLE_TAP_MS);
+      }
+    },
+    [onAction],
+  );
+
+  const controls = useMemo<MessageMenuControls>(() => ({ open, tap }), [open, tap]);
+  const close = () => setAnchor(null);
 
   const webProps =
     Platform.OS === 'web'
       ? {
           onContextMenu: (e: { preventDefault: () => void }) => {
             e.preventDefault();
-            setOpen(true);
+            open();
           },
         }
       : {};
 
-  function pick(key: MessageMenuAction['key'], emoji?: string) {
-    setOpen(false);
-    onAction(key, emoji);
-  }
-
   return (
     <>
-      <MessageMenuProvider value={openMenu}>
-        <Pressable onLongPress={openMenu} delayLongPress={300} accessibilityHint="Long press for options" {...webProps}>
-          {children}
-        </Pressable>
-      </MessageMenuProvider>
-      {/* No animation: react-native-web keeps an animated Modal mounted until animationend, which some embedded browsers never fire. */}
-      <Modal visible={open} transparent animationType="none" onRequestClose={() => setOpen(false)}>
-        <Pressable
-          accessibilityLabel="Close menu"
-          onPress={() => setOpen(false)}
-          style={{ flex: 1, backgroundColor: theme.color.overlay, justifyContent: 'center', alignItems: 'center', padding: theme.space[6] }}
-        >
-          <View
-            accessibilityRole="menu"
-            style={{
-              width: '100%',
-              maxWidth: theme.layout.contentMaxWidth / 2,
-              backgroundColor: theme.color.surface.elevated,
-              borderRadius: theme.radius.lg,
-              borderWidth: theme.borderWidth.thin,
-              borderColor: theme.color.border.default,
-              overflow: 'hidden',
-            }}
+      <MessageMenuProvider value={controls}>
+        <View ref={ref} collapsable={false}>
+          <Pressable
+            onPress={() => tap()}
+            onLongPress={open}
+            delayLongPress={300}
+            accessibilityHint="Long press for reactions and options. Double tap to like."
+            accessibilityActions={[{ name: 'longpress', label: 'Reactions and options' }]}
+            onAccessibilityAction={(e) => e.nativeEvent.actionName === 'longpress' && open()}
+            {...webProps}
           >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: theme.space[4], borderBottomWidth: theme.borderWidth.thin, borderBottomColor: theme.color.border.subtle }}>
-              {REACTION_CHOICES.map((emoji) => (
-                <Pressable
-                  key={emoji}
-                  accessibilityRole="menuitem"
-                  accessibilityLabel={`React ${emoji}`}
-                  onPress={() => pick('react', emoji)}
-                  style={({ pressed }) => ({
-                    width: theme.layout.minTouchTarget,
-                    height: theme.layout.minTouchTarget,
-                    borderRadius: theme.radius.full,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.action.ghost.background,
-                  })}
-                >
-                  <AppText variant="heading">{emoji}</AppText>
-                </Pressable>
-              ))}
-            </View>
-            {actions
-              .filter((a) => a.key !== 'react')
-              .map((action, index, arr) => (
-                <Pressable
-                  key={action.key}
-                  accessibilityRole="menuitem"
-                  onPress={() => pick(action.key)}
-                  style={({ pressed }) => ({
-                    paddingHorizontal: theme.space[5],
-                    minHeight: theme.layout.minTouchTarget,
-                    justifyContent: 'center',
-                    backgroundColor: pressed ? theme.color.action.ghost.backgroundPressed : theme.color.action.ghost.background,
-                    borderBottomWidth: index < arr.length - 1 ? theme.borderWidth.thin : 0,
-                    borderBottomColor: theme.color.border.subtle,
-                  })}
-                >
-                  <AppText variant={action.destructive ? 'bodyStrong' : 'body'}>{action.label}</AppText>
-                </Pressable>
-              ))}
-          </View>
-        </Pressable>
-      </Modal>
+            {children}
+          </Pressable>
+        </View>
+      </MessageMenuProvider>
+      <ReactionMenu
+        visible={anchor !== null}
+        anchor={anchor}
+        align={align}
+        preview={children}
+        selected={myReactions}
+        actions={actions.filter((a) => a.key !== 'react')}
+        onReact={(emoji) => {
+          close();
+          onAction('react', emoji);
+        }}
+        onAction={(key) => {
+          close();
+          onAction(key as MessageMenuAction['key']);
+        }}
+        onClose={close}
+      />
     </>
   );
 }

@@ -165,6 +165,39 @@ export async function deleteAnnouncement(id: string): Promise<void> {
   if (error) throw error;
 }
 
+// Announcement reactions (docs/reactions-design.md) -------------------------------------------
+
+export interface AnnouncementReaction {
+  announcementId: string;
+  userId: string;
+  emoji: string;
+}
+
+export async function loadAnnouncementReactions(announcementIds: string[]): Promise<AnnouncementReaction[]> {
+  if (announcementIds.length === 0) return [];
+  const { data, error } = await client()
+    .from('announcement_reactions')
+    .select('announcement_id, user_id, emoji, created_at')
+    .in('announcement_id', announcementIds)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return ((data as { announcement_id: string; user_id: string; emoji: string }[]) ?? []).map((r) => ({
+    announcementId: r.announcement_id,
+    userId: r.user_id,
+    emoji: r.emoji,
+  }));
+}
+
+/** Adds or removes your own reaction. The server fills in who you are. */
+export async function setAnnouncementReaction(announcementId: string, userId: string, emoji: string, add: boolean): Promise<void> {
+  const table = client().from('announcement_reactions');
+  const { error } = add
+    ? await table.insert({ announcement_id: announcementId, emoji })
+    : await table.delete().eq('announcement_id', announcementId).eq('user_id', userId).eq('emoji', emoji);
+  // 23505: already there (a second device or a double tap), which is what we wanted.
+  if (error && error.code !== '23505') throw error;
+}
+
 // Group files ----------------------------------------------------------------------------------
 
 export interface GroupFile {

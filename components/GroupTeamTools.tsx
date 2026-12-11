@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, View, type LayoutRectangle } from 'react-native';
 
 import { formatEventDate } from '@/lib/format';
 import type { GroupMember } from '@/lib/groups';
@@ -18,13 +18,16 @@ import {
   fileUploadErrorText,
   formatBytes,
   groupFileUrl,
+  loadAnnouncementReactions,
   loadAnnouncements,
   loadGameResults,
   loadGroupFiles,
   postAnnouncement,
+  setAnnouncementReaction,
   teamToolsErrorText,
   uploadGroupFile,
   type Announcement,
+  type AnnouncementReaction,
   type GameResultRow,
   type GroupFile,
 } from '@/lib/teamTools';
@@ -34,6 +37,8 @@ import { ActionMenu } from './ActionMenu';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
+import { ReactionChips, ReactionsWhoSheet } from './ReactionChips';
+import { ReactionMenu, type ReactionMenuAction } from './ReactionMenu';
 import { ReportSheet } from './ReportSheet';
 import { Sheet } from './Sheet';
 import { TextField } from './TextField';
@@ -77,6 +82,11 @@ export function GroupAnnouncements({
 }) {
   const theme = useTheme();
   const [items, setItems] = useState<Announcement[] | null>(null);
+  const [reactions, setReactions] = useState<AnnouncementReaction[]>([]);
+  // Long-press menu on the pinned announcement (emoji bar + Report / Remove), and the "who reacted" sheet.
+  const cardRef = useRef<View>(null);
+  const [menuAnchor, setMenuAnchor] = useState<LayoutRectangle | null>(null);
+  const [whoFor, setWhoFor] = useState<string | null>(null);
   const [composing, setComposing] = useState(startComposing && canPost);
   const [showAll, setShowAll] = useState(false);
   // Members who can't post can report an announcement; managers remove them instead.
@@ -90,11 +100,32 @@ export function GroupAnnouncements({
 
   const load = useCallback(async () => {
     try {
-      setItems(await loadAnnouncements(groupId));
+      const list = await loadAnnouncements(groupId);
+      setItems(list);
+      setReactions(await loadAnnouncementReactions(list.map((a) => a.id)).catch(() => []));
     } catch {
       setItems([]);
     }
   }, [groupId]);
+
+  async function toggleReaction(announcementId: string, emoji: string) {
+    haptics.tap();
+    const mine = (r: AnnouncementReaction) => r.announcementId === announcementId && r.userId === myId && r.emoji === emoji;
+    const add = !reactions.some(mine);
+    // Optimistic; put it back if the server refuses.
+    setReactions((prev) => (add ? [...prev, { announcementId, userId: myId, emoji }] : prev.filter((r) => !mine(r))));
+    try {
+      await setAnnouncementReaction(announcementId, myId, emoji, add);
+    } catch (e) {
+      setReactions((prev) => (add ? prev.filter((r) => !mine(r)) : [...prev, { announcementId, userId: myId, emoji }]));
+      setError(teamToolsErrorText(e));
+    }
+  }
+
+  function openMenu() {
+    haptics.press();
+    cardRef.current?.measureInWindow((x, y, width, height) => setMenuAnchor({ x, y, width, height }));
+  }
 
   useEffect(() => {
     void load();
@@ -130,6 +161,27 @@ export function GroupAnnouncements({
     }
   }
 
+  function announcementHead(a: Announcement) {
+    return (
+      <>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+          <Ionicons name="megaphone-outline" size={theme.space[5]} color={theme.color.icon.secondary} />
+          <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
+            {`${nameOf(members, a.authorId)} · ${timeAgo(a.createdAt)}`}
+          </AppText>
+        </View>
+        <AppText>{a.body}</AppText>
+      </>
+    );
+  }
+
+  function menuActions(a: Announcement): ReactionMenuAction[] {
+    const list: ReactionMenuAction[] = [];
+    if (canReport && a.authorId !== myId) list.push({ key: 'report', label: 'Report', destructive: true });
+    if (canPost) list.push({ key: 'remove', label: 'Remove', destructive: true });
+    return list;
+  }
+
   if (items === null) return null;
   if (items.length === 0 && !canPost) return null;
   const latest = items[0];
@@ -138,21 +190,33 @@ export function GroupAnnouncements({
     <View style={{ gap: theme.space[3] }}>
       <SectionTitle>Announcements</SectionTitle>
       {latest ? (
-        <Card style={{ gap: theme.space[2], borderLeftWidth: theme.borderWidth.thick, borderLeftColor: theme.color.border.strong }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-            <Ionicons name="megaphone-outline" size={theme.space[5]} color={theme.color.icon.secondary} />
-            <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
-              {`${nameOf(members, latest.authorId)} · ${timeAgo(latest.createdAt)}`}
-            </AppText>
-          </View>
-          <AppText>{latest.body}</AppText>
-          {canReport && latest.authorId !== myId ? (
-            <Button label="Report" variant="ghost" size="sm" onPress={() => setReporting(latest)} />
-          ) : null}
-          {items.length > 1 ? (
-            <Button label={`See all ${items.length}`} variant="ghost" size="sm" onPress={() => setShowAll(true)} />
-          ) : null}
-        </Card>
+        <View ref={cardRef} collapsable={false}>
+          <Card style={{ gap: theme.space[2], borderLeftWidth: theme.borderWidth.thick, borderLeftColor: theme.color.border.strong }}>
+            <Pressable
+              onLongPress={openMenu}
+              delayLongPress={300}
+              accessibilityHint="Long press to react"
+              accessibilityActions={[{ name: 'longpress', label: 'React' }]}
+              onAccessibilityAction={(e) => e.nativeEvent.actionName === 'longpress' && openMenu()}
+              style={{ gap: theme.space[2] }}
+            >
+              {announcementHead(latest)}
+            </Pressable>
+            <ReactionChips
+              reactions={reactions.filter((r) => r.announcementId === latest.id)}
+              myId={myId}
+              onToggle={(emoji) => void toggleReaction(latest.id, emoji)}
+              onAdd={openMenu}
+              onShowWho={() => setWhoFor(latest.id)}
+            />
+            {canReport && latest.authorId !== myId ? (
+              <Button label="Report" variant="ghost" size="sm" onPress={() => setReporting(latest)} />
+            ) : null}
+            {items.length > 1 ? (
+              <Button label={`See all ${items.length}`} variant="ghost" size="sm" onPress={() => setShowAll(true)} />
+            ) : null}
+          </Card>
+        </View>
       ) : (
         <Card>
           <AppText color="secondary">Post updates everyone should see. Members get a notification even if they muted the chat.</AppText>
@@ -203,6 +267,11 @@ export function GroupAnnouncements({
           <View key={a.id} style={{ gap: theme.space[1], paddingBottom: theme.space[3], borderBottomWidth: theme.borderWidth.thin, borderBottomColor: theme.color.border.subtle }}>
             <AppText variant="caption" color="secondary">{`${nameOf(members, a.authorId)} · ${timeAgo(a.createdAt)}`}</AppText>
             <AppText>{a.body}</AppText>
+            <ReactionChips
+              reactions={reactions.filter((r) => r.announcementId === a.id)}
+              myId={myId}
+              onToggle={(emoji) => void toggleReaction(a.id, emoji)}
+            />
             {canPost ? <Button label="Remove" variant="ghost" size="sm" onPress={() => void remove(a.id)} /> : null}
             {canReport && a.authorId !== myId ? (
               <Button
@@ -219,6 +288,40 @@ export function GroupAnnouncements({
         ))}
         <Button label="Close" variant="ghost" onPress={() => setShowAll(false)} />
       </Sheet>
+
+      {latest ? (
+        <ReactionMenu
+          visible={menuAnchor !== null}
+          anchor={menuAnchor}
+          align="left"
+          preview={
+            <Card style={{ gap: theme.space[2], borderLeftWidth: theme.borderWidth.thick, borderLeftColor: theme.color.border.strong }}>
+              {announcementHead(latest)}
+              <ReactionChips reactions={reactions.filter((r) => r.announcementId === latest.id)} myId={myId} onToggle={() => undefined} />
+            </Card>
+          }
+          selected={reactions.filter((r) => r.announcementId === latest.id && r.userId === myId).map((r) => r.emoji)}
+          actions={menuActions(latest)}
+          onReact={(emoji) => {
+            setMenuAnchor(null);
+            void toggleReaction(latest.id, emoji);
+          }}
+          onAction={(key) => {
+            setMenuAnchor(null);
+            if (key === 'report') setReporting(latest);
+            if (key === 'remove') void remove(latest.id);
+          }}
+          onClose={() => setMenuAnchor(null)}
+        />
+      ) : null}
+      <ReactionsWhoSheet
+        visible={whoFor !== null}
+        reactions={reactions.filter((r) => r.announcementId === whoFor)}
+        myId={myId}
+        nameOf={(id) => nameOf(members, id)}
+        avatarOf={(id) => members.find((m) => m.userId === id)?.avatarUrl ?? null}
+        onClose={() => setWhoFor(null)}
+      />
 
       <ReportSheet
         visible={reporting !== null}

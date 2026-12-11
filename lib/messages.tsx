@@ -38,7 +38,8 @@ export type { Conversation, Message, MessageKind, Offer, Reaction, SpotMeta };
  * same client id, so a retry never creates a duplicate.
  */
 
-export const REACTION_CHOICES = ['👍', '🙌', '❤️', '😂', '👀'] as const;
+/** Must match the check constraint on announcement_reactions.emoji. */
+export const REACTION_CHOICES = ['👍', '❤️', '😂', '🙌', '🔥', '👀'] as const;
 
 const PAGE = 50;
 const POLL_MS = 5_000;

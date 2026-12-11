@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useMessages } from '@/lib/messages';
 import { useTheme } from '@/theme';
 
-import { useOpenMessageMenu } from './messageMenuContext';
+import { useMessageMenu } from './messageMenuContext';
 
 export interface ChatPhotoProps {
   /** Storage path in the private chat-images bucket, once uploaded. */
@@ -26,7 +26,7 @@ export interface ChatPhotoProps {
 export function ChatPhoto({ path, localUri, width, height, onPress }: ChatPhotoProps) {
   const theme = useTheme();
   const { photoUrl } = useMessages();
-  const openMenu = useOpenMessageMenu();
+  const menu = useMessageMenu();
   const [remote, setRemote] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -49,8 +49,13 @@ export function ChatPhoto({ path, localUri, width, height, onPress }: ChatPhotoP
       accessibilityRole={uri && onPress ? 'imagebutton' : 'image'}
       accessibilityLabel="Photo"
       disabled={!uri || !onPress}
-      onPress={() => uri && onPress?.(uri, path)}
-      onLongPress={openMenu ?? undefined}
+      onPress={() => {
+        if (!uri) return;
+        // Inside a message: wait out a possible double-tap (❤️) before opening.
+        if (menu) menu.tap(() => onPress?.(uri, path));
+        else onPress?.(uri, path);
+      }}
+      onLongPress={menu?.open}
       delayLongPress={300}
       style={{
         width: theme.space[11] * 4,

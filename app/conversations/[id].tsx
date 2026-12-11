@@ -293,7 +293,13 @@ export default function ConversationScreen() {
                   />
                 ) : (
                   <View>
-                    <MessageMenu message={r.message!} actions={actionsFor(r.message!)} onAction={(key, emoji) => void onAction(r.message!, key, emoji)}>
+                    <MessageMenu
+                      message={r.message!}
+                      actions={actionsFor(r.message!)}
+                      align={r.message!.senderId === user.id ? 'right' : 'left'}
+                      myReactions={reactions.filter((x) => x.messageId === r.message!.id && x.userId === user.id).map((x) => x.emoji)}
+                      onAction={(key, emoji) => void onAction(r.message!, key, emoji)}
+                    >
                       <View style={{ opacity: r.message!.status === 'sending' ? theme.opacity.pressed : 1 }}>
                         <MessageBubble
                           message={r.message!}

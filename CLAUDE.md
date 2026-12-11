@@ -144,9 +144,15 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   when one arrives. No payments: the accepted banner says to pay in person.
 - Only text / image / spot messages count toward the 30-a-minute limit; server lines never fail a
   seller's listing update.
-- Context menu: `components/MessageMenu.tsx` is the web/default popover (right-click or long-press);
-  `MessageMenu.ios.tsx` uses the native ActionSheetIOS. Same actions on both: react, copy, report
-  (others' messages) or delete (own). Reporting is only reachable from that menu, per the PRD.
+- Context menu: `components/MessageMenu.tsx` (one file for iOS and web) opens `components/ReactionMenu` on long-press or
+  right-click: dimmed screen, a copy of the message in place, emoji bar above (`REACTION_CHOICES`: 👍 ❤️ 😂 🙌 🔥 👀), and
+  copy, report / block (others') or delete (own) below. Double-tap toggles ❤️. Pressables inside a bubble (`ChatPhoto`)
+  reach the menu through `messageMenuContext` (`open`, `tap`), since they take the touch. Reporting is only reachable from
+  that menu, per the PRD. Design: `docs/reactions-design.md`.
+- Announcement reactions: `announcement_reactions` (team members read, own rows only, emoji limited to the six choices by
+  a check constraint, so `REACTION_CHOICES` and the constraint must change together). `components/ReactionChips`
+  (chips, ☺︎+ opens the bar, long-press a chip for `ReactionsWhoSheet`) under the pinned announcement in
+  `GroupTeamTools`. No push or Activity for reactions.
 - react-native-web `Modal` with `animationType` other than "none" can stay mounted in embedded
   browsers that never fire animationend; keep app modals on "none".
 
