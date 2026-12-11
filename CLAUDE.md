@@ -29,7 +29,7 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   light, dark dim dark); iOS draws it with RN's `experimental_backgroundImage`, web with `backgroundImage`. Pinned to the
   bottom on phones, centered in wide windows. The footer link is `onOverlay` white on the darkened bottom.
   The photo drifts (scale 1 → `motion.backdropZoom` over `motion.backdropDrift`, looped; one backdrop wraps all steps
-  so it never restarts) and `Logo shine` sweeps an orange glint (`teamin-wordmark-shine.svg`) once; both skip with Reduce Motion.
+  so it never restarts) and `Logo shine` sweeps an orange glint (`teamin-wordmark-shine.svg`), repeating 1 s after each sweep (`shineEvery`); both skip with Reduce Motion.
 
 ## Layout
 

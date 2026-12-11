@@ -130,7 +130,7 @@ export const motion = {
   /** Sign-in photo: one slow zoom in (or back out), looped both ways. */
   backdropDrift: 20000,
   /** How far the sign-in photo zooms in (scale). */
-  backdropZoom: 1.08,
+  backdropZoom: 1.15,
   /** Drag a sheet down this far (or flick it) to close it. */
   dragToClose: 96,
   /** Web: a new page fades in while rising this far. */

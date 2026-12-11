@@ -26,9 +26,10 @@ const DELAY = 450;
 
 /**
  * The TeamIn wordmark: black letters in light mode, white in dark mode, orange "!" in both. With `shine`, an orange
- * glint sweeps across it once when it appears (skipped with Reduce Motion).
+ * glint sweeps across it when it appears; with `shineEvery` (ms) it sweeps again after that pause, for as long as the
+ * logo is on screen. Skipped with Reduce Motion.
  */
-export function Logo({ height, shine = false }: { height?: number; shine?: boolean }) {
+export function Logo({ height, shine = false, shineEvery }: { height?: number; shine?: boolean; shineEvery?: number }) {
   const theme = useTheme();
   const h = height ?? theme.space[8];
   const w = h * ASPECT;
@@ -44,14 +45,21 @@ export function Logo({ height, shine = false }: { height?: number; shine?: boole
       .then((reduce) => {
         if (cancelled) return;
         if (reduce) return setDone(true);
-        anim = Animated.timing(x, { toValue: w + 4, duration: DURATION, delay: DELAY, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        const sweep = Animated.timing(x, { toValue: w + 4, duration: DURATION, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        if (shineEvery) {
+          // The loop puts the band back at the left edge before each sweep.
+          anim = Animated.sequence([Animated.delay(DELAY), Animated.loop(Animated.sequence([sweep, Animated.delay(shineEvery)]))]);
+          anim.start();
+          return;
+        }
+        anim = Animated.sequence([Animated.delay(DELAY), sweep]);
         anim.start(({ finished }) => finished && !cancelled && setDone(true));
       });
     return () => {
       cancelled = true;
       anim?.stop();
     };
-  }, [done, w, x]);
+  }, [done, w, x, shineEvery]);
 
   return (
     <View style={{ width: w, height: h }}>

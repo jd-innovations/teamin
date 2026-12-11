@@ -214,7 +214,7 @@ function SignInSteps() {
         <View style={{ alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[3] }}>
           {invitedTo ? null : (
             <View style={{ marginBottom: theme.space[4] }}>
-              <Logo shine />
+              <Logo shine shineEvery={1000} />
             </View>
           )}
           <AppText variant="title" align="center">
@@ -232,15 +232,14 @@ function SignInSteps() {
           busy={busy === 'apple'}
           disabled={busy !== null}
         />
-        {showGoogle ? (
-          <ProviderButton
-            provider="google"
-            label={signingUp ? 'Sign up with Google' : 'Sign in with Google'}
-            onPress={() => void run('google', signInWithGoogle)}
-            busy={busy === 'google'}
-            disabled={busy !== null}
-          />
-        ) : null}
+        {/* Placeholder until the Google provider is configured: always shown; before then a tap explains it isn't ready. */}
+        <ProviderButton
+          provider="google"
+          label={signingUp ? 'Sign up with Google' : 'Sign in with Google'}
+          onPress={() => (showGoogle ? void run('google', signInWithGoogle) : setError('Google sign-in is coming soon. Use Apple or email for now.'))}
+          busy={busy === 'google'}
+          disabled={busy !== null}
+        />
 
         <Divider label={signingUp ? 'or sign up with email' : 'or sign in with email'} />
         <TextField
