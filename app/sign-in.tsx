@@ -99,6 +99,15 @@ function StepTitle({ title, subtitle }: { title: string; subtitle?: string }) {
  * modes create the account if it doesn't exist; they differ in wording and the optional password step.
  */
 export default function SignInScreen() {
+  // One backdrop around every step, so the photo's slow zoom carries on rather than restarting at each step.
+  return (
+    <PhotoBackdrop source={COURT}>
+      <SignInSteps />
+    </PhotoBackdrop>
+  );
+}
+
+function SignInSteps() {
   const theme = useTheme();
   const router = useRouter();
   const { signInWithApple, signInWithGoogle, sendEmailCode, verifyEmailCode, verifySignUpCode, finishSignUp, signInWithPassword } = useSession();
@@ -192,177 +201,167 @@ export default function SignInScreen() {
 
   if (step === 'start') {
     return (
-      <PhotoBackdrop source={COURT}>
-        <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[9] }}>
-          {invitedTo ? (
-            <InvitePreviewCard
-              name={invitedTo.name}
-              sport={invitedTo.sport}
-              coverUrl={invitedTo.coverUrl}
-              approveMembers={invitedTo.approveMembers}
-              note={`${signingUp ? 'Create your account' : 'Sign in'} and we'll take you straight to it.`}
-            />
-          ) : null}
-          <View style={{ alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[3] }}>
-            {invitedTo ? null : (
-              <View style={{ marginBottom: theme.space[4] }}>
-                <Logo />
-              </View>
-            )}
-            <AppText variant="title" align="center">
-              {signingUp ? 'Create your account' : 'Welcome back'}
-            </AppText>
-            <AppText color="secondary" align="center">
-              {signingUp ? 'Free for players, coaches and parents' : 'Sign in to TeamIn'}
-            </AppText>
-          </View>
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[9] }}>
+        {invitedTo ? (
+          <InvitePreviewCard
+            name={invitedTo.name}
+            sport={invitedTo.sport}
+            coverUrl={invitedTo.coverUrl}
+            approveMembers={invitedTo.approveMembers}
+            note={`${signingUp ? 'Create your account' : 'Sign in'} and we'll take you straight to it.`}
+          />
+        ) : null}
+        <View style={{ alignItems: 'center', gap: theme.space[3], marginBottom: theme.space[3] }}>
+          {invitedTo ? null : (
+            <View style={{ marginBottom: theme.space[4] }}>
+              <Logo shine />
+            </View>
+          )}
+          <AppText variant="title" align="center">
+            {signingUp ? 'Create your account' : 'Welcome back'}
+          </AppText>
+          <AppText color="secondary" align="center">
+            {signingUp ? 'Free for players, coaches and parents' : 'Sign in to TeamIn'}
+          </AppText>
+        </View>
 
+        <ProviderButton
+          provider="apple"
+          label={signingUp ? 'Sign up with Apple' : 'Sign in with Apple'}
+          onPress={() => void run('apple', signInWithApple)}
+          busy={busy === 'apple'}
+          disabled={busy !== null}
+        />
+        {showGoogle ? (
           <ProviderButton
-            provider="apple"
-            label={signingUp ? 'Sign up with Apple' : 'Sign in with Apple'}
-            onPress={() => void run('apple', signInWithApple)}
-            busy={busy === 'apple'}
+            provider="google"
+            label={signingUp ? 'Sign up with Google' : 'Sign in with Google'}
+            onPress={() => void run('google', signInWithGoogle)}
+            busy={busy === 'google'}
             disabled={busy !== null}
           />
-          {showGoogle ? (
-            <ProviderButton
-              provider="google"
-              label={signingUp ? 'Sign up with Google' : 'Sign in with Google'}
-              onPress={() => void run('google', signInWithGoogle)}
-              busy={busy === 'google'}
-              disabled={busy !== null}
-            />
-          ) : null}
+        ) : null}
 
-          <Divider label={signingUp ? 'or sign up with email' : 'or sign in with email'} />
-          <TextField
-            label="Email"
-            placeholder="you@example.com"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            keyboardType="email-address"
-            textContentType="username"
-            returnKeyType="go"
-            onSubmitEditing={() => void sendCode()}
-          />
-          {errorText}
-          <Button label="Continue" onPress={() => void sendCode()} loading={busy === 'email'} disabled={busy !== null || !email.trim()} />
-          <AppText variant="caption" color="secondary" align="center">
-            {`By ${signingUp ? 'signing up' : 'signing in'}, you agree to our `}
-            <AppText variant="caption" accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
-              Terms of Use and Community Guidelines
-            </AppText>
-            {' and '}
-            <AppText variant="caption" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ textDecorationLine: 'underline' }}>
-              Privacy Policy
-            </AppText>
-            . There is no tolerance for objectionable content or abusive users.
+        <Divider label={signingUp ? 'or sign up with email' : 'or sign in with email'} />
+        <TextField
+          label="Email"
+          placeholder="you@example.com"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="username"
+          returnKeyType="go"
+          onSubmitEditing={() => void sendCode()}
+        />
+        {errorText}
+        <Button label="Continue" onPress={() => void sendCode()} loading={busy === 'email'} disabled={busy !== null || !email.trim()} />
+        <AppText variant="caption" color="secondary" align="center">
+          {`By ${signingUp ? 'signing up' : 'signing in'}, you agree to our `}
+          <AppText variant="caption" accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
+            Terms of Use and Community Guidelines
           </AppText>
+          {' and '}
+          <AppText variant="caption" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ textDecorationLine: 'underline' }}>
+            Privacy Policy
+          </AppText>
+          . There is no tolerance for objectionable content or abusive users.
+        </AppText>
 
-          <View style={{ flexGrow: 1 }} />
-          <View
-            style={{
-              paddingTop: theme.space[4],
-              flexDirection: 'row',
-              justifyContent: 'center',
-              alignItems: 'center',
-              flexWrap: 'wrap',
+        <View style={{ flexGrow: 1 }} />
+        <View
+          style={{
+            paddingTop: theme.space[4],
+            flexDirection: 'row',
+            justifyContent: 'center',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
+          <AppText color="onOverlay" style={footerShadow}>
+            {signingUp ? 'Already have an account? ' : 'Don’t have an account? '}
+          </AppText>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={theme.space[3]}
+            onPress={() => {
+              haptics.selection();
+              setError(null);
+              setMode(signingUp ? 'signin' : 'signup');
             }}
           >
-            <AppText color="onOverlay" style={footerShadow}>
-              {signingUp ? 'Already have an account? ' : 'Don’t have an account? '}
+            <AppText variant="bodyStrong" color="onOverlay" style={{ ...footerShadow, textDecorationLine: 'underline' }}>
+              {signingUp ? 'Sign in' : 'Sign up'}
             </AppText>
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={theme.space[3]}
-              onPress={() => {
-                haptics.selection();
-                setError(null);
-                setMode(signingUp ? 'signin' : 'signup');
-              }}
-            >
-              <AppText variant="bodyStrong" color="onOverlay" style={{ ...footerShadow, textDecorationLine: 'underline' }}>
-                {signingUp ? 'Sign in' : 'Sign up'}
-              </AppText>
-            </Pressable>
-          </View>
-        </Screen>
-      </PhotoBackdrop>
+          </Pressable>
+        </View>
+      </Screen>
     );
   }
 
   if (step === 'code') {
     return (
-      <PhotoBackdrop source={COURT}>
-        <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
-          <BackButton onPress={() => go('start')} />
-          <StepTitle title="Check your email" subtitle={`Enter the 6-digit code we sent to ${email.trim()}.`} />
-          <TextField
-            label="Code"
-            placeholder="123456"
-            value={code}
-            onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            textContentType="oneTimeCode"
-            maxLength={10}
-            returnKeyType="done"
-            onSubmitEditing={() => void submitCode()}
-          />
-          {errorText}
-          <Button label="Continue" onPress={() => void submitCode()} loading={busy === 'email'} disabled={busy !== null || code.trim().length < 6} />
-          {signingUp ? null : (
-            <Button label="Use my password instead" variant="secondary" icon="lock-closed-outline" onPress={() => go('password')} disabled={busy !== null} />
-          )}
-          <Button label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'} variant="ghost" onPress={() => void sendCode()} disabled={busy !== null || cooldown > 0} />
-        </Screen>
-      </PhotoBackdrop>
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('start')} />
+        <StepTitle title="Check your email" subtitle={`Enter the 6-digit code we sent to ${email.trim()}.`} />
+        <TextField
+          label="Code"
+          placeholder="123456"
+          value={code}
+          onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          maxLength={10}
+          returnKeyType="done"
+          onSubmitEditing={() => void submitCode()}
+        />
+        {errorText}
+        <Button label="Continue" onPress={() => void submitCode()} loading={busy === 'email'} disabled={busy !== null || code.trim().length < 6} />
+        {signingUp ? null : (
+          <Button label="Use my password instead" variant="secondary" icon="lock-closed-outline" onPress={() => go('password')} disabled={busy !== null} />
+        )}
+        <Button label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'} variant="ghost" onPress={() => void sendCode()} disabled={busy !== null || cooldown > 0} />
+      </Screen>
     );
   }
 
   if (step === 'password') {
     return (
-      <PhotoBackdrop source={COURT}>
-        <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
-          <BackButton onPress={() => go('code')} />
-          <StepTitle title="Enter your password" subtitle={email.trim()} />
-          <PasswordField label="Password" value={password} onChangeText={setPassword} isNew={false} onSubmit={() => void submitPassword()} />
-          {errorText}
-          <Button label="Sign in" onPress={() => void submitPassword()} loading={busy === 'email'} disabled={busy !== null || !password} />
-          <Button label="Forgot password?" variant="ghost" onPress={() => go('reset')} disabled={busy !== null} />
-          <Button label="Email me a code instead" variant="secondary" icon="mail-outline" onPress={() => go('code')} disabled={busy !== null} />
-        </Screen>
-      </PhotoBackdrop>
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('code')} />
+        <StepTitle title="Enter your password" subtitle={email.trim()} />
+        <PasswordField label="Password" value={password} onChangeText={setPassword} isNew={false} onSubmit={() => void submitPassword()} />
+        {errorText}
+        <Button label="Sign in" onPress={() => void submitPassword()} loading={busy === 'email'} disabled={busy !== null || !password} />
+        <Button label="Forgot password?" variant="ghost" onPress={() => go('reset')} disabled={busy !== null} />
+        <Button label="Email me a code instead" variant="secondary" icon="mail-outline" onPress={() => go('code')} disabled={busy !== null} />
+      </Screen>
     );
   }
 
   if (step === 'reset') {
     return (
-      <PhotoBackdrop source={COURT}>
-        <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
-          <BackButton onPress={() => go('password')} />
-          <StepTitle title="Reset your password" subtitle="Choose a new password, then enter the code we email you. Your other devices will be signed out." />
-          <SetPasswordFlow fixedEmail={email.trim()} signInAfter submitLabel="Save password and sign in" />
-        </Screen>
-      </PhotoBackdrop>
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('password')} />
+        <StepTitle title="Reset your password" subtitle="Choose a new password, then enter the code we email you. Your other devices will be signed out." />
+        <SetPasswordFlow fixedEmail={email.trim()} signInAfter submitLabel="Save password and sign in" />
+      </Screen>
     );
   }
 
   // Sign up: an optional password before entering the app.
   return (
-    <PhotoBackdrop source={COURT}>
-        <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Button label="Skip" variant="ghost" size="sm" onPress={() => void savePassword(true)} disabled={busy !== null} />
-        </View>
-        <StepTitle title="Add a password?" subtitle="Optional. You can always sign in with an email code instead, or add one later in Me." />
-        <PasswordField label="Password" value={password} onChangeText={setPassword} isNew onSubmit={() => void savePassword(false)} />
-        {errorText}
-        <Button label="Save password" onPress={() => void savePassword(false)} loading={busy === 'email'} disabled={busy !== null || !password} />
-      </Screen>
-      </PhotoBackdrop>
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Button label="Skip" variant="ghost" size="sm" onPress={() => void savePassword(true)} disabled={busy !== null} />
+      </View>
+      <StepTitle title="Add a password?" subtitle="Optional. You can always sign in with an email code instead, or add one later in Me." />
+      <PasswordField label="Password" value={password} onChangeText={setPassword} isNew onSubmit={() => void savePassword(false)} />
+      {errorText}
+      <Button label="Save password" onPress={() => void savePassword(false)} loading={busy === 'email'} disabled={busy !== null || !password} />
+    </Screen>
   );
 }

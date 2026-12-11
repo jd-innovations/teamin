@@ -127,6 +127,10 @@ export const motion = {
   fade: 200,
   /** Sheet closing (slide down). Opening is a spring. */
   sheetOut: 220,
+  /** Sign-in photo: one slow zoom in (or back out), looped both ways. */
+  backdropDrift: 20000,
+  /** How far the sign-in photo zooms in (scale). */
+  backdropZoom: 1.08,
   /** Drag a sheet down this far (or flick it) to close it. */
   dragToClose: 96,
   /** Web: a new page fades in while rising this far. */
