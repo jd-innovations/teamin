@@ -8,6 +8,7 @@ export { SanctionCard } from './SanctionCard';
 export { HomeBanner } from './HomeBanner';
 export { LessonSafetyCard } from './LessonSafetyCard';
 export { Logo } from './Logo';
+export { PhotoBackdrop } from './PhotoBackdrop';
 export { ShineText } from './ShineText';
 export { PasswordField, SetPasswordFlow } from './SetPasswordFlow';
 export { OptionList, type OptionListProps, type Option } from './OptionList';

@@ -261,6 +261,11 @@ export interface SemanticColors {
   qr: { foreground: string; background: string };
   /** Full-screen photo viewer backdrop: near-black in both themes, like Photos. */
   photoViewer: string;
+  /**
+   * Tint over the sign-in background photo, as a CSS linear-gradient (top to bottom): a white wash in light mode, a
+   * dark dim in dark mode, both darkening at the bottom so the white footer link reads on the court.
+   */
+  photoScrim: string;
 }
 
 export const lightColors: SemanticColors = {
@@ -321,6 +326,8 @@ export const lightColors: SemanticColors = {
   overlay: 'rgba(0, 0, 0, 0.5)',
   qr: { foreground: gray[1000], background: gray[0] },
   photoViewer: 'rgba(0, 0, 0, 0.96)',
+  photoScrim:
+    'linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.5) 45%, rgba(255, 255, 255, 0.3) 62%, rgba(255, 255, 255, 0) 74%, rgba(0, 0, 0, 0) 82%, rgba(0, 0, 0, 0.35) 100%)',
 };
 
 export const darkColors: SemanticColors = {
@@ -381,6 +388,7 @@ export const darkColors: SemanticColors = {
   overlay: 'rgba(0, 0, 0, 0.7)',
   qr: { foreground: gray[1000], background: gray[0] },
   photoViewer: 'rgba(0, 0, 0, 0.96)',
+  photoScrim: 'linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.62) 55%, rgba(0, 0, 0, 0.45) 75%, rgba(0, 0, 0, 0.6) 100%)',
 };
 
 // ---------------------------------------------------------------------------

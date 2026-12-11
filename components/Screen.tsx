@@ -17,8 +17,11 @@ export interface ScreenProps {
    * status bar, so adding the inset again left an empty band under it on pushed iOS screens.
    */
   edges?: Edge[];
-  /** "primary" is the plain canvas; "secondary" is the grouped/inset background used behind cards. */
-  background?: 'primary' | 'secondary';
+  /**
+   * "primary" is the plain canvas; "secondary" is the grouped/inset background used behind cards; "none" is
+   * transparent, for a screen drawn over its own backdrop (the sign-in photo).
+   */
+  background?: 'primary' | 'secondary' | 'none';
   /** Layout-only overrides for the content container. */
   contentStyle?: Omit<ViewStyle, 'backgroundColor' | 'padding' | 'paddingHorizontal' | 'paddingVertical'>;
 }
@@ -44,7 +47,7 @@ export const Screen = React.forwardRef<ScrollView, ScreenProps>(function Screen(
 
   const containerStyle: ViewStyle = {
     flex: 1,
-    backgroundColor: theme.color.background[background],
+    backgroundColor: background === 'none' ? 'transparent' : theme.color.background[background],
   };
 
   const innerStyle: ViewStyle = {
