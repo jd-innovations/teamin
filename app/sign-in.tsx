@@ -35,7 +35,8 @@ function ProviderButton({ provider, label, onPress, busy, disabled }: { provider
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: theme.space[4],
+        justifyContent: 'center',
+        gap: theme.space[3],
         paddingHorizontal: theme.space[5],
         minHeight: theme.layout.minTouchTarget + theme.space[3],
         borderRadius: theme.radius.lg,
@@ -256,8 +257,9 @@ function SignInSteps() {
           onSubmitEditing={() => void sendCode()}
         />
         {errorText}
-        <Button label="Continue" onPress={() => void sendCode()} loading={busy === 'email'} disabled={busy !== null || !email.trim()} />
-        <AppText variant="caption" color="secondary" align="center">
+        {/* Never greyed out over the photo (it washed out); sendCode checks the address and says what's wrong. */}
+        <Button label="Continue" onPress={() => void sendCode()} loading={busy === 'email'} disabled={busy !== null} />
+        <AppText variant="caption" align="center">
           {`By ${signingUp ? 'signing up' : 'signing in'}, you agree to our `}
           <AppText variant="caption" accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
             Terms of Use and Community Guidelines
