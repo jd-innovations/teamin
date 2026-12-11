@@ -306,14 +306,10 @@ export default function SignInScreen() {
         />
         {errorText}
         <Button label="Continue" onPress={() => void submitCode()} loading={busy === 'email'} disabled={busy !== null || code.trim().length < 6} />
-        <Button label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'} variant="ghost" onPress={() => void sendCode()} disabled={busy !== null || cooldown > 0} />
         {signingUp ? null : (
-          <>
-            <View style={{ flexGrow: 1 }} />
-            <Divider label="or" />
-            <Button label="Use my password instead" variant="secondary" icon="lock-closed-outline" onPress={() => go('password')} disabled={busy !== null} />
-          </>
+          <Button label="Use my password instead" variant="secondary" icon="lock-closed-outline" onPress={() => go('password')} disabled={busy !== null} />
         )}
+        <Button label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'} variant="ghost" onPress={() => void sendCode()} disabled={busy !== null || cooldown > 0} />
       </Screen>
     );
   }
@@ -327,7 +323,6 @@ export default function SignInScreen() {
         {errorText}
         <Button label="Sign in" onPress={() => void submitPassword()} loading={busy === 'email'} disabled={busy !== null || !password} />
         <Button label="Forgot password?" variant="ghost" onPress={() => go('reset')} disabled={busy !== null} />
-        <View style={{ flexGrow: 1 }} />
         <Button label="Email me a code instead" variant="secondary" icon="mail-outline" onPress={() => go('code')} disabled={busy !== null} />
       </Screen>
     );
