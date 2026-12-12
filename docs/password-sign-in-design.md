@@ -99,7 +99,11 @@ code, which Auth refuses within 60 seconds ("too many requests"). An account wit
   `lastCode`), so moving between code sign-in and reset never hits the rate limit.
 - **Wrong password:** `WRONG_PASSWORD_TEXT` plus "use Apple, Google or a code, or set a password"; the link becomes
   "Set a password". The text is the same whether or not the account exists or has a password.
-- **Forgot / set a password:** one screen, code + new password → `setPasswordWithCode(..., signIn = true)`.
+- **Forgot / set a password** (standard flow, 2026-12-12): "Reset your password" (email + **Send code**; nothing sent
+  before the tap) → "Enter the code" (`verifyResetCode` checks it on the setup client) → "Choose a new password" (new +
+  confirm, shown as typed so a browser-suggested password is visible) → `setPasswordWithCode(..., signIn = true)`, which
+  reuses the verified session. A used code clears the reuse cache. Staff accounts (two-step sign-in) get the
+  authenticator field on the last screen (Auth needs AAL2 to change a password).
 - **Sign up:** email → code → "Almost done": name (required) and an optional password → `finishSignUp(password, name)`,
   which saves the name through the verified setup session first (profile rules apply: reserved and filtered words),
   then the password. Someone who signs up with an email that already has an account proves the inbox with the code

@@ -13,9 +13,24 @@ import { TextField } from './TextField';
 const RESEND_SECONDS = 60;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function PasswordField({ label, value, onChangeText, isNew, onSubmit }: { label: string; value: string; onChangeText: (v: string) => void; isNew: boolean; onSubmit?: () => void }) {
+export function PasswordField({
+  label,
+  value,
+  onChangeText,
+  isNew,
+  onSubmit,
+  initiallyShown = false,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  isNew: boolean;
+  onSubmit?: () => void;
+  /** Show the text as typed (choosing a new password), so a filled-in suggestion is obvious. */
+  initiallyShown?: boolean;
+}) {
   const theme = useTheme();
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(initiallyShown);
   return (
     <View style={{ gap: theme.space[1] }}>
       <TextField

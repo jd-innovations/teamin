@@ -66,6 +66,8 @@ interface SessionContextValue {
    * `stage` says which step failed, so a refused password can be retried without a new code.
    */
   setPasswordWithCode: (email: string, code: string, password: string, signIn: boolean, mfaCode?: string) => Promise<SetPasswordResult>;
+  /** Forgot password, step 2: checks the emailed code before a new password is chosen (setPasswordWithCode then reuses it). */
+  verifyResetCode: (email: string, code: string) => Promise<SignInResult>;
   /** Email code sign-in: send a 6-digit code, then verify it. */
   sendEmailCode: (email: string) => Promise<SignInResult>;
   verifyEmailCode: (email: string, code: string) => Promise<SignInResult>;
@@ -307,6 +309,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, []);
 
+  const verifyResetCode = useCallback(async (email: string, code: string): Promise<SignInResult> => {
+    if (!supabase) return { ok: true };
+    const address = email.trim().toLowerCase();
+    const client = createSetupAuthClient();
+    if (!client) return { ok: true };
+    const { error } = await client.auth.verifyOtp({ email: address, token: code.trim(), type: 'email' });
+    if (error) return { ok: false, message: codeErrorText(error) };
+    setup.current = { email: address, client };
+    return { ok: true };
+  }, []);
+
   const setPasswordWithCode = useCallback(
     async (email: string, code: string, password: string, signIn: boolean, mfaCode?: string): Promise<SetPasswordResult> => {
       if (!supabase) return { ok: true };
@@ -418,6 +431,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       finishSignUp,
       signInWithPassword,
       setPasswordWithCode,
+      verifyResetCode,
       sendEmailCode,
       verifyEmailCode,
       signOut,
@@ -426,7 +440,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       termsAccepted: termsVersion >= TERMS_VERSION,
       acceptTerms,
     }),
-    [user, session, isReady, signInWithApple, signInWithGoogle, verifySignUpCode, finishSignUp, signInWithPassword, setPasswordWithCode, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile, termsVersion, acceptTerms],
+    [user, session, isReady, signInWithApple, signInWithGoogle, verifySignUpCode, finishSignUp, signInWithPassword, setPasswordWithCode, verifyResetCode, sendEmailCode, verifyEmailCode, signOut, deleteAccount, refreshProfile, termsVersion, acceptTerms],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

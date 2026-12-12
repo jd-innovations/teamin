@@ -20,7 +20,7 @@ const GOOGLE_G = require('../assets/google-g.svg');
 const COURT = require('../assets/backgrounds/court.webp');
 
 type Mode = 'signin' | 'signup';
-type Step = 'start' | 'password' | 'code' | 'reset' | 'about';
+type Step = 'start' | 'password' | 'code' | 'resetEmail' | 'resetCode' | 'resetPassword' | 'about';
 type SignInMethod = 'apple' | 'google' | 'password' | 'code';
 /** This device's last way in (no email or secret), for the "Last used" tag. */
 const LAST_METHOD_KEY = 'lastSignInMethod';
@@ -133,12 +133,13 @@ export default function SignInScreen() {
 function SignInSteps() {
   const theme = useTheme();
   const router = useRouter();
-  const { signInWithApple, signInWithGoogle, sendEmailCode, verifyEmailCode, verifySignUpCode, finishSignUp, signInWithPassword, setPasswordWithCode } = useSession();
+  const { signInWithApple, signInWithGoogle, sendEmailCode, verifyEmailCode, verifySignUpCode, finishSignUp, signInWithPassword, setPasswordWithCode, verifyResetCode } = useSession();
   const [mode, setMode] = useState<Mode>('signin');
   const [step, setStep] = useState<Step>('start');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState<'apple' | 'google' | 'email' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -215,7 +216,7 @@ function SignInSteps() {
   }
 
   /** Sends a code, or reuses the one sent moments ago to this address (Auth allows one a minute). */
-  async function requestCode(next: 'code' | 'reset', force = false) {
+  async function requestCode(next: 'code' | 'resetCode', force = false) {
     const recent = lastCode.current;
     const fresh = recent && recent.email === address.toLowerCase() && Date.now() - recent.at < RESEND_SECONDS * 1000;
     if (fresh && !force) {
@@ -248,6 +249,7 @@ function SignInSteps() {
     if (!/^\d{6,10}$/.test(code.trim())) return fail('Enter the code from the email.');
     if (signingUp) {
       if (await run('email', () => verifySignUpCode(address, code))) {
+        lastCode.current = null;
         setPassword('');
         go('about');
       }
@@ -257,10 +259,22 @@ function SignInSteps() {
     if (await run('email', () => verifyEmailCode(address, code))) remember('code');
   }
 
-  async function submitReset() {
+  /** Forgot password, step 2: the code is checked before a password is chosen. */
+  async function submitResetCode() {
     if (!/^\d{6,10}$/.test(code.trim())) return fail('Enter the code from the email.');
+    if (await run('email', () => verifyResetCode(address, code))) {
+      // A used code can't be reused: going back to Send code must send a new one.
+      lastCode.current = null;
+      setPassword('');
+      setConfirm('');
+      go('resetPassword');
+    }
+  }
+
+  async function submitReset() {
     const problem = passwordProblem(password, address);
     if (problem) return fail(problem);
+    if (password !== confirm) return fail('The two passwords don’t match.');
     if (mfaCode !== null && !/^\d{6}$/.test(mfaCode.trim())) return fail('Enter the 6-digit code from your authenticator app.');
     setBusy('email');
     setError(null);
@@ -269,6 +283,11 @@ function SignInSteps() {
     if (result.ok) return remember('password');
     if (result.stage === 'mfa' && mfaCode === null) setMfaCode('');
     fail(result.message);
+    // The verified code expired: start over from Send code.
+    if (result.stage === 'code') {
+      setCode('');
+      setStep('resetEmail');
+    }
   }
 
   async function createAccount() {
@@ -293,7 +312,7 @@ function SignInSteps() {
     </AppText>
   ) : null;
 
-  const resend = (next: 'code' | 'reset') => (
+  const resend = (next: 'code' | 'resetCode') => (
     <Button
       label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
       variant="ghost"
@@ -430,10 +449,7 @@ function SignInSteps() {
         <Button
           label={wrongPassword ? 'Set a password' : 'Forgot password?'}
           variant="ghost"
-          onPress={() => {
-            setPassword('');
-            void requestCode('reset');
-          }}
+          onPress={() => go('resetEmail')}
           disabled={busy !== null}
         />
       </Screen>
@@ -454,22 +470,43 @@ function SignInSteps() {
     );
   }
 
-  if (step === 'reset') {
+  if (step === 'resetEmail') {
     return (
       <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
         <BackButton onPress={() => go('password')} />
-        <StepTitle
-          title="Set a new password"
-          subtitle={`We sent a code to ${address}. Enter it with your new password and you're in. Other devices will be signed out.`}
-        />
-        <CodeField label="Code from the email" value={code} onChangeText={setCode} />
-        <PasswordField label="New password" value={password} onChangeText={setPassword} isNew onSubmit={() => void submitReset()} />
+        <StepTitle title="Reset your password" subtitle="We’ll email you a 6-digit code to confirm it’s you." />
+        <EmailChip email={address} onChange={() => go('start')} />
+        {errorText}
+        <Button label="Send code" onPress={() => void requestCode('resetCode')} loading={busy === 'email'} disabled={busy !== null} />
+      </Screen>
+    );
+  }
+
+  if (step === 'resetCode') {
+    return (
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('resetEmail')} />
+        <StepTitle title="Enter the code" subtitle={`We sent a 6-digit code to ${address}.`} />
+        <CodeField value={code} onChangeText={setCode} onSubmit={() => void submitResetCode()} />
+        {errorText}
+        <Button label="Continue" onPress={() => void submitResetCode()} loading={busy === 'email'} disabled={busy !== null} />
+        {resend('resetCode')}
+      </Screen>
+    );
+  }
+
+  if (step === 'resetPassword') {
+    return (
+      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
+        <BackButton onPress={() => go('resetEmail')} />
+        <StepTitle title="Choose a new password" subtitle={`For ${address}. Other devices will be signed out.`} />
+        <PasswordField label="New password" value={password} onChangeText={setPassword} isNew initiallyShown />
+        <PasswordField label="Confirm new password" value={confirm} onChangeText={setConfirm} isNew initiallyShown onSubmit={() => void submitReset()} />
         {mfaCode !== null ? (
           <CodeField label="Authenticator code" value={mfaCode} onChangeText={setMfaCode} onSubmit={() => void submitReset()} />
         ) : null}
         {errorText}
         <Button label="Save and sign in" onPress={() => void submitReset()} loading={busy === 'email'} disabled={busy !== null} />
-        {resend('reset')}
       </Screen>
     );
   }
