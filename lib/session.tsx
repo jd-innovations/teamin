@@ -33,8 +33,16 @@ export interface SessionUser {
   avatarUrl: string | null;
 }
 
-export type SignInResult = { ok: true } | { ok: false; message: string };
-export type SetPasswordResult = { ok: true } | { ok: false; stage: 'code' | 'password'; message: string };
+/** needsMfa: the account has two-step sign-in; call again with the authenticator code. */
+export type SignInResult = { ok: true } | { ok: false; message: string; needsMfa?: boolean };
+/** stage 'mfa': the account has two-step sign-in; ask for the authenticator code and call again with it (no new email). */
+export type SetPasswordResult = { ok: true } | { ok: false; stage: 'code' | 'password' | 'mfa'; message: string };
+
+/** Auth refuses a password change on an account with two-step sign-in until the session is AAL2. */
+function needsMfa(error: unknown): boolean {
+  const e = (error ?? {}) as { code?: string; message?: string };
+  return e.code === 'insufficient_aal' || /aal2/i.test(e.message ?? '');
+}
 
 interface SessionContextValue {
   user: SessionUser;
@@ -49,7 +57,7 @@ interface SessionContextValue {
    * Then finishSignUp(password or null) saves the password (if any) and signs in.
    */
   verifySignUpCode: (email: string, code: string) => Promise<SignInResult>;
-  finishSignUp: (password: string | null, displayName?: string) => Promise<SignInResult>;
+  finishSignUp: (password: string | null, displayName?: string, mfaCode?: string) => Promise<SignInResult>;
   /** Email + password sign-in (docs/password-sign-in-design.md). */
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
   /**
@@ -57,7 +65,7 @@ interface SessionContextValue {
    * adds a password to a code/Apple account. Signs other devices out. With `signIn`, signs this device in afterwards.
    * `stage` says which step failed, so a refused password can be retried without a new code.
    */
-  setPasswordWithCode: (email: string, code: string, password: string, signIn: boolean) => Promise<SetPasswordResult>;
+  setPasswordWithCode: (email: string, code: string, password: string, signIn: boolean, mfaCode?: string) => Promise<SetPasswordResult>;
   /** Email code sign-in: send a 6-digit code, then verify it. */
   sendEmailCode: (email: string) => Promise<SignInResult>;
   verifyEmailCode: (email: string, code: string) => Promise<SignInResult>;
@@ -256,7 +264,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, []);
 
-  const finishSignUp = useCallback(async (password: string | null, displayName?: string): Promise<SignInResult> => {
+  const finishSignUp = useCallback(async (password: string | null, displayName?: string, mfaCode?: string): Promise<SignInResult> => {
     if (!supabase) return { ok: true };
     const current = setup.current;
     if (!current) return { ok: false, message: 'That took too long. Go back and request a new code.' };
@@ -272,7 +280,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (error) return { ok: false, message: profileErrorText(error) };
     }
     if (password) {
+      if (mfaCode) {
+        const { data: factors } = await current.client.auth.mfa.listFactors();
+        const totp = factors?.totp?.[0];
+        if (!totp) return { ok: false, needsMfa: true, message: 'Couldn’t find your authenticator. Go back and request a new code.' };
+        const { error: mfaError } = await current.client.auth.mfa.challengeAndVerify({ factorId: totp.id, code: mfaCode.trim() });
+        if (mfaError) return { ok: false, needsMfa: true, message: 'That authenticator code didn’t work. Enter the current one.' };
+      }
       const { error } = await current.client.auth.updateUser({ password });
+      if (error && needsMfa(error)) {
+        return { ok: false, needsMfa: true, message: 'Your account uses two-step sign-in. Enter the 6-digit code from your authenticator app.' };
+      }
       if (error) return { ok: false, message: newPasswordErrorText(error) };
       // An existing account that used Sign up: a new password signs its other devices out.
       await current.client.auth.signOut({ scope: 'others' }).catch(() => undefined);
@@ -290,7 +308,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setPasswordWithCode = useCallback(
-    async (email: string, code: string, password: string, signIn: boolean): Promise<SetPasswordResult> => {
+    async (email: string, code: string, password: string, signIn: boolean, mfaCode?: string): Promise<SetPasswordResult> => {
       if (!supabase) return { ok: true };
       const address = email.trim().toLowerCase();
       let current = setup.current?.email === address ? setup.current : null;
@@ -302,7 +320,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         current = { email: address, client };
         setup.current = current;
       }
+      if (mfaCode) {
+        // Step up the verified session with the authenticator app (the code above is already used; it isn't asked again).
+        const { data: factors } = await current.client.auth.mfa.listFactors();
+        const totp = factors?.totp?.[0];
+        if (!totp) return { ok: false, stage: 'mfa', message: 'Couldn’t find your authenticator. Request a new code and try again.' };
+        const { error: mfaError } = await current.client.auth.mfa.challengeAndVerify({ factorId: totp.id, code: mfaCode.trim() });
+        if (mfaError) return { ok: false, stage: 'mfa', message: 'That authenticator code didn’t work. Enter the current one.' };
+      }
       const { error: pwError } = await current.client.auth.updateUser({ password });
+      if (pwError && needsMfa(pwError)) {
+        return { ok: false, stage: 'mfa', message: 'Your account uses two-step sign-in. Enter the 6-digit code from your authenticator app.' };
+      }
       if (pwError) {
         // An expired throwaway session needs a fresh code.
         if ((pwError as { status?: number }).status === 401) {

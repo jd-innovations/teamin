@@ -69,6 +69,8 @@ export function SetPasswordFlow({
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Accounts with two-step sign-in need the authenticator code before the password is saved.
+  const [mfaCode, setMfaCode] = useState<string | null>(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -93,6 +95,7 @@ export function SetPasswordFlow({
     if (!result.ok) return fail(result.message);
     setSentTo(address);
     setCode('');
+    setMfaCode(null);
     setCooldown(RESEND_SECONDS);
   }
 
@@ -103,9 +106,13 @@ export function SetPasswordFlow({
     if (problem) return fail(problem);
     setBusy(true);
     setError(null);
-    const result = await setPasswordWithCode(sentTo, code, password, signInAfter);
+    if (mfaCode !== null && !/^\d{6}$/.test(mfaCode.trim())) return fail('Enter the 6-digit code from your authenticator app.');
+    const result = await setPasswordWithCode(sentTo, code, password, signInAfter, mfaCode ?? undefined);
     setBusy(false);
-    if (!result.ok) return fail(result.message);
+    if (!result.ok) {
+      if (result.stage === 'mfa' && mfaCode === null) setMfaCode('');
+      return fail(result.message);
+    }
     haptics.success();
     onDone?.();
     // On the sign-in screen the new session takes over from here.
@@ -150,6 +157,19 @@ export function SetPasswordFlow({
         maxLength={10}
       />
       <PasswordField label="New password" value={password} onChangeText={setPassword} isNew onSubmit={() => void finish()} />
+      {mfaCode !== null ? (
+        <TextField
+          label="Authenticator code"
+          placeholder="123456"
+          value={mfaCode}
+          onChangeText={(v) => setMfaCode(v.replace(/\D/g, ''))}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          maxLength={6}
+          onSubmitEditing={() => void finish()}
+        />
+      ) : null}
       {error ? <AppText variant="bodySmall">{error}</AppText> : null}
       <Button label={submitLabel} onPress={() => void finish()} loading={busy} disabled={disabled || code.trim().length < 6 || !password} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

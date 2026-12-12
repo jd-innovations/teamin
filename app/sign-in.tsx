@@ -143,6 +143,8 @@ function SignInSteps() {
   const [busy, setBusy] = useState<'apple' | 'google' | 'email' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wrongPassword, setWrongPassword] = useState(false);
+  // Accounts with two-step sign-in (admins) need their authenticator code before a new password is saved.
+  const [mfaCode, setMfaCode] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   // The last code sent: asking again within the resend window reuses it instead of hitting Auth's rate limit.
   const lastCode = useRef<{ email: string; at: number } | null>(null);
@@ -171,6 +173,7 @@ function SignInSteps() {
   function go(next: Step) {
     setError(null);
     setWrongPassword(false);
+    setMfaCode(null);
     setStep(next);
   }
 
@@ -258,7 +261,14 @@ function SignInSteps() {
     if (!/^\d{6,10}$/.test(code.trim())) return fail('Enter the code from the email.');
     const problem = passwordProblem(password, address);
     if (problem) return fail(problem);
-    if (await run('email', () => setPasswordWithCode(address, code, password, true))) remember('password');
+    if (mfaCode !== null && !/^\d{6}$/.test(mfaCode.trim())) return fail('Enter the 6-digit code from your authenticator app.');
+    setBusy('email');
+    setError(null);
+    const result = await setPasswordWithCode(address, code, password, true, mfaCode ?? undefined);
+    setBusy(null);
+    if (result.ok) return remember('password');
+    if (result.stage === 'mfa' && mfaCode === null) setMfaCode('');
+    fail(result.message);
   }
 
   async function createAccount() {
@@ -267,7 +277,14 @@ function SignInSteps() {
       const problem = passwordProblem(password, address);
       if (problem) return fail(problem);
     }
-    if (await run('email', () => finishSignUp(password || null, name))) remember(password ? 'password' : 'code');
+    if (mfaCode !== null && !/^\d{6}$/.test(mfaCode.trim())) return fail('Enter the 6-digit code from your authenticator app.');
+    setBusy('email');
+    setError(null);
+    const result = await finishSignUp(password || null, name, mfaCode ?? undefined);
+    setBusy(null);
+    if (result.ok) return remember(password ? 'password' : 'code');
+    if (result.needsMfa && mfaCode === null) setMfaCode('');
+    fail(result.message);
   }
 
   const errorText = error ? (
@@ -447,6 +464,9 @@ function SignInSteps() {
         />
         <CodeField label="Code from the email" value={code} onChangeText={setCode} />
         <PasswordField label="New password" value={password} onChangeText={setPassword} isNew onSubmit={() => void submitReset()} />
+        {mfaCode !== null ? (
+          <CodeField label="Authenticator code" value={mfaCode} onChangeText={setMfaCode} onSubmit={() => void submitReset()} />
+        ) : null}
         {errorText}
         <Button label="Save and sign in" onPress={() => void submitReset()} loading={busy === 'email'} disabled={busy !== null} />
         {resend('reset')}
@@ -471,6 +491,9 @@ function SignInSteps() {
         returnKeyType="next"
       />
       <PasswordField label="Password (optional)" value={password} onChangeText={setPassword} isNew onSubmit={() => void createAccount()} />
+      {mfaCode !== null ? (
+        <CodeField label="Authenticator code" value={mfaCode} onChangeText={setMfaCode} onSubmit={() => void createAccount()} />
+      ) : null}
       <AppText variant="caption" color="secondary">
         Skip it and sign in with an emailed code each time.
       </AppText>
