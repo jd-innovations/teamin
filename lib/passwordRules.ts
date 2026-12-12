@@ -29,11 +29,14 @@ const isRateLimited = (e: AuthErrorLike) =>
   e.status === 429 || e.code === 'over_request_rate_limit' || e.code === 'over_email_send_rate_limit' || /rate limit|security purposes/i.test(e.message ?? '');
 
 /** Sign-in failures. Never says whether the email has an account. */
+/** Wrong email or password. Never says which, so the form doesn't reveal who has an account (or a password). */
+export const WRONG_PASSWORD_TEXT = 'That email and password don’t match.';
+
 export function signInErrorText(error: unknown): string {
   const e = (error ?? {}) as AuthErrorLike;
   if (isRateLimited(e)) return 'Too many tries. Wait a minute and try again.';
   if (e.code === 'invalid_credentials' || e.code === 'email_not_confirmed' || /invalid login|not confirmed/i.test(e.message ?? '')) {
-    return 'Email or password is wrong.';
+    return WRONG_PASSWORD_TEXT;
   }
   return "Couldn't sign you in. Check your connection and try again.";
 }

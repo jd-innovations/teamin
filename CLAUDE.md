@@ -633,8 +633,11 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 
 ## Password accounts notes
 
-- Design: `docs/password-sign-in-design.md`. Sign-in screen (`app/sign-in.tsx`): Sign in / Sign up (bottom link), Apple, Google,
-  email + Continue → code, "Use my password instead", and for Sign up an optional password step (`components/SetPasswordFlow.tsx`);
+- Design: `docs/password-sign-in-design.md` (redesign 2026-12-12). Sign-in screen (`app/sign-in.tsx`): Sign in / Sign up (bottom link),
+  Apple, Google (live since 2026-12-12), email + Continue → password screen (nothing sent) with "Email me a sign-in code" and
+  "Forgot password?" (one screen: code + new password). Codes are sent only on request and reused within 60 s (Auth's
+  limit). Sign up: email → code → name + optional password (`finishSignUp(password, name)`). Me → Password still uses
+  `components/SetPasswordFlow.tsx`;
   Me → Password is `app/settings/password.tsx`. Never call `supabase.auth.signUp`: a password is set only after an emailed
   code proves the inbox (`signInWithOtp` → `setPasswordWithCode`, which verifies and calls `updateUser` on the in-memory
   `createSetupAuthClient()`, then signs other devices out). Creating an account, forgot password and adding a password to

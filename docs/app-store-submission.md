@@ -121,9 +121,8 @@ Free. All countries, or start with the United States only. No in-app purchases.
 ### Notes for the reviewer
 
 ```
-Sign in: on the first screen, enter the demo email in the Email field and tap Continue. On the next screen
-("Check your email") tap "Use my password instead", just below Continue, and enter the password above. You
-don't need the emailed code. Sign in with Apple and Sign in with Google are also on the first screen. The demo
+Sign in: on the first screen, enter the demo email in the Email field and tap Continue, then enter the password
+above and tap Sign in. Sign in with Apple and Sign in with Google are also on the first screen. The demo
 account is already in a team with upcoming events, a group chat and a marketplace listing.
 
 Where things are:

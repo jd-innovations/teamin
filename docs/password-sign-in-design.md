@@ -86,3 +86,23 @@ password.
 - Information disclosure: no enumeration through code requests or sign-in errors; passwords never logged or stored by us.
 - Denial of service: Supabase per-IP and email limits; the code request can't be used to lock anyone out.
 - Elevation: new accounts are members; roles stay server-side; the demo account is a member.
+
+## Sign-in redesign (2026-12-12)
+
+Why: a password user always got a code emailed first, and "Forgot password" a few seconds later asked for a second
+code, which Auth refuses within 60 seconds ("too many requests"). An account with only Apple/Google got a bare
+"wrong password" with no way forward.
+
+- **Sign in:** email → Continue opens "Enter your password" for every address (nothing sent, nothing looked up), with
+  "Email me a sign-in code" and "Forgot password?" on the same screen.
+- **Codes only on request.** A code sent to the same address in the last 60 seconds is reused (client-side
+  `lastCode`), so moving between code sign-in and reset never hits the rate limit.
+- **Wrong password:** `WRONG_PASSWORD_TEXT` plus "use Apple, Google or a code, or set a password"; the link becomes
+  "Set a password". The text is the same whether or not the account exists or has a password.
+- **Forgot / set a password:** one screen, code + new password → `setPasswordWithCode(..., signIn = true)`.
+- **Sign up:** email → code → "Almost done": name (required) and an optional password → `finishSignUp(password, name)`,
+  which saves the name through the verified setup session first (profile rules apply: reserved and filtered words),
+  then the password. Someone who signs up with an email that already has an account proves the inbox with the code
+  and can rename that account, same as editing the profile.
+- **Last used:** `lastSignInMethod` in device storage (apple / google / password / code, nothing else) puts a
+  "Last used" tag on the Apple or Google button.

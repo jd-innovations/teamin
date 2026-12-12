@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 
 import { NATIVE_AUTH_REDIRECT, googleSignInAvailable } from '@/lib/googleSignIn';
 import { codeErrorText, newPasswordErrorText, signInErrorText } from '@/lib/passwordRules';
+import { profileErrorText } from '@/lib/profile';
 import { unregisterPushOnSignOut } from '@/lib/push';
 import { createSetupAuthClient, supabase } from '@/lib/supabase';
 import { TERMS_VERSION } from '@/lib/terms';
@@ -48,7 +49,7 @@ interface SessionContextValue {
    * Then finishSignUp(password or null) saves the password (if any) and signs in.
    */
   verifySignUpCode: (email: string, code: string) => Promise<SignInResult>;
-  finishSignUp: (password: string | null) => Promise<SignInResult>;
+  finishSignUp: (password: string | null, displayName?: string) => Promise<SignInResult>;
   /** Email + password sign-in (docs/password-sign-in-design.md). */
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
   /**
@@ -255,10 +256,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, []);
 
-  const finishSignUp = useCallback(async (password: string | null): Promise<SignInResult> => {
+  const finishSignUp = useCallback(async (password: string | null, displayName?: string): Promise<SignInResult> => {
     if (!supabase) return { ok: true };
     const current = setup.current;
     if (!current) return { ok: false, message: 'That took too long. Go back and request a new code.' };
+    // The name first: if it's refused (reserved or filtered words), nothing else has changed yet and they can retry.
+    const name = displayName?.trim();
+    if (name) {
+      const { data: who } = await current.client.auth.getUser();
+      if (!who.user) {
+        setup.current = null;
+        return { ok: false, message: 'That took too long. Go back and request a new code.' };
+      }
+      const { error } = await current.client.from('profiles').update({ display_name: name }).eq('id', who.user.id);
+      if (error) return { ok: false, message: profileErrorText(error) };
+    }
     if (password) {
       const { error } = await current.client.auth.updateUser({ password });
       if (error) return { ok: false, message: newPasswordErrorText(error) };

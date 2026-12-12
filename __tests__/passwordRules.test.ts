@@ -1,4 +1,4 @@
-import { codeErrorText, newPasswordErrorText, passwordProblem, signInErrorText } from '@/lib/passwordRules';
+import { codeErrorText, newPasswordErrorText, passwordProblem, signInErrorText, WRONG_PASSWORD_TEXT } from '@/lib/passwordRules';
 
 describe('passwordProblem', () => {
   it('accepts a password with letters and a number', () => {
@@ -20,8 +20,8 @@ describe('passwordProblem', () => {
 
 describe('auth error text', () => {
   it('never says whether an account exists', () => {
-    expect(signInErrorText({ code: 'invalid_credentials' })).toBe('Email or password is wrong.');
-    expect(signInErrorText({ code: 'email_not_confirmed' })).toBe('Email or password is wrong.');
+    expect(signInErrorText({ code: 'invalid_credentials' })).toBe(WRONG_PASSWORD_TEXT);
+    expect(signInErrorText({ code: 'email_not_confirmed' })).toBe(WRONG_PASSWORD_TEXT);
   });
 
   it('explains breached and weak passwords', () => {

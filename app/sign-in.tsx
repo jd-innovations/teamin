@@ -1,15 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { AppText, Button, InvitePreviewCard, Logo, PasswordField, PhotoBackdrop, Screen, SetPasswordFlow, TextField } from '@/components';
+import { AppText, Button, InvitePreviewCard, Logo, PasswordField, PhotoBackdrop, Screen, TextField } from '@/components';
 import { useGoogleSignIn } from '@/lib/googleSignIn';
 import { haptics } from '@/lib/haptics';
 import { useInvitePreview, usePendingInviteCode } from '@/lib/invitePreview';
-import { passwordProblem } from '@/lib/passwordRules';
+import { passwordProblem, WRONG_PASSWORD_TEXT } from '@/lib/passwordRules';
 import { useSession } from '@/lib/session';
+import { storage } from '@/lib/storage';
 import { useTheme } from '@/theme';
 
 const RESEND_SECONDS = 60;
@@ -19,17 +20,20 @@ const GOOGLE_G = require('../assets/google-g.svg');
 const COURT = require('../assets/backgrounds/court.webp');
 
 type Mode = 'signin' | 'signup';
-type Step = 'start' | 'code' | 'password' | 'reset' | 'addPassword';
+type Step = 'start' | 'password' | 'code' | 'reset' | 'about';
+type SignInMethod = 'apple' | 'google' | 'password' | 'code';
+/** This device's last way in (no email or secret), for the "Last used" tag. */
+const LAST_METHOD_KEY = 'lastSignInMethod';
 type Result = { ok: true } | { ok: false; message: string };
 
 /** Sign in with Apple / Google: an outlined button with the provider's mark (each brand's allowed style). */
-function ProviderButton({ provider, label, onPress, busy, disabled }: { provider: 'apple' | 'google'; label: string; onPress: () => void; busy: boolean; disabled: boolean }) {
+function ProviderButton({ provider, label, lastUsed, onPress, busy, disabled }: { provider: 'apple' | 'google'; label: string; lastUsed?: boolean; onPress: () => void; busy: boolean; disabled: boolean }) {
   const theme = useTheme();
   const action = theme.color.action.secondary;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={lastUsed ? `${label}, last used` : label}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => ({
@@ -52,6 +56,23 @@ function ProviderButton({ provider, label, onPress, busy, disabled }: { provider
         <Image source={GOOGLE_G} style={{ width: theme.space[6], height: theme.space[6] }} contentFit="contain" accessibilityIgnoresInvertColors />
       )}
       <AppText variant="bodyStrong">{busy ? 'Signing in…' : label}</AppText>
+      {lastUsed ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: -theme.space[3],
+            right: theme.space[3],
+            paddingHorizontal: theme.space[2],
+            paddingVertical: theme.space[0],
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.color.action.primary.background,
+          }}
+        >
+          <AppText variant="caption" color="inverse">
+            Last used
+          </AppText>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -96,8 +117,9 @@ function StepTitle({ title, subtitle }: { title: string; subtitle?: string }) {
 
 /**
  * Sign-in wall (docs/password-sign-in-design.md): Sign in, or Sign up from the link at the bottom. Apple, Google, or
- * email (a code first; a password on request). Sign up offers an optional password before entering the app. Both
- * modes create the account if it doesn't exist; they differ in wording and the optional password step.
+ * email. Sign in asks for the password first and sends a code only on request (a code sent moments ago is reused);
+ * forgot password is one screen (code + new password). Sign up: email, code, then name and an optional password.
+ * No screen says whether an email has an account.
  */
 export default function SignInScreen() {
   // One backdrop around every step, so the photo's slow zoom carries on rather than restarting at each step.
@@ -111,20 +133,31 @@ export default function SignInScreen() {
 function SignInSteps() {
   const theme = useTheme();
   const router = useRouter();
-  const { signInWithApple, signInWithGoogle, sendEmailCode, verifyEmailCode, verifySignUpCode, finishSignUp, signInWithPassword } = useSession();
+  const { signInWithApple, signInWithGoogle, sendEmailCode, verifyEmailCode, verifySignUpCode, finishSignUp, signInWithPassword, setPasswordWithCode } = useSession();
   const [mode, setMode] = useState<Mode>('signin');
   const [step, setStep] = useState<Step>('start');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState<'apple' | 'google' | 'email' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [wrongPassword, setWrongPassword] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  // The last code sent: asking again within the resend window reuses it instead of hitting Auth's rate limit.
+  const lastCode = useRef<{ email: string; at: number } | null>(null);
+  const [lastUsed, setLastUsed] = useState<SignInMethod | null>(null);
   const showGoogle = useGoogleSignIn();
   // An invite link opened while signed out (flow plan Batch D): show the team it's for.
   const pendingInvite = usePendingInviteCode();
   const invitePreview = useInvitePreview(pendingInvite);
   const invitedTo = invitePreview?.status === 'found' ? invitePreview : null;
+
+  useEffect(() => {
+    void storage.getItem(LAST_METHOD_KEY).then((v) => {
+      if (v === 'apple' || v === 'google' || v === 'password' || v === 'code') setLastUsed(v);
+    });
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -133,15 +166,22 @@ function SignInSteps() {
   }, [cooldown]);
 
   const signingUp = mode === 'signup';
+  const address = email.trim();
 
   function go(next: Step) {
     setError(null);
+    setWrongPassword(false);
     setStep(next);
   }
 
   function fail(message: string) {
     haptics.error();
     setError(message);
+  }
+
+  /** Remembered on this device only, so the start screen can point at the button used last time. */
+  function remember(method: SignInMethod) {
+    void storage.setItem(LAST_METHOD_KEY, method);
   }
 
   async function run(kind: 'apple' | 'google' | 'email', task: () => Promise<Result>): Promise<boolean> {
@@ -156,39 +196,78 @@ function SignInSteps() {
     return true;
   }
 
-  async function sendCode() {
-    if (!EMAIL.test(email.trim())) return fail('Enter a valid email address.');
-    if (await run('email', () => sendEmailCode(email.trim()))) {
+  async function provider(kind: 'apple' | 'google') {
+    if (kind === 'google' && !showGoogle) return setError('Google sign-in isn’t available in this version. Use Apple or email.');
+    if (await run(kind, kind === 'apple' ? signInWithApple : signInWithGoogle)) remember(kind);
+  }
+
+  /** Start → Continue. Sign in asks for the password first and sends nothing; Sign up needs a code. */
+  function continueWithEmail() {
+    if (!EMAIL.test(address)) return fail('Enter a valid email address.');
+    if (signingUp) void requestCode('code');
+    else {
+      setPassword('');
+      go('password');
+    }
+  }
+
+  /** Sends a code, or reuses the one sent moments ago to this address (Auth allows one a minute). */
+  async function requestCode(next: 'code' | 'reset', force = false) {
+    const recent = lastCode.current;
+    const fresh = recent && recent.email === address.toLowerCase() && Date.now() - recent.at < RESEND_SECONDS * 1000;
+    if (fresh && !force) {
+      setCode('');
+      go(next);
+      return;
+    }
+    if (await run('email', () => sendEmailCode(address))) {
+      lastCode.current = { email: address.toLowerCase(), at: Date.now() };
       setCode('');
       setCooldown(RESEND_SECONDS);
-      go('code');
+      go(next);
     }
+  }
+
+  async function submitPassword() {
+    if (!password) return fail('Enter your password.');
+    setWrongPassword(false);
+    setBusy('email');
+    setError(null);
+    const result = await signInWithPassword(address, password);
+    setBusy(null);
+    if (result.ok) return remember('password');
+    haptics.error();
+    if (result.message === WRONG_PASSWORD_TEXT) setWrongPassword(true);
+    else setError(result.message);
   }
 
   async function submitCode() {
     if (!/^\d{6,10}$/.test(code.trim())) return fail('Enter the code from the email.');
     if (signingUp) {
-      if (await run('email', () => verifySignUpCode(email, code))) {
+      if (await run('email', () => verifySignUpCode(address, code))) {
         setPassword('');
-        go('addPassword');
+        go('about');
       }
       return;
     }
     // On success the session changes and the sign-in wall goes away on its own.
-    await run('email', () => verifyEmailCode(email, code));
+    if (await run('email', () => verifyEmailCode(address, code))) remember('code');
   }
 
-  async function submitPassword() {
-    if (!password) return fail('Enter your password.');
-    await run('email', () => signInWithPassword(email, password));
+  async function submitReset() {
+    if (!/^\d{6,10}$/.test(code.trim())) return fail('Enter the code from the email.');
+    const problem = passwordProblem(password, address);
+    if (problem) return fail(problem);
+    if (await run('email', () => setPasswordWithCode(address, code, password, true))) remember('password');
   }
 
-  async function savePassword(skip: boolean) {
-    if (!skip) {
-      const problem = passwordProblem(password, email);
+  async function createAccount() {
+    if (!name.trim()) return fail('Enter your name.');
+    if (password) {
+      const problem = passwordProblem(password, address);
       if (problem) return fail(problem);
     }
-    await run('email', () => finishSignUp(skip ? null : password));
+    if (await run('email', () => finishSignUp(password || null, name))) remember(password ? 'password' : 'code');
   }
 
   const errorText = error ? (
@@ -197,10 +276,20 @@ function SignInSteps() {
     </AppText>
   ) : null;
 
+  const resend = (next: 'code' | 'reset') => (
+    <Button
+      label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+      variant="ghost"
+      onPress={() => void requestCode(next, true)}
+      disabled={busy !== null || cooldown > 0}
+    />
+  );
+
   // The footer link sits on the darkened bottom of the photo: white with a soft shadow, in both themes.
   const footerShadow = { textShadowColor: theme.color.overlay, textShadowOffset: { width: 0, height: theme.borderWidth.thin }, textShadowRadius: theme.space[1] };
 
   if (step === 'start') {
+    const verb = signingUp ? 'Sign up' : 'Sign in';
     return (
       <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[7] }}>
         {/* Equal growing space above the form and above the footer centers the form on the screen; on a short
@@ -231,21 +320,22 @@ function SignInSteps() {
 
         <ProviderButton
           provider="apple"
-          label={signingUp ? 'Sign up with Apple' : 'Sign in with Apple'}
-          onPress={() => void run('apple', signInWithApple)}
+          label={`${verb} with Apple`}
+          lastUsed={!signingUp && lastUsed === 'apple'}
+          onPress={() => void provider('apple')}
           busy={busy === 'apple'}
           disabled={busy !== null}
         />
-        {/* Placeholder until the Google provider is configured: always shown; before then a tap explains it isn't ready. */}
         <ProviderButton
           provider="google"
-          label={signingUp ? 'Sign up with Google' : 'Sign in with Google'}
-          onPress={() => (showGoogle ? void run('google', signInWithGoogle) : setError('Google sign-in is coming soon. Use Apple or email for now.'))}
+          label={`${verb} with Google`}
+          lastUsed={!signingUp && lastUsed === 'google'}
+          onPress={() => void provider('google')}
           busy={busy === 'google'}
           disabled={busy !== null}
         />
 
-        <Divider label={signingUp ? 'or sign up with email' : 'or sign in with email'} />
+        <Divider label={`or ${verb.toLowerCase()} with email`} />
         <TextField
           label="Email"
           placeholder="you@example.com"
@@ -257,11 +347,11 @@ function SignInSteps() {
           keyboardType="email-address"
           textContentType="username"
           returnKeyType="go"
-          onSubmitEditing={() => void sendCode()}
+          onSubmitEditing={continueWithEmail}
         />
         {errorText}
-        {/* Never greyed out over the photo (it washed out); sendCode checks the address and says what's wrong. */}
-        <Button label="Continue" onPress={() => void sendCode()} loading={busy === 'email'} disabled={busy !== null} />
+        {/* Never greyed out over the photo (it washed out); continueWithEmail checks the address and says what's wrong. */}
+        <Button label="Continue" onPress={continueWithEmail} loading={busy === 'email'} disabled={busy !== null} />
         <AppText variant="caption" align="center">
           {`By ${signingUp ? 'signing up' : 'signing in'}, you agree to our `}
           <AppText variant="caption" accessibilityRole="link" onPress={() => router.push('/terms')} style={{ textDecorationLine: 'underline' }}>
@@ -305,43 +395,44 @@ function SignInSteps() {
     );
   }
 
-  if (step === 'code') {
+  if (step === 'password') {
     return (
       <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
         <BackButton onPress={() => go('start')} />
-        <StepTitle title="Check your email" subtitle={`Enter the 6-digit code we sent to ${email.trim()}.`} />
-        <TextField
-          label="Code"
-          placeholder="123456"
-          value={code}
-          onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
-          keyboardType="number-pad"
-          autoComplete="one-time-code"
-          textContentType="oneTimeCode"
-          maxLength={10}
-          returnKeyType="done"
-          onSubmitEditing={() => void submitCode()}
-        />
-        {errorText}
-        <Button label="Continue" onPress={() => void submitCode()} loading={busy === 'email'} disabled={busy !== null || code.trim().length < 6} />
-        {signingUp ? null : (
-          <Button label="Use my password instead" variant="secondary" icon="lock-closed-outline" onPress={() => go('password')} disabled={busy !== null} />
+        <StepTitle title="Enter your password" />
+        <EmailChip email={address} onChange={() => go('start')} />
+        <PasswordField label="Password" value={password} onChangeText={setPassword} isNew={false} onSubmit={() => void submitPassword()} />
+        {wrongPassword ? (
+          <Notice title={WRONG_PASSWORD_TEXT}>If you usually sign in with Apple, Google or an emailed code, use that instead, or set a password.</Notice>
+        ) : (
+          errorText
         )}
-        <Button label={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'} variant="ghost" onPress={() => void sendCode()} disabled={busy !== null || cooldown > 0} />
+        <Button label="Sign in" onPress={() => void submitPassword()} loading={busy === 'email'} disabled={busy !== null} />
+        <Divider label="or" />
+        <Button label="Email me a sign-in code" variant="secondary" icon="mail-outline" onPress={() => void requestCode('code')} disabled={busy !== null} />
+        <Button
+          label={wrongPassword ? 'Set a password' : 'Forgot password?'}
+          variant="ghost"
+          onPress={() => {
+            setPassword('');
+            void requestCode('reset');
+          }}
+          disabled={busy !== null}
+        />
       </Screen>
     );
   }
 
-  if (step === 'password') {
+  if (step === 'code') {
     return (
       <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
-        <BackButton onPress={() => go('code')} />
-        <StepTitle title="Enter your password" subtitle={email.trim()} />
-        <PasswordField label="Password" value={password} onChangeText={setPassword} isNew={false} onSubmit={() => void submitPassword()} />
+        <BackButton onPress={() => go(signingUp ? 'start' : 'password')} />
+        <StepTitle title="Check your email" subtitle={`Enter the 6-digit code we sent to ${address}.`} />
+        <CodeField value={code} onChangeText={setCode} onSubmit={() => void submitCode()} />
         {errorText}
-        <Button label="Sign in" onPress={() => void submitPassword()} loading={busy === 'email'} disabled={busy !== null || !password} />
-        <Button label="Forgot password?" variant="ghost" onPress={() => go('reset')} disabled={busy !== null} />
-        <Button label="Email me a code instead" variant="secondary" icon="mail-outline" onPress={() => go('code')} disabled={busy !== null} />
+        <Button label={signingUp ? 'Continue' : 'Sign in'} onPress={() => void submitCode()} loading={busy === 'email'} disabled={busy !== null} />
+        {resend('code')}
+        {signingUp ? null : <Button label="Use my password instead" variant="ghost" onPress={() => go('password')} disabled={busy !== null} />}
       </Screen>
     );
   }
@@ -350,22 +441,105 @@ function SignInSteps() {
     return (
       <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
         <BackButton onPress={() => go('password')} />
-        <StepTitle title="Reset your password" subtitle="Choose a new password, then enter the code we email you. Your other devices will be signed out." />
-        <SetPasswordFlow fixedEmail={email.trim()} signInAfter submitLabel="Save password and sign in" />
+        <StepTitle
+          title="Set a new password"
+          subtitle={`We sent a code to ${address}. Enter it with your new password and you're in. Other devices will be signed out.`}
+        />
+        <CodeField label="Code from the email" value={code} onChangeText={setCode} />
+        <PasswordField label="New password" value={password} onChangeText={setPassword} isNew onSubmit={() => void submitReset()} />
+        {errorText}
+        <Button label="Save and sign in" onPress={() => void submitReset()} loading={busy === 'email'} disabled={busy !== null} />
+        {resend('reset')}
       </Screen>
     );
   }
 
-  // Sign up: an optional password before entering the app.
+  // Sign up, after the code: name and an optional password. No back button: the code is already used.
   return (
-      <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4] }}>
-      <View style={{ alignItems: 'flex-end' }}>
-        <Button label="Skip" variant="ghost" size="sm" onPress={() => void savePassword(true)} disabled={busy !== null} />
-      </View>
-      <StepTitle title="Add a password?" subtitle="Optional. You can always sign in with an email code instead, or add one later in Me." />
-      <PasswordField label="Password" value={password} onChangeText={setPassword} isNew onSubmit={() => void savePassword(false)} />
+    <Screen background="none" contentStyle={{ flexGrow: 1, gap: theme.space[4], paddingTop: theme.space[7] }}>
+      <StepTitle title="Almost done" subtitle="Tell your team who you are." />
+      <TextField
+        label="Your name"
+        placeholder="First and last name"
+        value={name}
+        onChangeText={setName}
+        autoComplete="name"
+        textContentType="name"
+        autoCapitalize="words"
+        maxLength={80}
+        hint="Shown to your teams. You can change it in Me."
+        returnKeyType="next"
+      />
+      <PasswordField label="Password (optional)" value={password} onChangeText={setPassword} isNew onSubmit={() => void createAccount()} />
+      <AppText variant="caption" color="secondary">
+        Skip it and sign in with an emailed code each time.
+      </AppText>
       {errorText}
-      <Button label="Save password" onPress={() => void savePassword(false)} loading={busy === 'email'} disabled={busy !== null || !password} />
+      <Button label="Create account" onPress={() => void createAccount()} loading={busy === 'email'} disabled={busy !== null} />
     </Screen>
+  );
+}
+
+/** The address being signed in, with a way back to fix a typo. */
+function EmailChip({ email, onChange }: { email: string; onChange: () => void }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[3],
+        paddingLeft: theme.space[4],
+        borderRadius: theme.radius.md,
+        borderWidth: theme.borderWidth.thin,
+        borderColor: theme.color.border.default,
+        backgroundColor: theme.color.surface.card,
+      }}
+    >
+      <AppText variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
+        {email}
+      </AppText>
+      <Button label="Change" variant="ghost" size="sm" onPress={onChange} />
+    </View>
+  );
+}
+
+/** A short boxed message: a bold first line in the danger color, then what to do. */
+function Notice({ title, children }: { title: string; children: string }) {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        gap: theme.space[1],
+        padding: theme.space[3],
+        borderRadius: theme.radius.md,
+        borderLeftWidth: theme.borderWidth.thick,
+        borderLeftColor: theme.color.text.danger,
+        backgroundColor: theme.color.surface.card,
+      }}
+    >
+      <AppText variant="bodyStrong" color="danger">
+        {title}
+      </AppText>
+      <AppText variant="bodySmall">{children}</AppText>
+    </View>
+  );
+}
+
+function CodeField({ label = 'Code', value, onChangeText, onSubmit }: { label?: string; value: string; onChangeText: (v: string) => void; onSubmit?: () => void }) {
+  return (
+    <TextField
+      label={label}
+      placeholder="123456"
+      value={value}
+      onChangeText={(v) => onChangeText(v.replace(/\D/g, ''))}
+      keyboardType="number-pad"
+      autoComplete="one-time-code"
+      textContentType="oneTimeCode"
+      maxLength={10}
+      returnKeyType="done"
+      onSubmitEditing={onSubmit}
+    />
   );
 }
