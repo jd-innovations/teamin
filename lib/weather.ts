@@ -89,7 +89,14 @@ export function fetchWeather(latitude: number, longitude: number): Promise<Weath
   const entry = { at: Date.now(), ttl: CACHE_MS, promise: Promise.resolve<WeatherData | null>(null) };
   entry.promise = (async () => {
     if (!supabase) return null;
-    const { data, error } = await supabase.functions.invoke('weather', { body: { lat, lon, tz: deviceTimeZone() } });
+    const call = () => supabase!.functions.invoke('weather', { body: { lat, lon, tz: deviceTimeZone() } });
+    let { data, error } = await call();
+    // Right after launch the saved sign-in can still be expired (the token renews moments later), and the
+    // function answers 401. Renew it and ask once more, so the card doesn't stay hidden.
+    if ((error as { context?: { status?: number } } | null)?.context?.status === 401) {
+      const { error: refreshError } = await supabase.auth.refreshSession();
+      if (!refreshError) ({ data, error } = await call());
+    }
     const result = !error && data && (data as WeatherData).report ? (data as WeatherData) : null;
     if (!result) entry.ttl = FAILURE_CACHE_MS;
     else setAttribution(result.attribution);

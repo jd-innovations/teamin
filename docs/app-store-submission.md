@@ -121,13 +121,18 @@ Free. All countries, or start with the United States only. No in-app purchases.
 ### Notes for the reviewer
 
 ```
-Sign in: enter the demo email and tap Continue, then tap "Use my password instead" and enter the password
-above. The account is already in a team with upcoming events, a group chat and a marketplace listing.
+Sign in: on the first screen, enter the demo email in the Email field and tap Continue. On the next screen
+("Check your email") tap "Use my password instead", just below Continue, and enter the password above. You
+don't need the emailed code. Sign in with Apple and Sign in with Google are also on the first screen. The demo
+account is already in a team with upcoming events, a group chat and a marketplace listing.
 
 Where things are:
 - Schedule: Schedule tab; open an event to answer Going / Maybe / Not going.
 - Team chat: Messages button (top right on every tab).
-- Report or block: long-press any message, or use the ••• menu on a profile, listing, group or event.
+- Reactions: long-press a message or photo for the emoji bar, or double-tap to like. Team announcements
+  (team screen) take reactions too.
+- Report or block: long-press any message (the actions are under the emoji bar), or use the ••• menu on a
+  profile, listing, group or event.
   Reports go to our moderation team (reviewed within 24 hours); blocked users can't message you and their
   content is hidden.
 - Content rules: users accept the Terms of Use and Community Guidelines before using the app; an
@@ -145,11 +150,13 @@ Already answered in the build (`ITSAppUsesNonExemptEncryption: false`, HTTPS onl
 
 ## Steps
 
-1. Run the production build once from your own terminal (it signs in to your Apple account to create the App Store
-   provisioning profiles; later builds run non-interactively):
-   `npx eas-cli@latest build --platform ios --profile testflight --auto-submit`
-   (the `testflight` profile is the production build on update channel `testflight`; see "Update channels" below)
-   `--auto-submit` uploads the build to App Store Connect when it finishes and creates the app record if needed.
+1. Make a fresh App Store build from your own terminal:
+   `npx eas-cli@latest build --platform ios --profile production --auto-submit`
+   Use a new build, not an older TestFlight one: a build shows the JavaScript it was built with on its first launch
+   and only applies over-the-air updates on later launches, so App Review would see old code. The `production`
+   profile listens on update channel `production`; from submission on, publish updates there
+   (`eas update --channel production --environment production`). `--auto-submit` uploads the build to App Store
+   Connect when it finishes.
 2. App Store Connect > TeamIn: fill in the sections above, add screenshots, pick the build when TestFlight has
    processed it (about 15 minutes after upload).
 3. Install from TestFlight and look it over.
