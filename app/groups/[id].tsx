@@ -42,6 +42,7 @@ import { useSafety } from '@/lib/safety';
 import { useSession } from '@/lib/session';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { hideSetup, markInviteShared, needsSetup, setupSteps, useSetupFlags } from '@/lib/teamSetup';
+import { teamTintOf } from '@/lib/teamTint';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
 
@@ -544,7 +545,7 @@ function CoverHeader({
   const coverHeight = coverHeightOf(theme);
 
   return (
-    <View style={{ height: coverHeight, backgroundColor: theme.color.surface.inverse }}>
+    <View style={{ height: coverHeight, backgroundColor: teamTintOf(group.id, theme.color.teamTint) ?? theme.color.surface.inverse }}>
       {group.coverImageUrl ? (
         <Image source={{ uri: sizedImageUrl(group.coverImageUrl, 'large') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
       ) : null}

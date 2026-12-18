@@ -53,6 +53,22 @@ export const danger = {
   redOnDark: '#FF6961',
 } as const;
 
+/**
+ * Team colors: the fill behind a team's initials (and its cover) until someone uploads a cover photo, so teams tell
+ * apart at a glance. Mid-dark hues, each at least 4.5:1 against white text, used in both themes. Orange is left out so
+ * the brand accent stays unique.
+ */
+export const teamTint = [
+  '#0F766E', // teal
+  '#1D4ED8', // blue
+  '#4338CA', // indigo
+  '#7E22CE', // purple
+  '#BE185D', // pink
+  '#B91C1C', // red
+  '#15803D', // green
+  '#0369A1', // sky
+] as const;
+
 /** Spacing scale in dp/px. 4-point base with a tighter 2 at the bottom. */
 export const space = {
   0: 0,
@@ -263,6 +279,8 @@ export interface SemanticColors {
   overlay: string;
   /** QR codes: always dark on light in both themes, so phone cameras can read them. */
   qr: { foreground: string; background: string };
+  /** Fills for a team without a cover photo, picked per team by `teamTintIndex`. Text and icons on them use `onOverlay`. */
+  teamTint: readonly string[];
   /** Full-screen photo viewer backdrop: near-black in both themes, like Photos. */
   photoViewer: string;
   /**
@@ -329,6 +347,7 @@ export const lightColors: SemanticColors = {
   },
   overlay: 'rgba(0, 0, 0, 0.5)',
   qr: { foreground: gray[1000], background: gray[0] },
+  teamTint,
   photoViewer: 'rgba(0, 0, 0, 0.96)',
   photoScrim:
     'linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.5) 74%, rgba(255, 255, 255, 0) 88%, rgba(0, 0, 0, 0.3) 100%)',
@@ -391,6 +410,7 @@ export const darkColors: SemanticColors = {
   },
   overlay: 'rgba(0, 0, 0, 0.7)',
   qr: { foreground: gray[1000], background: gray[0] },
+  teamTint,
   photoViewer: 'rgba(0, 0, 0, 0.96)',
   photoScrim: 'linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.62) 55%, rgba(0, 0, 0, 0.45) 75%, rgba(0, 0, 0, 0.6) 100%)',
 };

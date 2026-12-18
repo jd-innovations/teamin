@@ -12,6 +12,8 @@ export interface AvatarProps {
   /** User photo. Photos are the one source of color in the UI, so they render untinted. */
   uri?: string | null;
   size?: 'sm' | 'md' | 'lg';
+  /** Fill behind the initials when there's no photo (a `color.teamTint` value); white initials on it. Monochrome if unset. */
+  tint?: string;
 }
 
 function initials(name: string): string {
@@ -21,8 +23,8 @@ function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-/** Circular avatar: photo when available, monochrome initials otherwise. */
-export function Avatar({ name, uri, size = 'md' }: AvatarProps) {
+/** Circular avatar: photo when available, initials otherwise (monochrome, or on `tint`). */
+export function Avatar({ name, uri, size = 'md', tint }: AvatarProps) {
   const theme = useTheme();
   const dimension = size === 'sm' ? theme.space[8] : size === 'md' ? theme.space[9] : theme.space[11];
   const variant = size === 'lg' ? 'heading' : size === 'md' ? 'label' : 'caption';
@@ -47,12 +49,12 @@ export function Avatar({ name, uri, size = 'md' }: AvatarProps) {
         width: dimension,
         height: dimension,
         borderRadius: theme.radius.full,
-        backgroundColor: theme.color.surface.inverse,
+        backgroundColor: tint ?? theme.color.surface.inverse,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <AppText variant={variant} color="inverse">
+      <AppText variant={variant} color={tint ? 'onOverlay' : 'inverse'}>
         {initials(name)}
       </AppText>
     </View>
