@@ -54,15 +54,16 @@ export function AgendaEventCard({ event, groupName }: AgendaEventCardProps) {
             <View style={{ opacity: pressed ? theme.opacity.pressed : 1, gap: theme.space[3] }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
                 <EventKindBadge kind={event.kind} />
-                <AppText variant="bodySmall" color="secondary" style={{ flex: 1 }} numberOfLines={1}>
+                <AppText variant="bodySmall" color="secondary" style={{ flex: 1 }} numberOfLines={2}>
                   {groupName}
                 </AppText>
                 <WeatherBadge latitude={event.latitude} longitude={event.longitude} startsAt={event.startsAt} />
               </View>
               <AppText variant="subheading">{event.title}</AppText>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+              {/* Time and place may wrap to a second line rather than cut the place name off; the icon stays on the first line. */}
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space[2] }}>
                 <Ionicons name="calendar-outline" size={theme.space[5]} color={theme.color.icon.secondary} />
-                <AppText variant="bodySmall" color="secondary" numberOfLines={1} style={{ flex: 1 }}>
+                <AppText variant="bodySmall" color="secondary" numberOfLines={2} style={{ flex: 1 }}>
                   {formatEventTimeRange(event.startsAt, event.endsAt)} · {event.locationName}
                 </AppText>
               </View>
