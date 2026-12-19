@@ -12,10 +12,10 @@ export interface EventKindBadgeProps {
   kind: EventKind;
 }
 
-/** Small bordered tag naming the event type. Monochrome by design; distinguished by border weight, not color. */
+/** Small tag naming the event type, tinted per kind: game green, practice orange, social blue (`color.eventKind`). */
 export function EventKindBadge({ kind }: EventKindBadgeProps) {
   const theme = useTheme();
-  const emphasized = kind !== 'practice';
+  const tint = theme.color.eventKind[kind];
 
   return (
     <View
@@ -23,12 +23,10 @@ export function EventKindBadge({ kind }: EventKindBadgeProps) {
         paddingHorizontal: theme.space[3],
         paddingVertical: theme.space[1],
         borderRadius: theme.radius.sm,
-        borderWidth: theme.borderWidth.thin,
-        borderColor: emphasized ? theme.color.border.focus : theme.color.border.default,
-        backgroundColor: emphasized ? theme.color.surface.inverse : 'transparent',
+        backgroundColor: tint.fill,
       }}
     >
-      <AppText variant="caption" color={emphasized ? 'inverse' : 'secondary'}>
+      <AppText variant="caption" tint={tint.text}>
         {LABEL[kind].toUpperCase()}
       </AppText>
     </View>

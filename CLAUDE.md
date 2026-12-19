@@ -24,6 +24,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Team colors: a team without a cover photo shows its initials (team card) and cover (team screen) on one of eight
   `color.teamTint` fills (primitive `teamTint`, each ≥ 4.5:1 with white, no orange), picked from the team id by
   `lib/teamTint.ts` so it's the same everywhere with nothing stored. `Avatar tint` draws it with `onOverlay` initials.
+- Event type tags (`EventKindBadge`): `color.eventKind` (primitive `eventKindTint`), soft tint + dark text in light, deep
+  tint + bright text in dark: game green, practice orange (deeper than the brand orange), social blue. All pass 4.5:1.
 - App icon: `ios.icon` light/dark/tinted (`assets/icon*.png`, 1024, opaque); splash via the expo-splash-screen plugin
   (`splash-icon*.png`, white / `#111111`). Icon and splash only change with a native build. Email logo PNG:
   `public/brand/teamin-email-badge.png` (served from jointeamin.com).

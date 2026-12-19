@@ -10,6 +10,8 @@ export interface AppTextProps extends Omit<TextProps, 'style' | 'role'> {
   variant?: TypographyRole;
   /** Semantic text color. Defaults to "primary". */
   color?: TextColor;
+  /** A text color taken from another semantic token group (e.g. `theme.color.eventKind.game.text`). Wins over `color`. */
+  tint?: string;
   align?: TextStyle['textAlign'];
   /** Escape hatch for layout-only overrides (margins, flex). Not for colors or sizes. */
   style?: Omit<TextStyle, 'color' | 'fontSize' | 'lineHeight' | 'fontWeight' | 'fontFamily'>;
@@ -21,7 +23,7 @@ export interface AppTextProps extends Omit<TextProps, 'style' | 'role'> {
  * Type is honored via RN's default allowFontScaling; the in-app multiplier
  * stacks on top of it.
  */
-export function AppText({ variant = 'body', color = 'primary', align, style, ...rest }: AppTextProps) {
+export function AppText({ variant = 'body', color = 'primary', tint, align, style, ...rest }: AppTextProps) {
   const theme = useTheme();
   const { scale } = useFontScale();
   const type = theme.typography[variant];
@@ -31,7 +33,7 @@ export function AppText({ variant = 'body', color = 'primary', align, style, ...
       {...rest}
       style={[
         {
-          color: theme.color.text[color],
+          color: tint ?? theme.color.text[color],
           fontSize: type.fontSize * scale,
           lineHeight: type.lineHeight * scale,
           fontWeight: type.fontWeight,
