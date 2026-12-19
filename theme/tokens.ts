@@ -160,6 +160,8 @@ export const motion = {
   fade: 200,
   /** Sheet closing (slide down). Opening is a spring. */
   sheetOut: 220,
+  /** iOS: report a sheet closed after this long if the Modal's onDismiss never arrives. */
+  dismissFallback: 600,
   /** Sign-in photo: one slow zoom in (or back out), looped both ways. */
   backdropDrift: 20000,
   /** How far the sign-in photo zooms in (scale). */

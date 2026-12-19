@@ -139,8 +139,14 @@ export default function ConversationScreen() {
     setDraft('');
   }
 
-  async function pickPhoto() {
+  // The photo library or camera opens only after the Share sheet has fully closed (see Sheet onClosed).
+  const afterShareClosed = useRef<(() => void) | null>(null);
+  function closeShareThen(next: () => void) {
+    afterShareClosed.current = next;
     setShareOpen(false);
+  }
+
+  async function pickPhoto() {
     setPhotoError(null);
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
@@ -163,7 +169,6 @@ export default function ConversationScreen() {
   }
 
   async function shootPhoto() {
-    setShareOpen(false);
     setPhotoError(null);
     const photo = await takePhoto();
     if (photo === 'denied') setPhotoError(CAMERA_DENIED_TEXT);
@@ -477,7 +482,18 @@ export default function ConversationScreen() {
         ]}
       />
 
-      <Sheet visible={shareOpen} onClose={() => setShareOpen(false)}>
+      <Sheet
+        visible={shareOpen}
+        onClose={() => {
+          afterShareClosed.current = null;
+          setShareOpen(false);
+        }}
+        onClosed={() => {
+          const next = afterShareClosed.current;
+          afterShareClosed.current = null;
+          next?.();
+        }}
+      >
         <AppText variant="heading">Share</AppText>
         {canOffer ? (
           <Button
@@ -488,8 +504,8 @@ export default function ConversationScreen() {
             }}
           />
         ) : null}
-        {canTakePhoto ? <Button label="Take photo" icon="camera-outline" variant="secondary" onPress={() => void shootPhoto()} /> : null}
-        <Button label="Photo library" icon="images-outline" variant="secondary" onPress={() => void pickPhoto()} />
+        {canTakePhoto ? <Button label="Take photo" icon="camera-outline" variant="secondary" onPress={() => closeShareThen(() => void shootPhoto())} /> : null}
+        <Button label="Photo library" icon="images-outline" variant="secondary" onPress={() => closeShareThen(() => void pickPhoto())} />
         <Button
           label="Suggest meet-up spot"
           variant="secondary"

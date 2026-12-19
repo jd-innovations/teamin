@@ -7,11 +7,17 @@ import { useTheme } from '@/theme';
 export interface SheetProps {
   visible: boolean;
   onClose: () => void;
+  /**
+   * Runs once the sheet is fully gone from the screen. Open a system screen (photo picker, camera) from here, never
+   * while the sheet is still closing: iOS can't present it over a disappearing sheet, and the app stops responding.
+   */
+  onClosed?: () => void;
   children: React.ReactNode;
 }
 
 // The native driver isn't available on web; there React Native animates on the JS side.
 const native = Platform.OS !== 'web';
+const ios = Platform.OS === 'ios';
 
 /**
  * Bottom sheet on a dimmed backdrop. The backdrop fades in while the sheet springs up from the bottom, and both
@@ -23,7 +29,7 @@ const native = Platform.OS !== 'web';
  * animationend, which some embedded browsers never fire. The motion here is our own, and the Modal stays mounted
  * until the closing animation ends.
  */
-export function Sheet({ visible, onClose, children }: SheetProps) {
+export function Sheet({ visible, onClose, onClosed, children }: SheetProps) {
   const theme = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
@@ -32,6 +38,15 @@ export function Sheet({ visible, onClose, children }: SheetProps) {
   const reduceMotion = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+  // Each close reports onClosed once: from onDismiss on iOS, or from the fallback timer if onDismiss never arrives.
+  const closedPending = useRef(false);
+  const reportClosed = () => {
+    if (!closedPending.current) return;
+    closedPending.current = false;
+    onClosedRef.current?.();
+  };
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()
@@ -62,7 +77,14 @@ export function Sheet({ visible, onClose, children }: SheetProps) {
         ? Animated.delay(0)
         : Animated.timing(offset, { toValue: windowHeight, duration: theme.motion.sheetOut, easing: Easing.in(Easing.cubic), useNativeDriver: native }),
     ]);
-    exit.start(({ finished }) => finished && setMounted(false));
+    exit.start(({ finished }) => {
+      if (!finished) return;
+      setMounted(false);
+      closedPending.current = true;
+      // iOS reports the end through the Modal's onDismiss, after the native screen is really gone.
+      if (!ios) reportClosed();
+      else setTimeout(reportClosed, theme.motion.dismissFallback);
+    });
     return () => exit.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -81,10 +103,16 @@ export function Sheet({ visible, onClose, children }: SheetProps) {
     }),
   ).current;
 
-  if (!mounted) return null;
+  if (!mounted && !ios) return null;
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+    <Modal
+      visible={mounted}
+      transparent
+      animationType="none"
+      onRequestClose={onClose}
+      onDismiss={ios ? reportClosed : undefined}
+    >
       <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: theme.color.overlay, opacity: backdrop }}>
           <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }} />
