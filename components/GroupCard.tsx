@@ -40,7 +40,8 @@ export function GroupCard({ group, unreadCount = 0 }: GroupCardProps) {
               size="md"
             />
             <View style={{ flex: 1, gap: theme.space[1] }}>
-              <AppText variant="subheading" numberOfLines={1}>
+              {/* Two lines so a long team name reads in full on the Home and Groups lists. */}
+              <AppText variant="subheading" numberOfLines={2}>
                 {group.name}
               </AppText>
               <AppText variant="bodySmall" color="secondary">
