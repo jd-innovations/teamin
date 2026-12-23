@@ -89,7 +89,7 @@ export const Screen = React.forwardRef<ScrollView, ScreenProps>(function Screen(
  * Web only: a new page fades in while rising a few pixels, so pages don't just swap. iOS already has the native push
  * and modal animations. Skipped when the browser asks for reduced motion.
  */
-function PageIn({ children }: { children: React.ReactNode }) {
+export function PageIn({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   const progress = useRef(new Animated.Value(Platform.OS === 'web' ? 0 : 1)).current;
   // Once in place, drop the transform: a leftover transform would become the containing block for fixed elements.

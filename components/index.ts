@@ -4,6 +4,7 @@ export { DataTable, type DataColumn, type DataTableProps } from './DataTable';
 export { AppText, type AppTextProps } from './AppText';
 export { Card, type CardProps } from './Card';
 export { Screen, type ScreenProps } from './Screen';
+export { CoverScreen, useCoverLayout, type CoverAction, type CoverScreenProps } from './CoverScreen';
 export { SanctionCard } from './SanctionCard';
 export { HomeBanner } from './HomeBanner';
 export { LessonSafetyCard } from './LessonSafetyCard';

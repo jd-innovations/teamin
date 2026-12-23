@@ -330,9 +330,14 @@ export interface SemanticColors {
    * dark dim in dark mode, both darkening at the bottom so the white footer link reads on the court.
    */
   photoScrim: string;
+  /** A CSS gradient at the top of a cover photo, so the white clock and battery read on bright pictures. */
+  coverScrim: string;
   /** Behind the !N mark at launch: the native splash background (follows the phone's appearance, not the app's). */
   launch: string;
 }
+
+/** Same in both themes: it sits on a photo. */
+const coverScrim = 'linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0) 100%)';
 
 export const lightColors: SemanticColors = {
   background: {
@@ -397,6 +402,7 @@ export const lightColors: SemanticColors = {
   photoScrim:
     'linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.5) 74%, rgba(255, 255, 255, 0) 88%, rgba(0, 0, 0, 0.3) 100%)',
   launch: splash.light,
+  coverScrim: coverScrim,
 };
 
 export const darkColors: SemanticColors = {
@@ -461,6 +467,7 @@ export const darkColors: SemanticColors = {
   photoViewer: 'rgba(0, 0, 0, 0.96)',
   photoScrim: 'linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.62) 55%, rgba(0, 0, 0, 0.45) 75%, rgba(0, 0, 0, 0.6) 100%)',
   launch: splash.dark,
+  coverScrim: coverScrim,
 };
 
 // ---------------------------------------------------------------------------

@@ -35,6 +35,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   bottom on phones, centered in wide windows. The footer link is `onOverlay` white on the darkened bottom.
   The photo drifts (scale 1 → `motion.backdropZoom` over `motion.backdropDrift`, looped; one backdrop wraps all steps
   so it never restarts) and `Logo shine` sweeps an orange glint (`teamin-wordmark-shine.svg`), repeating 1 s after each sweep (`shineEvery`); both skip with Reduce Motion.
+- Team screen cover: `components/CoverScreen` (instead of `Screen`): photo behind the status bar, stretch on pull-down,
+  half-speed scroll with dimming, then a bar with the title; Back and the action stay put. Reduce Motion drops the stretch and
+  half-speed scroll. It sets the status bar color only while focused.
 - Launch (iOS): `components/LaunchReveal.ios.tsx` draws an exact copy of the native splash (`color.launch`, `layout.splashMark`
   must match app.json's splash plugin), hides the native one under it, then the mark squeezes, zooms and fades (plain fade
   with Reduce Motion). The root layout holds it until the signed-in person's teams and events load (`loadedUserId` in

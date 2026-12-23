@@ -11,6 +11,7 @@ import {
   Avatar,
   Button,
   Card,
+  CoverScreen,
   EventCard,
   GroupActionGrid,
   InviteSheet,
@@ -26,6 +27,7 @@ import {
   Sheet,
   TeamSetupCard,
   TextField,
+  useCoverLayout,
   type GroupAction,
   type PickedLocation,
 } from '@/components';
@@ -45,11 +47,6 @@ import { hideSetup, markInviteShared, needsSetup, setupSteps, useSetupFlags } fr
 import { teamTintOf } from '@/lib/teamTint';
 import { canManage, teamToolsErrorText } from '@/lib/teamTools';
 import { useTheme } from '@/theme';
-
-/** Fixed height of the cover photo/fallback block, shared with the scroll-to-members offset below. */
-function coverHeightOf(theme: ReturnType<typeof useTheme>): number {
-  return theme.space[11] * 3;
-}
 
 export default function GroupDetailScreen() {
   const theme = useTheme();
@@ -72,6 +69,7 @@ export default function GroupDetailScreen() {
   const [roleError, setRoleError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const membersOffset = useRef(0);
+  const { coverHeight, barHeight } = useCoverLayout();
 
   const group = getGroup(id);
   const members = group ? getMembers(group.id) : [];
@@ -169,20 +167,25 @@ export default function GroupDetailScreen() {
       key: 'members',
       icon: 'people-outline',
       label: 'Members',
-      onPress: () => scrollRef.current?.scrollTo({ y: coverHeightOf(theme) + membersOffset.current - theme.space[5], animated: true }),
+      onPress: () => scrollRef.current?.scrollTo({ y: coverHeight + membersOffset.current - barHeight - theme.space[5], animated: true }),
     },
   ];
 
   return (
-    <Screen ref={scrollRef} background="secondary" padded={false}>
+    <CoverScreen
+      ref={scrollRef}
+      title={group.name}
+      cover={
+        group.coverImageUrl ? (
+          <Image source={{ uri: sizedImageUrl(group.coverImageUrl, 'large') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
+        ) : undefined
+      }
+      coverColor={teamTintOf(group.id, theme.color.teamTint) ?? theme.color.surface.inverse}
+      onCover={<CoverControls group={group} canEdit={isAdmin && isSupabaseConfigured} onUploaded={(url) => setCoverImage(group.id, url)} />}
+      onBack={() => router.back()}
+      action={group.myRole ? { icon: 'qr-code-outline', label: 'Invite people', onPress: () => setInviteOpen(true) } : undefined}
+    >
       <Stack.Screen options={{ headerShown: false }} />
-      <CoverHeader
-        group={group}
-        isAdmin={isAdmin}
-        onBack={() => router.back()}
-        onInvite={group.myRole ? () => setInviteOpen(true) : undefined}
-        onUploaded={(url) => setCoverImage(group.id, url)}
-      />
 
       <View style={{ padding: theme.space[5], gap: theme.space[6] }}>
         <View style={{ gap: theme.space[1] }}>
@@ -396,7 +399,7 @@ export default function GroupDetailScreen() {
           }}
         />
       ) : null}
-    </Screen>
+    </CoverScreen>
   );
 }
 
@@ -516,21 +519,18 @@ function GroupLocationSheet({
   );
 }
 
-function CoverHeader({
+/** On the cover: the sport, the change-photo button for admins, and why an upload failed. */
+function CoverControls({
   group,
-  isAdmin,
-  onBack,
-  onInvite,
+  canEdit,
   onUploaded,
 }: {
-  group: { id: string; name: string; sport: string; coverImageUrl: string | null };
-  isAdmin: boolean;
-  onBack: () => void;
-  /** Members only: opens the invite sheet (QR code, link, code). */
-  onInvite?: () => void;
+  group: { id: string; sport: string };
+  canEdit: boolean;
   onUploaded: (url: string) => Promise<unknown>;
 }) {
   const theme = useTheme();
+  const { barHeight } = useCoverLayout();
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -554,56 +554,8 @@ function CoverHeader({
     }
   }
 
-  const canEditCover = isAdmin && isSupabaseConfigured;
-  const coverHeight = coverHeightOf(theme);
-
   return (
-    <View style={{ height: coverHeight, backgroundColor: teamTintOf(group.id, theme.color.teamTint) ?? theme.color.surface.inverse }}>
-      {group.coverImageUrl ? (
-        <Image source={{ uri: sizedImageUrl(group.coverImageUrl, 'large') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
-      ) : null}
-
-      <Pressable
-        onPress={onBack}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        style={{
-          position: 'absolute',
-          top: theme.space[4],
-          left: theme.space[4],
-          width: theme.layout.minTouchTarget,
-          height: theme.layout.minTouchTarget,
-          borderRadius: theme.radius.full,
-          backgroundColor: theme.color.overlay,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Ionicons name="chevron-back" size={theme.space[6]} color={theme.color.icon.onOverlay} />
-      </Pressable>
-
-      {onInvite ? (
-        <Pressable
-          onPress={onInvite}
-          accessibilityRole="button"
-          accessibilityLabel="Invite people"
-          style={({ pressed }) => ({
-            position: 'absolute',
-            top: theme.space[4],
-            right: theme.space[4],
-            width: theme.layout.minTouchTarget,
-            height: theme.layout.minTouchTarget,
-            borderRadius: theme.radius.full,
-            backgroundColor: theme.color.overlay,
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: pressed ? theme.opacity.disabled : 1,
-          })}
-        >
-          <Ionicons name="qr-code-outline" size={theme.space[5]} color={theme.color.icon.onOverlay} />
-        </Pressable>
-      ) : null}
-
+    <>
       <View
         style={{
           position: 'absolute',
@@ -627,9 +579,9 @@ function CoverHeader({
           onPress={() => setUploadError(null)}
           style={{
             position: 'absolute',
-            top: theme.space[4],
-            left: theme.space[4] + theme.layout.minTouchTarget + theme.space[3],
-            right: theme.space[4] + theme.layout.minTouchTarget + theme.space[3],
+            top: barHeight,
+            left: theme.space[4],
+            right: theme.space[4],
             paddingHorizontal: theme.space[4],
             paddingVertical: theme.space[2],
             borderRadius: theme.radius.md,
@@ -642,7 +594,7 @@ function CoverHeader({
         </Pressable>
       ) : null}
 
-      {canEditCover ? (
+      {canEdit ? (
         <Pressable
           onPress={() => void pickAndUpload()}
           disabled={uploading}
@@ -664,7 +616,7 @@ function CoverHeader({
           <Ionicons name="camera-outline" size={theme.space[6]} color={theme.color.icon.onOverlay} />
         </Pressable>
       ) : null}
-    </View>
+    </>
   );
 }
 
