@@ -28,11 +28,16 @@ export interface GroupLocationInput {
   longitude: number | null;
 }
 
-export interface CreateGroupInput extends GroupLocationInput {
+export interface GroupDetailsInput {
   name: string;
   sport: string;
   description: string;
 }
+
+export interface CreateGroupInput extends GroupLocationInput, GroupDetailsInput {}
+
+/** Text limits, matching the check constraints on public.groups. */
+export const GROUP_LIMITS = { nameMin: 2, name: 80, sport: 40, description: 1000 } as const;
 
 export type JoinResult =
   | { ok: true; group: Group; members: GroupMember[] }
@@ -51,6 +56,8 @@ interface GroupsContextValue {
   createGroup: (input: CreateGroupInput) => Promise<Group>;
   joinByCode: (code: string) => Promise<JoinResult>;
   setCoverImage: (groupId: string, url: string) => Promise<Group>;
+  /** Group admins only (enforced by RLS): name, sport and description. */
+  updateDetails: (groupId: string, details: GroupDetailsInput) => Promise<Group>;
   /** Group admins only (enforced by RLS). Empty name + null coordinates clears it. */
   setLocation: (groupId: string, location: GroupLocationInput) => Promise<Group>;
   /** Group admins only (set_group_member_role): make a non-admin a member, co-manager or admin. */
@@ -93,6 +100,7 @@ interface GroupsRepository {
   create(input: CreateGroupInput, user: SessionUser): Promise<{ group: Group; members: GroupMember[] }>;
   join(code: string, user: SessionUser): Promise<JoinResult>;
   setCoverImage(groupId: string, url: string): Promise<Group>;
+  updateDetails(groupId: string, details: GroupDetailsInput): Promise<Group>;
   setLocation(groupId: string, location: GroupLocationInput): Promise<Group>;
   setMemberRole(groupId: string, userId: string, role: GroupRole): Promise<void>;
   removeMember(groupId: string, userId: string): Promise<void>;
@@ -176,6 +184,13 @@ function createMockRepository(): GroupsRepository {
       const group = groups.find((g) => g.id === groupId);
       if (!group) throw new Error('Group not found');
       const updated: Group = { ...group, coverImageUrl: url };
+      groups = groups.map((g) => (g.id === groupId ? updated : g));
+      return updated;
+    },
+    async updateDetails(groupId, details) {
+      const group = groups.find((g) => g.id === groupId);
+      if (!group) throw new Error('Group not found');
+      const updated: Group = { ...group, name: details.name.trim(), sport: details.sport.trim(), description: details.description.trim() };
       groups = groups.map((g) => (g.id === groupId ? updated : g));
       return updated;
     },
@@ -337,6 +352,16 @@ function createSupabaseRepository(client: NonNullable<typeof supabase>): GroupsR
       if (error) throw error;
       return toGroup(data as GroupRow);
     },
+    async updateDetails(groupId, details) {
+      const { data, error } = await client
+        .from('groups')
+        .update({ name: details.name.trim(), sport: details.sport.trim(), description: details.description.trim() })
+        .eq('id', groupId)
+        .select('*')
+        .single();
+      if (error) throw error;
+      return toGroup(data as GroupRow);
+    },
     async setLocation(groupId, location) {
       const { data, error } = await client
         .from('groups')
@@ -472,6 +497,12 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
     return updated;
   }, []);
 
+  const updateDetails = useCallback(async (groupId: string, details: GroupDetailsInput): Promise<Group> => {
+    const updated = await repository.updateDetails(groupId, details);
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? updated : g)));
+    return updated;
+  }, []);
+
   const setLocation = useCallback(async (groupId: string, location: GroupLocationInput): Promise<Group> => {
     const updated = await repository.setLocation(groupId, location);
     setGroups((prev) => prev.map((g) => (g.id === groupId ? updated : g)));
@@ -544,8 +575,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind],
+    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, updateDetails, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind }),
+    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, updateDetails, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

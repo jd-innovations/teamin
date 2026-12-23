@@ -208,10 +208,23 @@ export default function GroupDetailScreen() {
 
         {isSupabaseConfigured ? <GroupAnnouncements groupId={group.id} myId={user.id} members={members} canPost={isManager} startComposing={open === 'announce'} /> : null}
 
-        {group.description ? (
-          <Card>
-            <AppText>{group.description}</AppText>
-          </Card>
+        {group.description || isAdmin ? (
+          <View style={{ gap: theme.space[3] }}>
+            <Card>
+              <AppText color={group.description ? 'primary' : 'secondary'}>
+                {group.description || 'Add practice times, what to bring, or anything new members should know.'}
+              </AppText>
+            </Card>
+            {isAdmin ? (
+              <Button
+                label={group.description ? 'Edit group' : 'Add description'}
+                variant="secondary"
+                size="sm"
+                onPress={() => router.push({ pathname: '/groups/edit/[id]', params: { id: group.id } })}
+                style={{ alignSelf: 'flex-start' }}
+              />
+            ) : null}
+          </View>
         ) : null}
 
         {group.locationName || isAdmin ? (
