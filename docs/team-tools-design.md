@@ -99,7 +99,8 @@ first because everything else depends on them.
   enforced by the bucket. The app also checks the file's own signature before uploading.
 - `group_files(id, group_id, storage_path, name ≤ 120, content_type, size_bytes, uploaded_by,
   created_at)`. Managers upload and delete; members read.
-- Opened through 1-hour signed URLs. Files are served from the Supabase domain, not the app's. No
+- Opened through 1-hour signed URLs: photos in the app's full-screen viewer (a resized copy), PDFs in the browser. A
+  photo's menu has Open in browser, for saving the original. Files are served from the Supabase domain, not the app's. No
   SVG or HTML is accepted, so nothing can run script.
 - Choosing a PDF on iPhone needs expo-document-picker, a native module. Until the next build, iOS
   offers photos only; web can pick PDFs right away.

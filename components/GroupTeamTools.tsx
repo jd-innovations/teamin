@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View, type LayoutRectangle } from 'react-native';
@@ -18,6 +19,8 @@ import {
   fileUploadErrorText,
   formatBytes,
   groupFileUrl,
+  groupPhotoUrl,
+  isPhotoFile,
   loadAnnouncementReactions,
   loadAnnouncements,
   loadGameResults,
@@ -37,6 +40,7 @@ import { ActionMenu } from './ActionMenu';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
+import { PhotoViewer } from './PhotoViewer';
 import { ReactionChips, ReactionsWhoSheet } from './ReactionChips';
 import { ReactionMenu, type ReactionMenuAction } from './ReactionMenu';
 import { ReportSheet } from './ReportSheet';
@@ -399,12 +403,16 @@ export function GroupRecord({ groupId }: { groupId: string }) {
 
 // Files --------------------------------------------------------------------------------------------
 
-/** Waivers, rosters, handbooks. Members open files; managers add and remove them. */
+/**
+ * Waivers, rosters, handbooks. Members open files; managers add and remove them. Photos open in the app's viewer, PDFs
+ * in the browser; the viewer can't save a photo, so its menu keeps Open in browser.
+ */
 export function GroupFiles({ groupId, myId, canEdit }: { groupId: string; myId: string; canEdit: boolean }) {
   const theme = useTheme();
   const [files, setFiles] = useState<GroupFile[] | null>(null);
   const [uploading, setUploading] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<GroupFile | null>(null);
   // Managers remove files; other members can report one.
   const [reporting, setReporting] = useState<GroupFile | null>(null);
@@ -441,11 +449,19 @@ export function GroupFiles({ groupId, myId, canEdit }: { groupId: string; myId: 
     }
   }
 
-  async function open(file: GroupFile) {
+  async function open(file: GroupFile, inBrowser = !isPhotoFile(file)) {
+    if (opening) return;
     setOpening(file.id);
     setError(null);
     try {
-      await Linking.openURL(await groupFileUrl(file));
+      if (inBrowser) {
+        await Linking.openURL(await groupFileUrl(file));
+      } else {
+        // Load it first, with the spinner on the row, so the viewer never opens on an empty screen.
+        const url = await groupPhotoUrl(file);
+        if (!(await Image.prefetch(url))) throw new Error('photo_load_failed');
+        setPhoto(url);
+      }
     } catch {
       setError('Could not open the file. Try again.');
     } finally {
@@ -519,13 +535,17 @@ export function GroupFiles({ groupId, myId, canEdit }: { groupId: string; myId: 
         title={menuFor?.name}
         options={
           menuFor
-            ? canEdit
-              ? [{ label: 'Remove file', destructive: true, onPress: () => void remove(menuFor) }]
-              : [{ label: 'Report file', destructive: true, onPress: () => setReporting(menuFor) }]
+            ? [
+                ...(isPhotoFile(menuFor) ? [{ label: 'Open in browser', onPress: () => void open(menuFor, true) }] : []),
+                canEdit
+                  ? { label: 'Remove file', destructive: true, onPress: () => void remove(menuFor) }
+                  : { label: 'Report file', destructive: true, onPress: () => setReporting(menuFor) },
+              ]
             : []
         }
         onClose={() => setMenuFor(null)}
       />
+      <PhotoViewer visible={photo !== null} uris={photo ? [photo] : []} onClose={() => setPhoto(null)} />
       <ReportSheet
         visible={reporting !== null}
         title="Report file"

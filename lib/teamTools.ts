@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 
 import type { GroupRole } from '@/lib/groups';
+import { imageTransform } from '@/lib/imageSize';
 import { readGroupFile, type GroupFileType } from '@/lib/imageUpload';
 import { INVITE_ORIGIN } from '@/lib/invite';
 import { supabase } from '@/lib/supabase';
@@ -262,11 +263,24 @@ export async function uploadGroupFile(groupId: string, userId: string, uri: stri
   }
 }
 
-/** One-hour link to open the file. */
+export function isPhotoFile(file: Pick<GroupFile, 'contentType'>): boolean {
+  return file.contentType.startsWith('image/');
+}
+
+/** One-hour link to the file as uploaded: PDFs download, photos show in the browser. */
 export async function groupFileUrl(file: GroupFile): Promise<string> {
   const { data, error } = await client()
     .storage.from(FILES_BUCKET)
     .createSignedUrl(file.storagePath, 60 * 60, file.contentType === 'application/pdf' ? { download: `${file.name}.pdf` } : undefined);
+  if (error || !data) throw error ?? new Error('no_url');
+  return data.signedUrl;
+}
+
+/** One-hour link to a photo, sized for the full-screen viewer. */
+export async function groupPhotoUrl(file: GroupFile): Promise<string> {
+  const { data, error } = await client()
+    .storage.from(FILES_BUCKET)
+    .createSignedUrl(file.storagePath, 60 * 60, { transform: imageTransform('zoom') });
   if (error || !data) throw error ?? new Error('no_url');
   return data.signedUrl;
 }
