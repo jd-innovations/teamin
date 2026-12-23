@@ -68,6 +68,8 @@ export interface EventSummary extends Event {
 interface EventsContextValue {
   events: EventSummary[];
   isLoading: boolean;
+  /** Whose data is loaded (user id), so launch can wait for the signed-in person's first load. */
+  loadedUserId: string | null;
   error: string | null;
   refresh: () => Promise<void>;
   getEvent: (id: string) => EventSummary | undefined;
@@ -413,6 +415,7 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   const [events, setEvents] = useState<Event[]>([]);
   const [responses, setResponses] = useState<EventResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -425,6 +428,7 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
       setError(e instanceof Error ? e.message : 'Could not load the schedule.');
     } finally {
       setIsLoading(false);
+      setLoadedUserId(user.id);
     }
   }, [user]);
 
@@ -522,8 +526,8 @@ export function EventsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<EventsContextValue>(
-    () => ({ events: summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, updateEvent, deleteEvent, setResult, respond }),
-    [summaries, isLoading, error, refresh, getEvent, getResponses, createEvent, updateEvent, deleteEvent, setResult, respond],
+    () => ({ events: summaries, isLoading, loadedUserId, error, refresh, getEvent, getResponses, createEvent, updateEvent, deleteEvent, setResult, respond }),
+    [summaries, isLoading, loadedUserId, error, refresh, getEvent, getResponses, createEvent, updateEvent, deleteEvent, setResult, respond],
   );
 
   return <EventsContext.Provider value={value}>{children}</EventsContext.Provider>;

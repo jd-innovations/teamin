@@ -3,9 +3,11 @@ import * as Notifications from 'expo-notifications';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { LaunchReveal } from '@/components/LaunchReveal';
 
 import { inviteCodeFromUrl, savePendingInvite, takePendingInvite } from '@/lib/invite';
 import { registerForPush, unregisterPush, urlFromNotification } from '@/lib/push';
@@ -17,7 +19,7 @@ import { ActivityProvider } from '@/lib/activity';
 import { EventsProvider, useEvents } from '@/lib/events';
 import { haptics } from '@/lib/haptics';
 import { answerFromAction, registerAnswerCategory } from '@/lib/notificationActions';
-import { GroupsProvider } from '@/lib/groups';
+import { GroupsProvider, useGroups } from '@/lib/groups';
 import { useLiveActivitySync } from '@/lib/liveActivity';
 import { useReminderSync } from '@/lib/reminderSync';
 import { ListingsProvider } from '@/lib/listings';
@@ -27,8 +29,8 @@ import { SessionProvider } from '@/lib/session';
 import { WalletProvider } from '@/lib/wallet';
 import { FontScaleProvider, ThemeProvider, useFontScale, useThemeContext } from '@/theme';
 
-// Keep the native splash up until stored preferences are loaded, so the first
-// frame is already in the user's chosen theme.
+// Keep the native splash up until stored preferences are loaded (so the first frame is already in the user's chosen
+// theme) and, when signed in, until teams and events have loaded, so Home opens complete. LaunchReveal hides it.
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -86,9 +88,17 @@ function ThemedNavigator() {
   useLiveActivitySync();
   useReminderSync();
 
+  // Launch waits for the signed-in person's teams and events (at most motion.launchHold), so Home doesn't fill in
+  // piece by piece after the splash goes.
+  const groups = useGroups();
+  const dataReady = !canUseApp || (groups.loadedUserId === user.id && events.loadedUserId === user.id);
+  const [holdOver, setHoldOver] = useState(false);
   useEffect(() => {
-    if (isReady) void SplashScreen.hideAsync();
-  }, [isReady]);
+    if (!isReady) return;
+    const t = setTimeout(() => setHoldOver(true), theme.motion.launchHold);
+    return () => clearTimeout(t);
+  }, [isReady, theme.motion.launchHold]);
+  const launchReady = isReady && (dataReady || holdOver);
 
   // New accounts without a name from their sign-in provider are "New member" until they pick one;
   // send them to Edit profile once per launch (docs/email-sign-in-design.md).
@@ -214,6 +224,7 @@ function ThemedNavigator() {
         <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
         <Stack.Screen name="support" options={{ title: 'Support' }} />
       </Stack>
+      <LaunchReveal ready={launchReady} />
     </>
   );
 }

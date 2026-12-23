@@ -35,6 +35,10 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   bottom on phones, centered in wide windows. The footer link is `onOverlay` white on the darkened bottom.
   The photo drifts (scale 1 → `motion.backdropZoom` over `motion.backdropDrift`, looped; one backdrop wraps all steps
   so it never restarts) and `Logo shine` sweeps an orange glint (`teamin-wordmark-shine.svg`), repeating 1 s after each sweep (`shineEvery`); both skip with Reduce Motion.
+- Launch (iOS): `components/LaunchReveal.ios.tsx` draws an exact copy of the native splash (`color.launch`, `layout.splashMark`
+  must match app.json's splash plugin), hides the native one under it, then the mark squeezes, zooms and fades (plain fade
+  with Reduce Motion). The root layout holds it until the signed-in person's teams and events load (`loadedUserId` in
+  `lib/groups` / `lib/events`), at most `motion.launchHold`. Web draws nothing.
 
 ## Layout
 
@@ -524,6 +528,12 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - QR codes: `components/QrCode` (pure-JS `qrcode-generator`, drawn with Views) and the `color.qr` token (dark on
   light in both themes). Icons/text on `color.overlay` or a photo use `icon.onOverlay` / `text.onOverlay` (white in
   both themes), never `inverse`, which flips to black in dark mode.
+
+## Group editing notes
+
+- `app/groups/edit/[id].tsx` (group admins only, from Edit group / Add description on the team screen) changes name, sport
+  and description through `updateDetails` in `lib/groups.tsx`: a direct update guarded by RLS and the column grants.
+  `GROUP_LIMITS` mirrors the check constraints.
 
 ## Group membership notes
 

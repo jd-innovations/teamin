@@ -49,6 +49,8 @@ interface GroupsContextValue {
   /** Groups the current user belongs to, newest first. */
   myGroups: GroupWithMembership[];
   isLoading: boolean;
+  /** Whose data is loaded (user id), so launch can wait for the signed-in person's first load. */
+  loadedUserId: string | null;
   error: string | null;
   refresh: () => Promise<void>;
   getGroup: (id: string) => GroupWithMembership | undefined;
@@ -422,6 +424,7 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -434,6 +437,7 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
       setError(e instanceof Error ? e.message : 'Could not load groups.');
     } finally {
       setIsLoading(false);
+      setLoadedUserId(user.id);
     }
   }, [user]);
 
@@ -575,8 +579,8 @@ export function GroupsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<GroupsContextValue>(
-    () => ({ myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, updateDetails, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind }),
-    [myGroups, isLoading, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, updateDetails, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind],
+    () => ({ myGroups, isLoading, loadedUserId, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, updateDetails, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind }),
+    [myGroups, isLoading, loadedUserId, error, refresh, getGroup, getMembers, createGroup, joinByCode, setCoverImage, updateDetails, setLocation, setMemberRole, removeMember, leaveGroup, deleteGroup, regenerateJoinCode, setJoinCode, setApproveMembers, setAutoRemind],
   );
 
   return <GroupsContext.Provider value={value}>{children}</GroupsContext.Provider>;

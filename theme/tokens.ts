@@ -36,6 +36,15 @@ export const gray = {
 } as const;
 
 /**
+ * Native splash screen backgrounds, exactly as app.json's expo-splash-screen plugin sets them, so the in-app copy of
+ * the splash (components/LaunchReveal) lines up with it pixel for pixel.
+ */
+export const splash = {
+  light: '#FFFFFF',
+  dark: '#111111',
+} as const;
+
+/**
  * The one brand color: the orange "!" of the TEAM!N logo. Used sparingly as an accent (the Home greeting), never for
  * buttons or body text, so the interface stays monochrome.
  */
@@ -171,6 +180,16 @@ export const motion = {
   /** Web: a new page fades in while rising this far. */
   pageIn: 180,
   pageRise: 8,
+  /** Launch: keep the splash up at most this long after sign-in state is known, waiting for teams and events. */
+  launchHold: 1500,
+  /** Launch: the !N mark squeezes (to launchSqueezeScale), then zooms through (to launchZoomScale) as it fades. */
+  launchSqueeze: 150,
+  launchSqueezeScale: 0.86,
+  launchZoom: 550,
+  launchZoomScale: 9,
+  /** Launch: the splash background starts fading this long after the zoom begins, over launchFade. */
+  launchFadeDelay: 350,
+  launchFade: 350,
 } as const;
 
 /** Layout constraints shared by both surfaces. */
@@ -181,6 +200,8 @@ export const layout = {
   minTouchTarget: 44,
   /** Web viewport width from which the tab bar moves from the bottom to a left sidebar. */
   sidebarBreakpoint: 1024,
+  /** Width of the !N mark on the splash: app.json's expo-splash-screen imageWidth. */
+  splashMark: 120,
 } as const;
 
 /**
@@ -309,6 +330,8 @@ export interface SemanticColors {
    * dark dim in dark mode, both darkening at the bottom so the white footer link reads on the court.
    */
   photoScrim: string;
+  /** Behind the !N mark at launch: the native splash background (follows the phone's appearance, not the app's). */
+  launch: string;
 }
 
 export const lightColors: SemanticColors = {
@@ -373,6 +396,7 @@ export const lightColors: SemanticColors = {
   photoViewer: 'rgba(0, 0, 0, 0.96)',
   photoScrim:
     'linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.5) 74%, rgba(255, 255, 255, 0) 88%, rgba(0, 0, 0, 0.3) 100%)',
+  launch: splash.light,
 };
 
 export const darkColors: SemanticColors = {
@@ -436,6 +460,7 @@ export const darkColors: SemanticColors = {
   eventKind: eventKindTint.dark,
   photoViewer: 'rgba(0, 0, 0, 0.96)',
   photoScrim: 'linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.62) 55%, rgba(0, 0, 0, 0.45) 75%, rgba(0, 0, 0, 0.6) 100%)',
+  launch: splash.dark,
 };
 
 // ---------------------------------------------------------------------------
