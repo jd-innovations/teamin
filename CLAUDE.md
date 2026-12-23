@@ -528,6 +528,8 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
 - Invite text (`inviteMessage`) ends with the link so Messages shows its preview card. The card comes from the `og:` tags in
   `public/index.html` (Expo's web template plus those tags; compare with Expo's on SDK upgrades) and
   `public/brand/teamin-link-card.png` (1200x630). It's one card for every page; per-team cards would need server rendering.
+- The code itself is `components/JoinCodeBox` (Join code card and invite sheet): tap anywhere to copy; long codes shrink on
+  iOS and wrap on web.
 - QR codes: `components/QrCode` (pure-JS `qrcode-generator`, drawn with Views) and the `color.qr` token (dark on
   light in both themes). Icons/text on `color.overlay` or a photo use `icon.onOverlay` / `text.onOverlay` (white in
   both themes), never `inverse`, which flips to black in dark mode.

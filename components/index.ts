@@ -66,6 +66,7 @@ export { DirectoryMap, type DirectoryMapProps } from './DirectoryMap';
 export { SoldSheet, type SoldSheetProps } from './SoldSheet';
 export { ListingForm, type ListingFormProps, type ListingFormValues } from './ListingForm';
 export { InviteSheet, type InviteSheetProps } from './InviteSheet';
+export { JoinCodeBox, type JoinCodeBoxProps } from './JoinCodeBox';
 export { QrCode, type QrCodeProps } from './QrCode';
 export { HomeHeaderActions } from './HomeHeaderActions';
 export { HomeQuickActions } from './HomeQuickActions';

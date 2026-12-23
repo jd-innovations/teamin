@@ -8,6 +8,7 @@ import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { Button } from './Button';
+import { JoinCodeBox } from './JoinCodeBox';
 import { QrCode } from './QrCode';
 import { Sheet } from './Sheet';
 
@@ -32,7 +33,7 @@ export interface InviteSheetProps {
  */
 export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onShared, onChangeCode, approveMembers = false }: InviteSheetProps) {
   const theme = useTheme();
-  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
+  const [copied, setCopied] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,17 +47,17 @@ export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onSh
 
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(null), 2000);
+    const t = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(t);
   }, [copied]);
 
   const url = inviteUrl(code);
   const message = inviteMessage(groupName, code);
 
-  async function copy(what: 'code' | 'link') {
-    await Clipboard.setStringAsync(what === 'code' ? code : url);
+  async function copyLink() {
+    await Clipboard.setStringAsync(url);
     haptics.success();
-    setCopied(what);
+    setCopied(true);
     onShared?.();
   }
 
@@ -74,7 +75,7 @@ export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onSh
   async function shareLink() {
     const nav = Platform.OS === 'web' ? (globalThis as { navigator?: { share?: (data: object) => Promise<void> } }).navigator : undefined;
     if (Platform.OS === 'web' && !nav?.share) {
-      await copy('link');
+      await copyLink();
       return;
     }
     try {
@@ -144,19 +145,13 @@ export function InviteSheet({ visible, onClose, groupName, code, onNewCode, onSh
 
       {Platform.OS !== 'web' ? <Button label="Share via Messages" icon="chatbubble-ellipses" onPress={() => void shareViaMessages()} /> : null}
       <Button
-        label={copied === 'link' ? 'Link copied' : 'Share link'}
+        label={copied ? 'Link copied' : 'Share link'}
         icon="link"
         variant={Platform.OS === 'web' ? 'primary' : 'secondary'}
         onPress={() => void shareLink()}
       />
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space[3] }}>
-        <AppText color="secondary">Code</AppText>
-        <AppText variant="heading" accessibilityLabel={`Join code ${code.split('').join(' ')}`}>
-          {code}
-        </AppText>
-        <Button label={copied === 'code' ? 'Copied' : 'Copy'} variant="ghost" size="sm" onPress={() => void copy('code')} />
-      </View>
+      <JoinCodeBox code={code} label="Code" onCopied={onShared} />
 
       {onNewCode ? (
         confirmNew ? (

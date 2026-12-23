@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
@@ -15,6 +14,7 @@ import {
   EventCard,
   GroupActionGrid,
   InviteSheet,
+  JoinCodeBox,
   AutoRemindSection,
   JoinRequestsSection,
   Location,
@@ -702,33 +702,13 @@ function AvatarStack({ members }: { members: { userId: string; displayName: stri
 /** Every member: the join code with Copy, and Invite people (QR code, Messages, share sheet). */
 function JoinCodeCard({ code, onInvite }: { code: string; onInvite: () => void }) {
   const theme = useTheme();
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(t);
-  }, [copied]);
 
   return (
     <Card>
-      <AppText variant="label" color="secondary">
+      <AppText variant="label" color="secondary" style={{ marginBottom: theme.space[3] }}>
         JOIN CODE
       </AppText>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space[4], marginTop: theme.space[2] }}>
-        <AppText variant="display" accessibilityLabel={`Join code ${code.split('').join(' ')}`}>
-          {code}
-        </AppText>
-        <Button
-          label={copied ? 'Copied' : 'Copy'}
-          variant="secondary"
-          size="sm"
-          onPress={async () => {
-            await Clipboard.setStringAsync(code);
-            setCopied(true);
-          }}
-        />
-      </View>
+      <JoinCodeBox code={code} />
       <AppText variant="bodySmall" color="tertiary" style={{ marginTop: theme.space[3], marginBottom: theme.space[4] }}>
         Share this code, a link or a QR code so players and parents can join.
       </AppText>
