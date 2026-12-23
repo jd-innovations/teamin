@@ -29,7 +29,11 @@ describe('parseInviteCode', () => {
 describe('invite links', () => {
   it('builds a jointeamin.com link and message', () => {
     expect(inviteUrl('HAWK42')).toBe('https://jointeamin.com/groups/join?code=HAWK42');
-    expect(inviteMessage('Riverside Hawks', 'HAWK42')).toContain('https://jointeamin.com/groups/join?code=HAWK42');
+    const message = inviteMessage('Riverside Hawks', 'HAWK42');
+    expect(message).toContain('Riverside Hawks');
+    expect(message).toContain('Code: HAWK42');
+    // Last, so Messages shows the preview card.
+    expect(message.endsWith('\nhttps://jointeamin.com/groups/join?code=HAWK42')).toBe(true);
   });
 
   it('reads the code back from web, universal and app-scheme links', () => {

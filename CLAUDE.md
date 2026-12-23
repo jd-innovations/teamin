@@ -525,6 +525,9 @@ Product spec and phased plan live in `docs/`. Read them before changing scope.
   opened while signed out is kept (code only) and reopened after sign-in by the root layout.
 - `join_group_by_code` returns no rows for a wrong code (it no longer raises P0002) so the attempt row in
   `group_join_attempts` persists; 10 wrong codes an hour → SQLSTATE 54000.
+- Invite text (`inviteMessage`) ends with the link so Messages shows its preview card. The card comes from the `og:` tags in
+  `public/index.html` (Expo's web template plus those tags; compare with Expo's on SDK upgrades) and
+  `public/brand/teamin-link-card.png` (1200x630). It's one card for every page; per-team cards would need server rendering.
 - QR codes: `components/QrCode` (pure-JS `qrcode-generator`, drawn with Views) and the `color.qr` token (dark on
   light in both themes). Icons/text on `color.overlay` or a photo use `icon.onOverlay` / `text.onOverlay` (white in
   both themes), never `inverse`, which flips to black in dark mode.

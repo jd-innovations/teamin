@@ -24,8 +24,9 @@ export function inviteUrl(code: string): string {
   return `${INVITE_ORIGIN}/groups/join?code=${encodeURIComponent(code)}`;
 }
 
+/** The link goes last, on its own line: Messages only shows its preview card at the start or end of a text. */
 export function inviteMessage(groupName: string, code: string): string {
-  return `Join ${groupName} on TeamIn: ${inviteUrl(code)}\n\nOr open TeamIn and enter code ${code}.`;
+  return `You're invited to join ${groupName} on TeamIn, our app for schedules and team chat. Code: ${code}\n\nTap to join, no app needed:\n${inviteUrl(code)}`;
 }
 
 /** The invite code in a URL (any origin or the app scheme), if the URL is a join link. */
